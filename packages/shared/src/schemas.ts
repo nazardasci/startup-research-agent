@@ -57,7 +57,8 @@ export const CriterionScoreSchema = z.object({
   criterion: CriterionSchema,
   value: z.int().min(1).max(5),
   rationale: text(),
-  source_ids: z.array(text()),
+  // Puan da kaynaksız verilemez
+  source_ids: z.array(text()).min(1),
 });
 
 // ---------- Ajan çıktısı ----------

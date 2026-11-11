@@ -116,6 +116,14 @@ test("CriterionScore: 1-5 dışı ve ondalıklı puan reddedilir", () => {
   assert.equal(CriterionScoreSchema.safeParse({ ...score, criterion: "team" }).success, false);
 });
 
+test("CriterionScore: kaynaksız puan reddedilir", () => {
+  assert.equal(CriterionScoreSchema.safeParse({ ...score, source_ids: [] }).success, false);
+  assert.equal(
+    AgentOutputSchema.safeParse({ ...agentOutput, score: { ...score, source_ids: [] } }).success,
+    false,
+  );
+});
+
 test("AgentOutput: sources içinde olmayan kaynağa atıf reddedilir", () => {
   const bad = { ...agentOutput, findings: [{ ...finding, source_ids: ["s99"] }] };
   const result = AgentOutputSchema.safeParse(bad);
