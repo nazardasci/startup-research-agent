@@ -1,0 +1,15 @@
+{
+  "Metadata": {
+    "title": "Startup Research Agent",
+    "description": "An AI-powered agent that researches the feasibility of startup ideas."
+  },
+  "HomePage": {
+    "title": "Startup Research Agent",
+    "description": "Describe your startup idea and our AI agent will research the market, competitors and risks to prepare a feasibility report for you."
+  },
+  "LocaleSwitcher": {
+    "label": "Language selection",
+    "tr": "TR",
+    "en": "EN"
+  }
+}

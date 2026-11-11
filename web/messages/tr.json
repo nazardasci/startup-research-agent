@@ -1,0 +1,15 @@
+{
+  "Metadata": {
+    "title": "Startup Research Agent",
+    "description": "Girişim fikirlerinin fizibilitesini araştıran yapay zekâ destekli ajan."
+  },
+  "HomePage": {
+    "title": "Startup Research Agent",
+    "description": "Girişim fikrini anlat; yapay zekâ ajanımız pazarı, rakipleri ve riskleri araştırıp sana bir fizibilite raporu hazırlasın."
+  },
+  "LocaleSwitcher": {
+    "label": "Dil seçimi",
+    "tr": "TR",
+    "en": "EN"
+  }
+}
