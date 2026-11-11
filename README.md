@@ -1,2 +1,84 @@
-# startup-research-agent
-Project 10 – AI-powered startup feasibility research agent
+# Startup Research Agent
+
+**Project 10 – AI-powered startup feasibility research agent**
+
+## 🇹🇷 Proje hakkında
+
+Startup Research Agent, bir girişim fikrinin fizibilitesini araştıran yapay zekâ destekli bir ajan sistemidir. Kullanıcı fikrini tanımlar; ajanlar pazar büyüklüğü, rakipler, patent riski ve hibe/fon olanaklarını web üzerinden araştırır. Önce hızlı bir tarama ve ön rapor sunulur; kullanıcı fikri eler, iyileştirir veya kabul eder. Kabul edilen fikir için derin araştırma yapılır ve her iddiası kaynaklı bir fizibilite raporu (web + PDF) hazırlanır. Arayüz Türkçe ve İngilizcedir.
+
+## 🇬🇧 About
+
+Startup Research Agent is an AI-powered agent system that researches the feasibility of a startup idea. The user describes the idea; agents research market size, competitors, patent risk and grant/funding opportunities on the web. A quick scan and preliminary report come first; the user then drops, refines or accepts the idea. Accepted ideas get a deep research pass and a feasibility report (web + PDF) in which every claim is backed by a source. The interface is available in Turkish and English.
+
+## Gereksinimler / Requirements
+
+- [Node.js 24](https://nodejs.org/)
+- [Git](https://git-scm.com/)
+- Bir Supabase projesi (değerleri proje sahibinden alın) / A Supabase project
+
+## Kurulum / Setup
+
+```bash
+# 1. Repoyu klonla / Clone the repo
+git clone https://github.com/nazardasci/startup-research-agent.git
+cd startup-research-agent
+
+# 2. Bağımlılıkları kur (kök dizinde, tüm paketler için) / Install dependencies
+npm install
+
+# 3. Ortam değişkenleri dosyasını oluştur / Create the env file
+cp web/.env.example web/.env.local
+```
+
+`web/.env.local` dosyasını açıp Supabase değerlerini girin (Supabase Dashboard → Project Settings → API Keys):
+
+```
+NEXT_PUBLIC_SUPABASE_URL=https://<proje-kodu>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+SUPABASE_SECRET_KEY=sb_secret_...
+```
+
+> ⚠️ URL'nin sonuna `/rest/v1/` eklemeyin. `.env.local` dosyası Git'e girmez; asla commit etmeyin.
+
+```bash
+# 4. Uygulamayı başlat / Start the app
+cd web
+npm run dev
+```
+
+Tarayıcıda açın / Open in the browser:
+
+- http://localhost:3000/tr (Türkçe)
+- http://localhost:3000/en (English)
+
+Değişiklikten sonra kontrol / Checks before committing (kök dizinde / from the root):
+
+```bash
+npm run lint
+npm test
+```
+
+## Klasör yapısı / Project structure
+
+```
+startup-research-agent/
+├── web/                  # Next.js 16 uygulaması (arayüz, API, rapor, PDF)
+│   ├── messages/         # tr.json, en.json — arayüz metinleri
+│   └── src/
+│       ├── app/[locale]/ # /tr ve /en sayfaları
+│       ├── i18n/         # next-intl ayarları
+│       ├── lib/supabase/ # Supabase istemcileri (browser, server, admin)
+│       └── proxy.ts      # dil yönlendirmesi
+├── worker/               # Araştırma işlerini çalıştıran arka plan servisi
+├── packages/
+│   ├── agents/           # Araştırma ajanları (Claude Agent SDK)
+│   └── shared/           # Ortak zod şemaları ve tipler
+├── supabase/             # Veritabanı şeması ve migration'lar
+├── docs/                 # Proje dokümanları
+└── CLAUDE.md             # Proje kuralları ve rehber
+```
+
+## Takım / Team
+
+- **Nazar**: `web/`, `supabase/`
+- **Eda**: `worker/`, `packages/agents/`
