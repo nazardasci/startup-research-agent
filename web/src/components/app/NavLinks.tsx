@@ -1,19 +1,19 @@
 "use client";
 
-import { FilePlus2Icon, FilesIcon } from "lucide-react";
+import { FileTextIcon, NotebookPenIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { getActiveNav, NAV_ITEMS, type NavKey } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<NavKey, typeof FilesIcon> = {
-  newIdea: FilePlus2Icon,
-  myReports: FilesIcon,
+const ICONS: Record<NavKey, typeof FileTextIcon> = {
+  ideas: NotebookPenIcon,
+  reports: FileTextIcon,
 };
 
 // Menüdeki tek bir öğenin görünümü (bağlantı ve çıkış düğmesi ortak kullanır)
 export const navItemClass =
-  "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-sidebar-ring/60";
+  "flex shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors";
 
 /** Menü bağlantıları; active verilen öğe vurgulanır. */
 export default function NavLinks({ active }: { active: NavKey | null }) {
@@ -31,9 +31,12 @@ export default function NavLinks({ active }: { active: NavKey | null }) {
               aria-current={isActive ? "page" : undefined}
               className={cn(
                 navItemClass,
+                // Aktif öğe: camgöbeği sol çizgi + hafif zemin. Pasif öğelerde
+                // aynı genişlikte şeffaf çizgi var, metin kaymasın diye.
+                "rounded-l-none border-l-2",
                 isActive
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  ? "border-brand bg-brand/10 font-medium text-foreground"
+                  : "border-transparent text-muted-foreground hover:bg-surface-2 hover:text-foreground",
               )}
             >
               <Icon className="size-4" aria-hidden="true" />

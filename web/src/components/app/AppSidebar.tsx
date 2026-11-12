@@ -1,40 +1,27 @@
 import { Suspense } from "react";
 import { useTranslations } from "next-intl";
 import Brand from "@/components/Brand";
-import LocaleSwitcher from "@/components/LocaleSwitcher";
+import LocaleSwitcherSlot from "@/components/LocaleSwitcherSlot";
 import SignOutButton from "@/components/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 import NavLinks, { ActiveNavLinks, navItemClass } from "./NavLinks";
+import SidebarUser from "./SidebarUser";
 
-const signOutClass = cn(
-  navItemClass,
-  "w-full text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-);
+const signOutClass = cn(navItemClass, "w-full text-muted-foreground hover:bg-surface-2 hover:text-foreground");
 
-// Dil seçici adres bilgisi okuduğu için <Suspense> içinde; yüklenene kadar
-// aynı boyutta boş bir yer tutucu gösterilir (sayfa kaymasın diye).
-function SidebarLocaleSwitcher({ className }: { className?: string }) {
-  return (
-    <Suspense
-      fallback={<span aria-hidden="true" className={cn("inline-block h-7 w-[4.75rem]", className)} />}
-    >
-      <LocaleSwitcher tone="dark" className={className} />
-    </Suspense>
-  );
-}
-
-// Koyu sol menü. Masaüstünde solda sabit; mobilde sayfanın üstünde yatay çubuk.
+// Zeminden bir ton açık (#0F1726) ince yan menü; içerikten ince bir çizgiyle ayrılır.
+// Masaüstünde solda sabit, mobilde sayfanın üstünde yatay çubuk.
 export default function AppSidebar() {
   const t = useTranslations("Nav");
 
   return (
-    <aside className="flex flex-col bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-dvh md:w-64 md:shrink-0">
-      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-8">
-        <Brand tone="light" />
-        <SidebarLocaleSwitcher className="md:hidden" />
+    <aside className="flex flex-col border-b border-border bg-rail md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0">
+      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 md:px-5 md:pt-6 md:pb-6">
+        <Brand className="text-lg sm:text-lg" />
+        <LocaleSwitcherSlot className="md:hidden" />
       </div>
 
-      <nav aria-label={t("label")} className="px-3 pb-3 md:flex-1 md:pb-0">
+      <nav aria-label={t("label")} className="px-2.5 pb-3 md:flex-1 md:pb-0">
         <ul className="flex gap-1 overflow-x-auto md:flex-col">
           {/* Önce vurgusuz çizilir, adres okununca aktif öğe vurgulanır */}
           <Suspense fallback={<NavLinks active={null} />}>
@@ -47,9 +34,12 @@ export default function AppSidebar() {
         </ul>
       </nav>
 
-      {/* Masaüstünde dil seçici ve çıkış en altta */}
-      <div className="hidden flex-col gap-3 border-t border-sidebar-border p-3 md:flex">
-        <SidebarLocaleSwitcher className="self-start" />
+      {/* Masaüstünde en altta: kullanıcı, dil seçici, çıkış */}
+      <div className="hidden flex-col gap-3 border-t border-border px-2.5 py-4 md:flex">
+        <Suspense fallback={<div className="h-9" aria-hidden="true" />}>
+          <SidebarUser />
+        </Suspense>
+        <LocaleSwitcherSlot className="px-1.5" />
         <SignOutButton className={signOutClass} />
       </div>
     </aside>

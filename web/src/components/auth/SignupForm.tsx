@@ -24,9 +24,9 @@ export default function SignupForm() {
   if (state.checkEmail) {
     return (
       <div className="flex flex-col gap-6">
-        <Alert role="status" className="border-brand/20 bg-brand-soft/60">
-          <MailCheckIcon className="text-brand" />
-          <AlertTitle className="font-semibold">{t("signup.checkEmailTitle")}</AlertTitle>
+        <Alert role="status" className="border-border bg-card">
+          <MailCheckIcon className="text-foreground" />
+          <AlertTitle className="font-medium">{t("signup.checkEmailTitle")}</AlertTitle>
           <AlertDescription>
             {t("signup.checkEmail", { email: state.values?.email ?? "" })}
           </AlertDescription>
@@ -95,9 +95,9 @@ export default function SignupForm() {
         />
       </fieldset>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="mt-6 text-sm text-muted-foreground">
         {t("signup.haveAccount")}{" "}
-        <Link href="/login" className="font-semibold text-brand hover:underline">
+        <Link href="/login" className="font-medium text-brand underline decoration-brand/40 underline-offset-4 hover:text-brand-hover">
           {t("signup.loginLink")}
         </Link>
       </p>

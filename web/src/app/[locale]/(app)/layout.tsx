@@ -11,8 +11,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-col md:flex-row">
       <AppSidebar />
-      <main className="min-w-0 flex-1 px-4 py-8 sm:px-8 md:py-12">
-        <div className="mx-auto max-w-5xl">
+      <main className="min-w-0 flex-1 px-5 py-8 sm:px-10 md:py-12">
+        <div className="mx-auto max-w-3xl">
           <Suspense fallback={<Loading />}>
             <RequireUser>{children}</RequireUser>
           </Suspense>

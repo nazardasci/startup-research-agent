@@ -4,34 +4,7 @@
     "description": "An AI-powered agent that researches the feasibility of startup ideas."
   },
   "Brand": {
-    "name": "Startup Research Agent",
-    "mark": "SR",
-    "tagline": "From idea to feasibility, sourced at every step."
-  },
-  "HomePage": {
-    "badge": "AI-powered feasibility research",
-    "title": "Test your startup idea with research before you build it",
-    "description": "Describe your idea; AI agents research the market, competitors, patents and grant opportunities, then prepare a feasibility report where every claim is sourced.",
-    "start": "Get started",
-    "login": "Log in",
-    "howItWorks": "How it works",
-    "howItWorksDescription": "From idea to a sourced report in three steps.",
-    "stepLabel": "Step {number}:",
-    "steps": {
-      "describe": {
-        "title": "Describe your idea",
-        "description": "Define the problem, target customer and solution in a short form."
-      },
-      "research": {
-        "title": "Let the agents research",
-        "description": "Market, competitor, patent and grant agents run a quick scan first; if you accept the idea, they dig deeper."
-      },
-      "report": {
-        "title": "Get a sourced report",
-        "description": "Review a feasibility report that shows the source of every finding on the web, and download it as a PDF."
-      }
-    },
-    "footer": "Startup Research Agent · Course project"
+    "name": "Startup Research Agent"
   },
   "LocaleSwitcher": {
     "label": "Language selection",
@@ -39,9 +12,52 @@
     "en": "EN"
   },
   "Common": {
-    "loading": "Loading…",
-    "comingSoonTitle": "This section is in progress",
-    "comingSoon": "This page will be added in the next phase."
+    "loading": "Loading…"
+  },
+  "SampleReport": {
+    "aria": "Sample report excerpt",
+    "section": "Market research",
+    "badge": "Sample",
+    "claim": "Most target customers still track their stock in spreadsheets they maintain by hand.",
+    "sourceTag": "[s3]",
+    "sourceName": "Sample source: official statistics office (illustrative)"
+  },
+  "Score": {
+    "label": "Feasibility score",
+    "value": "{score}/{max}",
+    "aria": "Feasibility score {score}/{max}, {band}",
+    "bands": {
+      "good": "Good",
+      "medium": "Fair",
+      "weak": "Weak"
+    }
+  },
+  "AuthLayout": {
+    "asideLabel": "Sample report",
+    "asideIntro": "This is how every claim looks in a report: a finding with its source tag next to it."
+  },
+  "HomePage": {
+    "title": "Test your startup idea against findings with sources.",
+    "description": "Write your idea; agents research the market, competitors, patents and grant opportunities. Every claim in the report links to a source, and the feasibility score is computed by code.",
+    "start": "Get started",
+    "login": "Log in",
+    "howItWorks": "How it works",
+    "stepLabel": "Step {number}",
+    "steps": {
+      "describe": {
+        "title": "Describe your idea",
+        "description": "Write the problem, target customer and solution in a few sentences."
+      },
+      "research": {
+        "title": "Let the agents research",
+        "description": "Market, competitor, patent and grant agents run a quick scan first; if you accept the idea, they dig deeper."
+      },
+      "report": {
+        "title": "Get a sourced report",
+        "description": "Review a report that shows the source of every finding on the web, and download it as a PDF."
+      }
+    },
+    "footer": "Startup Research Agent · Course project"
   },
   "Auth": {
     "signOut": "Log out",
@@ -59,7 +75,7 @@
       "pending": "Logging in…",
       "noAccount": "Don't have an account?",
       "signupLink": "Sign up",
-      "description": "Log in to your account and keep researching your ideas."
+      "description": "Pick up your ideas and reports where you left off."
     },
     "signup": {
       "title": "Sign up",
@@ -69,7 +85,7 @@
       "loginLink": "Log in",
       "checkEmailTitle": "Check your email",
       "checkEmail": "We sent a confirmation link to {email}. Click the link to activate your account.",
-      "description": "Create your account and start describing your first idea."
+      "description": "Create your account and start writing your first idea."
     },
     "confirmError": {
       "title": "Invalid link",
@@ -91,25 +107,63 @@
       "unknown": "Something went wrong. Please try again."
     }
   },
-  "IdeasPage": {
-    "title": "My reports",
-    "description": "Your ideas, preliminary reports and full reports will be listed here."
-  },
   "Nav": {
     "label": "Main menu",
-    "newIdea": "New idea",
-    "myReports": "My reports"
+    "ideas": "Ideas",
+    "reports": "Reports"
+  },
+  "Dashboard": {
+    "greeting": "Good day, {name}",
+    "greetingNoName": "Good day",
+    "intro": "Write your idea in a few sentences; the agents will scan the market, competitors, patents and grants.",
+    "composer": {
+      "label": "Write a new idea",
+      "placeholder": "Write a new idea: which problem are you solving, and for whom?",
+      "hint": "A few sentences are enough; you can add details later.",
+      "submit": "Research"
+    },
+    "recent": {
+      "title": "Recent reports",
+      "empty": "Your reports will appear here once you write your first idea.",
+      "loadError": "Your reports could not be loaded right now. Try refreshing the page.",
+      "untitled": "Untitled idea",
+      "noScore": "No score",
+      "kind": {
+        "preliminary": "Preliminary report",
+        "full": "Full report"
+      }
+    }
   },
   "NewIdeaPage": {
     "title": "New idea",
-    "description": "Describe your startup idea and let the agents run a quick scan first."
+    "description": "Describe your idea and let the agents run a quick scan first.",
+    "draftLabel": "The draft you wrote on the dashboard",
+    "next": {
+      "title": "Next: the details of your idea",
+      "body": "Fields for the problem, target customer, solution and revenue model will be added to this page; once you fill them in, the agents will start the scan.",
+      "action": "Back to dashboard"
+    }
   },
   "IdeaDetailPage": {
     "title": "Idea details",
-    "description": "Versions of your idea, research progress and your decisions will appear here."
+    "description": "Versions of your idea, research progress and your decisions.",
+    "empty": {
+      "title": "No research for this idea yet",
+      "body": "Write an idea on the dashboard and press Research; you will follow the scan here as it progresses.",
+      "action": "Write a new idea"
+    }
   },
   "ReportPage": {
     "title": "Report",
-    "description": "The sourced feasibility report will appear here and can be downloaded as a PDF."
+    "description": "The sourced feasibility report and its PDF download link.",
+    "empty": {
+      "title": "This report is not ready yet",
+      "body": "When the scan finishes, the findings will appear here with their sources and the feasibility score.",
+      "action": "Back to your reports"
+    }
+  },
+  "ReportsPage": {
+    "title": "Reports",
+    "description": "Your preliminary and full reports, newest first."
   }
 }

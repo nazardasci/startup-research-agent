@@ -5,50 +5,38 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
-// TR / EN seçici (iki parçalı düğme görünümünde).
-// tone="dark": koyu zemin üzerinde (sol menü) kullanmak için.
-export default function LocaleSwitcher({
-  className,
-  tone = "light",
-}: {
-  className?: string;
-  tone?: "light" | "dark";
-}) {
+// TR / EN seçici. Adres bilgisi okuduğu için dinamik sayfalarda <Suspense>
+// içinde kullanılmalı (bkz. LocaleSwitcherSlot).
+export default function LocaleSwitcher({ className }: { className?: string }) {
   const t = useTranslations("LocaleSwitcher");
   const currentLocale = useLocale();
   const pathname = usePathname();
-  const dark = tone === "dark";
 
   return (
-    <nav
-      aria-label={t("label")}
-      className={cn(
-        "inline-flex rounded-lg border p-0.5 text-xs font-semibold",
-        dark ? "border-sidebar-border bg-sidebar-accent" : "border-border bg-card",
-        className,
-      )}
-    >
-      {routing.locales.map((locale) => {
+    <nav aria-label={t("label")} className={cn("flex items-center gap-1 text-sm", className)}>
+      {routing.locales.map((locale, i) => {
         const active = locale === currentLocale;
         return (
-          <Link
-            key={locale}
-            href={pathname}
-            locale={locale}
-            aria-current={active ? "true" : undefined}
-            className={cn(
-              "rounded-md px-2.5 py-1 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-              dark
-                ? active
-                  ? "bg-paper text-ink"
-                  : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
-                : active
-                  ? "bg-ink text-paper"
-                  : "text-muted-foreground hover:bg-accent hover:text-ink",
+          <span key={locale} className="flex items-center gap-1">
+            {i > 0 && (
+              <span aria-hidden="true" className="text-border">
+                /
+              </span>
             )}
-          >
-            {t(locale)}
-          </Link>
+            <Link
+              href={pathname}
+              locale={locale}
+              aria-current={active ? "true" : undefined}
+              className={cn(
+                "rounded-sm px-1 py-0.5",
+                active
+                  ? "font-medium text-foreground underline decoration-brand underline-offset-4"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t(locale)}
+            </Link>
+          </span>
         );
       })}
     </nav>

@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import AuthCard from "@/components/auth/AuthCard";
+import AuthLayout from "@/components/auth/AuthLayout";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 export default function AuthErrorPage() {
   const t = useTranslations("Auth.confirmError");
   return (
-    <AuthCard title={t("title")} description={t("description")}>
-      <Link href="/login" className={cn(buttonVariants({ size: "lg" }), "h-10 w-full font-semibold")}>
+    <AuthLayout title={t("title")} description={t("description")}>
+      <Link href="/login" className={cn(buttonVariants({ size: "lg" }), "h-10 w-full font-medium")}>
         {t("backToLogin")}
       </Link>
-    </AuthCard>
+    </AuthLayout>
   );
 }

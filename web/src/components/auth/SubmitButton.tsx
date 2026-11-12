@@ -17,7 +17,7 @@ export default function SubmitButton({
       size="lg"
       disabled={pending}
       aria-disabled={pending}
-      className="h-10 w-full text-sm font-semibold hover:bg-brand-hover"
+      className="h-10 w-full text-sm font-medium"
     >
       {pending && <Spinner />}
       {pending ? pendingLabel : label}

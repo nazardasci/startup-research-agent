@@ -55,9 +55,9 @@ export default function LoginForm() {
         <SubmitButton pending={pending} label={t("login.submit")} pendingLabel={t("login.pending")} />
       </fieldset>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="mt-6 text-sm text-muted-foreground">
         {t("login.noAccount")}{" "}
-        <Link href="/signup" className="font-semibold text-brand hover:underline">
+        <Link href="/signup" className="font-medium text-brand underline decoration-brand/40 underline-offset-4 hover:text-brand-hover">
           {t("login.signupLink")}
         </Link>
       </p>

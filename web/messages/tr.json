@@ -4,34 +4,7 @@
     "description": "Girişim fikirlerinin fizibilitesini araştıran yapay zekâ destekli ajan."
   },
   "Brand": {
-    "name": "Startup Research Agent",
-    "mark": "SR",
-    "tagline": "Fikirden fizibiliteye, her adımda kaynaklı."
-  },
-  "HomePage": {
-    "badge": "Yapay zekâ destekli fizibilite araştırması",
-    "title": "Girişim fikrini kurmadan önce araştırmayla test et",
-    "description": "Fikrini anlat; yapay zekâ ajanları pazarı, rakipleri, patentleri ve hibe fırsatlarını araştırıp her iddiası kaynaklı bir fizibilite raporu hazırlasın.",
-    "start": "Başla",
-    "login": "Giriş yap",
-    "howItWorks": "Nasıl çalışır?",
-    "howItWorksDescription": "Üç adımda fikirden kaynaklı bir rapora.",
-    "stepLabel": "Adım {number}:",
-    "steps": {
-      "describe": {
-        "title": "Fikrini anlat",
-        "description": "Problemi, hedef müşteriyi ve çözümünü kısa bir formla tanımla."
-      },
-      "research": {
-        "title": "Ajanlar araştırsın",
-        "description": "Pazar, rakip, patent ve hibe ajanları önce hızlı bir tarama yapar; fikri kabul edersen derinlemesine araştırır."
-      },
-      "report": {
-        "title": "Kaynaklı rapor al",
-        "description": "Her bulgunun kaynağını gösteren fizibilite raporunu web’de incele, PDF olarak indir."
-      }
-    },
-    "footer": "Startup Research Agent · Ders projesi"
+    "name": "Startup Research Agent"
   },
   "LocaleSwitcher": {
     "label": "Dil seçimi",
@@ -39,9 +12,52 @@
     "en": "EN"
   },
   "Common": {
-    "loading": "Yükleniyor…",
-    "comingSoonTitle": "Bu bölüm hazırlanıyor",
-    "comingSoon": "Bu sayfa bir sonraki aşamada eklenecek."
+    "loading": "Yükleniyor…"
+  },
+  "SampleReport": {
+    "aria": "Örnek rapor parçası",
+    "section": "Pazar araştırması",
+    "badge": "Örnek",
+    "claim": "Hedef müşterilerin çoğu stok takibini hâlâ elle tuttukları tablolarla yapıyor.",
+    "sourceTag": "[s3]",
+    "sourceName": "Örnek kaynak: resmî istatistik kurumu (temsilî)"
+  },
+  "Score": {
+    "label": "Fizibilite puanı",
+    "value": "{score}/{max}",
+    "aria": "Fizibilite puanı {score}/{max}, {band}",
+    "bands": {
+      "good": "İyi",
+      "medium": "Orta",
+      "weak": "Zayıf"
+    }
+  },
+  "AuthLayout": {
+    "asideLabel": "Örnek rapor",
+    "asideIntro": "Raporlarda her iddia böyle görünür: bulgu, yanında kaynak etiketi."
+  },
+  "HomePage": {
+    "title": "Girişim fikrini, kaynağı gösterilmiş bulgularla sına.",
+    "description": "Fikrini yaz; ajanlar pazarı, rakipleri, patentleri ve hibe fırsatlarını araştırsın. Rapordaki her iddia bir kaynağa bağlı, fizibilite puanını kod hesaplıyor.",
+    "start": "Başla",
+    "login": "Giriş yap",
+    "howItWorks": "Nasıl çalışır",
+    "stepLabel": "{number}. adım",
+    "steps": {
+      "describe": {
+        "title": "Fikrini anlat",
+        "description": "Problemi, hedef müşteriyi ve çözümünü birkaç cümleyle yaz."
+      },
+      "research": {
+        "title": "Ajanlar araştırsın",
+        "description": "Pazar, rakip, patent ve hibe ajanları önce hızlı bir tarama yapar; fikri kabul edersen derinlemesine araştırır."
+      },
+      "report": {
+        "title": "Kaynaklı rapor al",
+        "description": "Her bulgunun kaynağını gösteren raporu web’de incele, PDF olarak indir."
+      }
+    },
+    "footer": "Startup Research Agent · Ders projesi"
   },
   "Auth": {
     "signOut": "Çıkış",
@@ -59,7 +75,7 @@
       "pending": "Giriş yapılıyor…",
       "noAccount": "Hesabın yok mu?",
       "signupLink": "Kayıt ol",
-      "description": "Hesabına giriş yap ve fikirlerini araştırmaya devam et."
+      "description": "Fikirlerine ve raporlarına kaldığın yerden devam et."
     },
     "signup": {
       "title": "Kayıt ol",
@@ -69,7 +85,7 @@
       "loginLink": "Giriş yap",
       "checkEmailTitle": "E-postanı kontrol et",
       "checkEmail": "{email} adresine bir onay bağlantısı gönderdik. Hesabını etkinleştirmek için bağlantıya tıkla.",
-      "description": "Hesabını oluştur ve ilk fikrini tanımlamaya başla."
+      "description": "Hesabını oluştur, ilk fikrini yazmaya başla."
     },
     "confirmError": {
       "title": "Bağlantı geçersiz",
@@ -91,25 +107,63 @@
       "unknown": "Bir şeyler ters gitti. Lütfen tekrar dene."
     }
   },
-  "IdeasPage": {
-    "title": "Raporlarım",
-    "description": "Fikirlerin, ön raporların ve tam raporların burada listelenecek."
-  },
   "Nav": {
     "label": "Ana menü",
-    "newIdea": "Yeni fikir",
-    "myReports": "Raporlarım"
+    "ideas": "Fikirler",
+    "reports": "Raporlar"
+  },
+  "Dashboard": {
+    "greeting": "İyi günler, {name}",
+    "greetingNoName": "İyi günler",
+    "intro": "Aklındaki fikri birkaç cümleyle yaz; ajanlar pazarı, rakipleri, patentleri ve hibeleri tarasın.",
+    "composer": {
+      "label": "Yeni bir fikir yaz",
+      "placeholder": "Yeni bir fikir yaz: Hangi problemi, kimin için çözüyorsun?",
+      "hint": "Birkaç cümle yeterli; ayrıntıları sonra eklersin.",
+      "submit": "Araştır"
+    },
+    "recent": {
+      "title": "Son raporlar",
+      "empty": "İlk fikrini yazınca raporların burada görünecek.",
+      "loadError": "Raporların şu an yüklenemedi. Sayfayı yenilemeyi dene.",
+      "untitled": "Adsız fikir",
+      "noScore": "Puan yok",
+      "kind": {
+        "preliminary": "Ön rapor",
+        "full": "Tam rapor"
+      }
+    }
   },
   "NewIdeaPage": {
     "title": "Yeni fikir",
-    "description": "Girişim fikrini tanımla; ajanlar önce hızlı bir tarama yapsın."
+    "description": "Fikrini tanımla; ajanlar önce hızlı bir tarama yapsın.",
+    "draftLabel": "Ana panelde yazdığın taslak",
+    "next": {
+      "title": "Sırada: fikrinin ayrıntıları",
+      "body": "Problem, hedef müşteri, çözüm ve gelir modeli alanları bu sayfaya eklenecek; doldurduğunda ajanlar taramayı başlatacak.",
+      "action": "Ana panele dön"
+    }
   },
   "IdeaDetailPage": {
     "title": "Fikir ayrıntısı",
-    "description": "Fikrin versiyonları, araştırma ilerlemesi ve kararların burada görünecek."
+    "description": "Fikrinin versiyonları, araştırma ilerlemesi ve kararların burada.",
+    "empty": {
+      "title": "Bu fikir için henüz araştırma yok",
+      "body": "Ana panelden bir fikir yaz ve Araştır’a bas; tarama ilerledikçe burada izleyeceksin.",
+      "action": "Yeni fikir yaz"
+    }
   },
   "ReportPage": {
     "title": "Rapor",
-    "description": "Kaynaklı fizibilite raporu burada görünecek ve PDF olarak indirilebilecek."
+    "description": "Kaynaklı fizibilite raporu ve PDF indirme bağlantısı burada.",
+    "empty": {
+      "title": "Bu rapor henüz hazır değil",
+      "body": "Tarama bittiğinde bulgular, kaynakları ve fizibilite puanıyla birlikte burada görünecek.",
+      "action": "Raporlarına dön"
+    }
+  },
+  "ReportsPage": {
+    "title": "Raporlar",
+    "description": "Ön raporların ve tam raporların, en yenisi üstte."
   }
 }

@@ -18,6 +18,7 @@ export type CurrentUser = {
  * Çerez okuduğu için bunu çağıran bileşen <Suspense> içinde olmalı.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // createClient() içinde connection() çağrılıyor: oturum her istekte okunur
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims) return null;

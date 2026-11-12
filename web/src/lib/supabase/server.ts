@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 // Sunucuda (Server Component, Server Action, Route Handler) kullanılan istemci.
 // Kullanıcının oturum çerezleriyle çalışır; veritabanı kuralları (RLS) geçerlidir.
@@ -15,6 +16,14 @@ export async function createClient() {
     );
   }
 
+  // Bu istemci kullanıcıya özel ve her istekte yeniden oluşturulur. Supabase
+  // oturum token'ının süresini Date.now() ile kontrol ediyor (auth-js
+  // __loadSession; getClaims() ve her sorgu bunu çağırır). Cache Components
+  // açıkken bu, sayfa önceden oluşturulurken (prerender) çalışırsa
+  // "unstable value Date.now()" hatası verir. connection(), buradan sonrasının
+  // istek anında çalışmasını sağlar (Next.js 16 önerisi). Bu yüzden istemciyi
+  // kullanan bileşenler <Suspense> içinde olmalı.
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(url, publishableKey, {

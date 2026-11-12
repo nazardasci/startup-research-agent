@@ -5,66 +5,96 @@
 @custom-variant dark (&:is(.dark *));
 
 /* =====================================================================
-   TASARIM SİSTEMİ
+   TASARIM SİSTEMİ: koyu, teknolojik tema (varsayılan ve tek tema)
    Tüm renkler burada CSS değişkeni olarak tanımlı. Bileşenlerde renk kodu
-   yazmayın; "bg-primary", "text-muted-foreground" gibi sınıfları kullanın.
+   yazmayın; "bg-card", "text-muted-foreground", "text-brand" gibi sınıfları
+   kullanın.
+
+   Kurallar:
+   - Tek vurgu: camgöbeği (--brand). Sadece ana butonlar, bağlantılar, aktif
+     menü öğesi, kaynak etiketleri ve odak halkası. Her yere serpiştirmeyin.
+   - Camgöbeği zemin üzerinde metin koyu (--primary-foreground) olmalı;
+     beyaz metin AA kontrastını geçmez.
+   - Puan renkleri (--score-*) SADECE fizibilite puanında kullanılır.
+   - Parlama (.glow) sadece ana butonda ve puan halkasında.
+   - Bölümler gölgeyle değil, ince çizgi (--line) veya yüzey tonuyla ayrılır.
+
+   Kontrast (zemin #0B1220 üzerinde): metin ≈16:1, ikincil metin ≈6.3:1,
+   camgöbeği ≈10:1. Form alanı kenarlığı (--input) yüzeyde ≈3.2:1 (WCAG
+   1.4.11 için en az 3:1); ince çizgiler (--line) süs amaçlıdır.
    ===================================================================== */
 :root {
-  /* --- Marka renkleri --- */
-  --brand: #b5482a;            /* kiremit / turuncu vurgu */
-  --brand-hover: #9a3d23;      /* vurgunun koyu tonu (hover) */
-  --brand-soft: #f6e6e0;       /* vurgunun çok açık tonu (ikon zemini) */
-  --ink: #111827;              /* koyu metin ve koyu alanlar */
-  --paper: #f5f4f0;            /* sıcak kırık beyaz arka plan */
-  --surface: #ffffff;          /* kartlar */
+  color-scheme: dark;
 
-  /* --- shadcn/ui anlamsal renkleri (marka renklerinden türetilir) --- */
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --card: var(--surface);
-  --card-foreground: var(--ink);
-  --popover: var(--surface);
-  --popover-foreground: var(--ink);
+  /* --- Temel renkler --- */
+  --night: #0b1220;       /* zemin (gece laciverti) */
+  --surface-1: #121a2b;   /* kart / yüzey */
+  --surface-2: #182238;   /* ikinci yüzey */
+  --rail: #0f1726;        /* yan menü (zeminden bir ton açık) */
+  --line: #22304a;        /* ince çizgiler */
+  --text: #e6eaf2;        /* metin */
+  --text-muted: #8a96ad;  /* ikincil metin */
+
+  /* --- Tek vurgu: camgöbeği --- */
+  --brand: #22d3ee;
+  --brand-hover: #67e8f9;
+  --brand-strong: #0e7490;
+  --glow: 0 0 24px rgb(34 211 238 / 0.25);
+
+  /* --- Fizibilite puanı (sadece puan göstergesinde) --- */
+  --score-good: #34d399;
+  --score-medium: #fbbf24;
+  --score-weak: #f87171;
+
+  /* --- shadcn/ui anlamsal renkleri --- */
+  --background: var(--night);
+  --foreground: var(--text);
+  --card: var(--surface-1);
+  --card-foreground: var(--text);
+  --popover: var(--surface-1);
+  --popover-foreground: var(--text);
   --primary: var(--brand);
-  --primary-foreground: #ffffff;
-  --secondary: var(--ink);
-  --secondary-foreground: var(--paper);
-  --muted: #ebe9e3;
-  --muted-foreground: #5b6170;
-  --accent: #efede7;
-  --accent-foreground: var(--ink);
-  --destructive: #b91c1c;
-  --border: #e2dfd7;
-  --input: #d6d2c8;
+  --primary-foreground: var(--night);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--text);
+  /* Form hataları (puan kırmızısından ayrı, daha açık; ≈9:1) */
+  --destructive: #fca5a5;
+  --border: var(--line);
+  --input: #56698f;
   --ring: var(--brand);
 
-  /* Grafikler (raporlarda kullanılacak) */
   --chart-1: var(--brand);
-  --chart-2: var(--ink);
-  --chart-3: #d98a6c;
-  --chart-4: #6b7280;
-  --chart-5: #e9c9bb;
+  --chart-2: var(--text-muted);
+  --chart-3: var(--score-good);
+  --chart-4: var(--score-medium);
+  --chart-5: var(--score-weak);
 
-  --radius: 0.75rem;
+  /* Köşe yarıçapı hiyerarşisi: etiket (sm) < buton/alan (lg) < panel (xl) */
+  --radius: 0.5rem;
 
-  /* Koyu sol menü (Adım 3) */
-  --sidebar: var(--ink);
-  --sidebar-foreground: var(--paper);
+  --sidebar: var(--rail);
+  --sidebar-foreground: var(--text);
   --sidebar-primary: var(--brand);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1f2937;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #1f2937;
+  --sidebar-primary-foreground: var(--night);
+  --sidebar-accent: var(--surface-2);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--line);
   --sidebar-ring: var(--brand);
 }
 
 @theme inline {
+  --color-surface-2: var(--surface-2);
+  --color-rail: var(--rail);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
-  --color-brand-soft: var(--brand-soft);
-  --color-ink: var(--ink);
-  --color-paper: var(--paper);
-  --color-surface: var(--surface);
+  --color-brand-strong: var(--brand-strong);
+  --color-score-good: var(--score-good);
+  --color-score-medium: var(--score-medium);
+  --color-score-weak: var(--score-weak);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -98,9 +128,11 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Inter, layout.tsx'te next/font ile yükleniyor */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Yazı tipleri layout.tsx'te next/font ile yükleniyor */
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+
+  --shadow-glow: var(--glow);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -120,5 +152,52 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading font-semibold;
+  }
+
+  /* Bağlantılar camgöbeği */
+  a {
+    text-underline-offset: 4px;
+  }
+
+  /* Klavye odağı her zaman görünsün: camgöbeği halka */
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* lucide ikonları ince çizgi */
+  svg.lucide {
+    stroke-width: 1.5;
+  }
+}
+
+@layer components {
+  /* [s3] gibi kaynak etiketi */
+  .source-tag {
+    display: inline-block;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgb(34 211 238 / 0.4);
+    background: rgb(34 211 238 / 0.1);
+    padding: 0 0.4em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75em;
+    line-height: 1.7;
+    color: var(--brand);
+    white-space: nowrap;
+  }
+
+  /* Çok silik ızgara (sadece örnek rapor önizlemesinin arkasında) */
+  .faint-grid {
+    background-image:
+      linear-gradient(to right, rgb(138 150 173 / 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(138 150 173 / 0.06) 1px, transparent 1px);
+    background-size: 32px 32px;
   }
 }

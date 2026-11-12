@@ -1,14 +1,34 @@
+import { Suspense } from "react";
 import { useTranslations } from "next-intl";
-import ComingSoon from "@/components/app/ComingSoon";
-import PageHeader from "@/components/app/PageHeader";
+import Greeting, { GreetingFallback } from "@/components/app/Greeting";
+import IdeaComposer from "@/components/app/IdeaComposer";
+import RecentReports from "@/components/app/RecentReports";
+import Loading from "@/components/Loading";
 
-// Raporlarım: fikir listesi sonraki aşamada
-export default function IdeasPage() {
-  const t = useTranslations("IdeasPage");
+// Ana panel: selamlama, yeni fikir kutusu, son raporlar
+export default function DashboardPage() {
+  const t = useTranslations("Dashboard");
+
   return (
-    <>
-      <PageHeader title={t("title")} description={t("description")} />
-      <ComingSoon />
-    </>
+    <div className="flex flex-col gap-12">
+      <section className="flex flex-col gap-6">
+        <div>
+          <Suspense fallback={<GreetingFallback />}>
+            <Greeting />
+          </Suspense>
+          <p className="mt-2 text-muted-foreground">{t("intro")}</p>
+        </div>
+        <IdeaComposer />
+      </section>
+
+      <section aria-labelledby="recent-reports">
+        <h2 id="recent-reports" className="mb-4 text-xl font-semibold text-foreground">
+          {t("recent.title")}
+        </h2>
+        <Suspense fallback={<Loading />}>
+          <RecentReports />
+        </Suspense>
+      </section>
+    </div>
   );
 }

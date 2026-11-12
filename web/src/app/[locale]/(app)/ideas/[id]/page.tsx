@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import ComingSoon from "@/components/app/ComingSoon";
+import ActionNote from "@/components/app/ActionNote";
 import PageHeader from "@/components/app/PageHeader";
 
 // Fikir detayı (versiyonlar, tarama ilerlemesi, karar): sonraki aşamada.
@@ -9,7 +9,11 @@ export default function IdeaDetailPage() {
   return (
     <>
       <PageHeader title={t("title")} description={t("description")} />
-      <ComingSoon />
+      <ActionNote
+        title={t("empty.title")}
+        body={t("empty.body")}
+        action={{ label: t("empty.action"), href: "/ideas" }}
+      />
     </>
   );
 }

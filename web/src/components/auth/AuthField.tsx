@@ -25,7 +25,7 @@ export default function AuthField({ name, label, error, hint, ...inputProps }: A
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className="h-10 bg-surface px-3 text-base sm:text-sm"
+        className="h-10 bg-card px-3 text-base sm:text-sm"
         {...inputProps}
       />
       {error ? (

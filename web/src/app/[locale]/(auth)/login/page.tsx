@@ -1,12 +1,12 @@
 import { useTranslations } from "next-intl";
-import AuthCard from "@/components/auth/AuthCard";
+import AuthLayout from "@/components/auth/AuthLayout";
 import LoginForm from "@/components/auth/LoginForm";
 
 export default function LoginPage() {
   const t = useTranslations("Auth.login");
   return (
-    <AuthCard title={t("title")} description={t("description")}>
+    <AuthLayout title={t("title")} description={t("description")}>
       <LoginForm />
-    </AuthCard>
+    </AuthLayout>
   );
 }
