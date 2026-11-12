@@ -1,58 +1,86 @@
-import { CoinsIcon, RocketIcon, ShieldCheckIcon, TrendingUpIcon } from "lucide-react";
+import { CoinsIcon, ShieldCheckIcon, SwordsIcon, TrendingUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 // Karşılama sayfasının hero görseli: kodla çizilmiş "fikir beyni".
-// Yan profilden beyin silüeti + sinir ağı gibi bağlı düğümler; çevresinde
-// 4 araştırma ajanını temsil eden ikonlar. Dış dosya ya da stok görsel yok.
+// Üstten görünen beyin: ortadaki yarıkla ayrılmış iki yarımküre ve ince
+// eğri kıvrımlar; üstünde sinir ağı gibi bağlı düğümler. Çevresinde 4
+// araştırma ajanını temsil eden ikonlar. Dış dosya ya da stok görsel yok.
 // Tek animasyon: .brain-pulse düğümleri sırayla parlayıp söner (globals.css;
 // prefers-reduced-motion açıksa kapalı).
 
-// Beyin içindeki düğümler [x, y]
-const NODES: [number, number][] = [
-  [190, 140], // 0
-  [235, 110], // 1
-  [285, 104], // 2
-  [335, 125], // 3
-  [365, 172], // 4
-  [178, 200], // 5
-  [222, 165], // 6
-  [272, 150], // 7
-  [320, 172], // 8
-  [350, 215], // 9
-  [208, 234], // 10
-  [252, 205], // 11
-  [300, 214], // 12
-  [296, 248], // 13
+const VIEW_W = 480;
+
+// Sol yarımküre (sağ yarımküre bunun x = 240 eksenine göre aynası).
+// Dış kenar dalgalı, iç kenar düz: iki yarım arasında ince bir yarık kalır.
+const LEFT_HEMISPHERE =
+  "M235,84 C216,72 190,74 174,92 C152,94 136,114 140,138 C121,152 120,182 135,197 " +
+  "C124,220 134,246 158,252 C164,274 190,286 212,278 C222,292 235,290 235,278 Z";
+
+// Sol yarımküredeki kıvrımlar (ince eğri çizgiler)
+const LEFT_GYRI = [
+  "M226,100 C208,96 192,106 196,122",
+  "M162,118 C178,124 182,142 170,154",
+  "M224,138 C204,132 190,146 200,162 C208,174 198,188 184,190",
+  "M146,170 C160,168 166,180 160,192",
+  "M152,214 C170,210 182,222 178,238",
+  "M226,206 C210,204 200,218 208,232 C214,244 206,256 194,258",
+  "M228,168 C218,176 220,190 230,196",
 ];
 
-// Düğümler arası bağlantılar (indeks çiftleri)
+// Düğümler [x, y]: 0-6 sol, 7-13 sağ yarımküre
+const NODES: [number, number][] = [
+  [200, 110], [165, 150], [212, 160], [150, 200], [195, 205], [225, 240], [180, 250],
+  [280, 110], [318, 142], [268, 170], [330, 196], [285, 214], [258, 246], [305, 256],
+];
+
+// Bağlantılar: her yarımkürenin kendi ağı + iki yarımküre arasındaki köprüler
+const HALF_EDGES: [number, number][] = [
+  [0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4], [3, 6], [4, 5], [4, 6], [5, 6],
+];
 const EDGES: [number, number][] = [
-  [0, 1], [1, 2], [2, 3], [3, 4], [0, 6], [1, 6], [1, 7], [2, 7], [3, 8],
-  [4, 8], [4, 9], [5, 6], [6, 7], [7, 8], [8, 9], [5, 10], [6, 11], [7, 11],
-  [8, 12], [9, 12], [10, 11], [11, 12], [12, 13], [10, 13], [0, 5],
+  ...HALF_EDGES,
+  ...HALF_EDGES.map(([a, b]): [number, number] => [a + 7, b + 7]),
+  [0, 7], [2, 9], [4, 11], [5, 12],
 ];
 
 // Camgöbeği düğümler (geri kalanı beyaz, düşük opaklık)
-const ACCENT = new Set([1, 7, 9, 10, 12]);
+const ACCENT = new Set([2, 6, 7, 10, 12]);
 // Sırayla parlayan düğümler ve gecikmeleri (saniye, 3.6 sn döngü)
-const PULSE: Record<number, number> = { 2: 0, 6: 0.9, 9: 1.8, 10: 2.7 };
+const PULSE: Record<number, number> = { 0: 0, 9: 0.9, 6: 1.8, 10: 2.7 };
 
 // 4 ajan: ikon, konum ve beyne bağlandığı düğüm
 const AGENTS = [
-  { key: "market", Icon: TrendingUpIcon, x: 60, y: 70, node: 0 },
-  { key: "competitors", Icon: RocketIcon, x: 420, y: 70, node: 3 },
-  { key: "patents", Icon: ShieldCheckIcon, x: 60, y: 318, node: 10 },
-  { key: "grants", Icon: CoinsIcon, x: 420, y: 318, node: 9 },
+  { key: "market", Icon: TrendingUpIcon, x: 60, y: 70, node: 1 },
+  { key: "competitors", Icon: SwordsIcon, x: 420, y: 70, node: 8 },
+  { key: "patents", Icon: ShieldCheckIcon, x: 60, y: 318, node: 6 },
+  { key: "grants", Icon: CoinsIcon, x: 420, y: 318, node: 13 },
 ] as const;
 
 const ICON_R = 24;
 const ICON_SIZE = 22;
 
-const BRAIN_PATH =
-  "M150,210 C130,160 150,105 205,90 C235,70 285,72 315,92 C360,100 392,140 385,185 " +
-  "C395,215 375,245 345,252 C335,272 305,280 285,270 L281,296 C280,306 268,308 266,298 " +
-  "L262,266 C235,268 205,262 190,250 C165,248 148,232 150,210 Z";
+/** Bir yarımküre: dalgalı dış hat + kıvrımlar. mirror: sağ yarımküre. */
+function Hemisphere({ mirror = false }: { mirror?: boolean }) {
+  return (
+    <g transform={mirror ? `translate(${VIEW_W} 0) scale(-1 1)` : undefined}>
+      <path
+        d={LEFT_HEMISPHERE}
+        fill="#67e8f9"
+        fillOpacity="0.04"
+        stroke="#67e8f9"
+        strokeOpacity="0.6"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <g fill="none" stroke="#e6eaf2" strokeOpacity="0.3" strokeWidth="1.2" strokeLinecap="round">
+        {LEFT_GYRI.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+    </g>
+  );
+}
 
 export default function IdeaBrain({ className }: { className?: string }) {
   const t = useTranslations("HomePage.visual");
@@ -61,7 +89,7 @@ export default function IdeaBrain({ className }: { className?: string }) {
     <svg
       role="img"
       aria-label={t("aria")}
-      viewBox="0 0 480 400"
+      viewBox={`0 0 ${VIEW_W} 400`}
       className={cn("h-auto w-full", className)}
     >
       <defs>
@@ -72,7 +100,7 @@ export default function IdeaBrain({ className }: { className?: string }) {
       </defs>
 
       {/* Arkadaki hafif parlama */}
-      <circle cx="268" cy="185" r="185" fill="url(#idea-brain-glow)" />
+      <circle cx="240" cy="182" r="180" fill="url(#idea-brain-glow)" />
 
       {/* Ajan ikonlarını beyne bağlayan çizgiler */}
       {AGENTS.map(({ key, x, y, node }) => {
@@ -92,15 +120,11 @@ export default function IdeaBrain({ className }: { className?: string }) {
         );
       })}
 
-      {/* Beyin silüeti ve kıvrımlar */}
-      <path d={BRAIN_PATH} fill="none" stroke="#67e8f9" strokeOpacity="0.55" strokeWidth="1.5" />
-      <g fill="none" stroke="#e6eaf2" strokeOpacity="0.18" strokeWidth="1.2" strokeLinecap="round">
-        <path d="M262,90 C252,130 272,160 258,200" />
-        <path d="M190,214 C230,198 282,206 332,194" />
-        <path d="M300,256 C320,244 345,242 360,250" />
-      </g>
+      {/* İki yarımküre ve kıvrımlar */}
+      <Hemisphere />
+      <Hemisphere mirror />
 
-      {/* Sinir ağı */}
+      {/* Sinir ağı (beynin üstünde) */}
       <g stroke="#e6eaf2" strokeOpacity="0.22" strokeWidth="1">
         {EDGES.map(([a, b]) => (
           <line key={`${a}-${b}`} x1={NODES[a][0]} y1={NODES[a][1]} x2={NODES[b][0]} y2={NODES[b][1]} />
