@@ -39,7 +39,9 @@
     "en": "EN"
   },
   "Common": {
-    "loading": "Yükleniyor…"
+    "loading": "Yükleniyor…",
+    "comingSoonTitle": "Bu bölüm hazırlanıyor",
+    "comingSoon": "Bu sayfa bir sonraki aşamada eklenecek."
   },
   "Auth": {
     "signOut": "Çıkış",
@@ -90,6 +92,24 @@
     }
   },
   "IdeasPage": {
-    "title": "Raporlarım"
+    "title": "Raporlarım",
+    "description": "Fikirlerin, ön raporların ve tam raporların burada listelenecek."
+  },
+  "Nav": {
+    "label": "Ana menü",
+    "newIdea": "Yeni fikir",
+    "myReports": "Raporlarım"
+  },
+  "NewIdeaPage": {
+    "title": "Yeni fikir",
+    "description": "Girişim fikrini tanımla; ajanlar önce hızlı bir tarama yapsın."
+  },
+  "IdeaDetailPage": {
+    "title": "Fikir ayrıntısı",
+    "description": "Fikrin versiyonları, araştırma ilerlemesi ve kararların burada görünecek."
+  },
+  "ReportPage": {
+    "title": "Rapor",
+    "description": "Kaynaklı fizibilite raporu burada görünecek ve PDF olarak indirilebilecek."
   }
 }

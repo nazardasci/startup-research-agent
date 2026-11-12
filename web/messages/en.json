@@ -39,7 +39,9 @@
     "en": "EN"
   },
   "Common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "comingSoonTitle": "This section is in progress",
+    "comingSoon": "This page will be added in the next phase."
   },
   "Auth": {
     "signOut": "Log out",
@@ -90,6 +92,24 @@
     }
   },
   "IdeasPage": {
-    "title": "My reports"
+    "title": "My reports",
+    "description": "Your ideas, preliminary reports and full reports will be listed here."
+  },
+  "Nav": {
+    "label": "Main menu",
+    "newIdea": "New idea",
+    "myReports": "My reports"
+  },
+  "NewIdeaPage": {
+    "title": "New idea",
+    "description": "Describe your startup idea and let the agents run a quick scan first."
+  },
+  "IdeaDetailPage": {
+    "title": "Idea details",
+    "description": "Versions of your idea, research progress and your decisions will appear here."
+  },
+  "ReportPage": {
+    "title": "Report",
+    "description": "The sourced feasibility report will appear here and can be downloaded as a PDF."
   }
 }

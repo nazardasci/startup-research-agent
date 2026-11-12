@@ -1,0 +1,109 @@
+# Veritabanı notu (worker için)
+
+Eda için kısa rehber: tablolar, worker'ın neyi okuyup neyi yazacağı ve `claim_next_job()`.
+SQL'in kendisi `supabase/migrations/` altında (4 dosya, sırayla).
+
+## ⚠️ Migration geçmişi hakkında (önce bunu oku)
+
+Supabase CLI bağlantısı bizim ağlarda çalışmadığı için (`db push` zaman aşımına uğradı) migration'lar
+**Dashboard → SQL Editor** ile uygulandı (4 dosyanın birleşimi olan `supabase/apply_all.sql`; bu dosya git'te yok).
+
+Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İleride CLI çalışırsa `db push`
+onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
+
+```bash
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004
+```
+
+Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
+eski dosyaları değiştirme. SQL Editor ile uyguladıysan yukarıdaki `repair` listesine onu da ekle.
+
+## Roller ve anahtarlar
+
+| Rol | Kim | Erişim |
+|---|---|---|
+| `anon` | Giriş yapmamış ziyaretçi | Hiçbir tablo |
+| `authenticated` | Giriş yapmış kullanıcı (web) | Sadece kendi verisi (RLS), çoğu tabloda sadece okuma |
+| `service_role` | **Worker** ve web sunucusu (`SUPABASE_SECRET_KEY`) | Tüm tablolar, RLS'i atlar |
+
+Worker `service_role` ile çalışır. Secret key sadece sunucuda / worker'da kullanılır, asla `NEXT_PUBLIC_`
+önekiyle veya tarayıcı koduna girmez (CLAUDE.md, kural 6).
+
+## Tablolar
+
+Sahiplik zinciri: `ideas.user_id` → `idea_versions` → `jobs` → `agent_runs`, `sources`, `reports`.
+Bir fikir silinirse ona bağlı her şey silinir (`on delete cascade`).
+
+| Tablo | Ne tutar | Kim yazar |
+|---|---|---|
+| `profiles` | Ad, `ui_language` / `report_language` (`tr`\|`en`), `daily_report_limit` (varsayılan 3) | Kayıtta trigger açar; kullanıcı sadece ad ve dilleri değiştirebilir |
+| `ideas` | `title`, `status` (`draft`\|`rejected`\|`archived`\|`accepted`), `improve_rounds` | Web (kullanıcı) |
+| `idea_versions` | `version_no` (1, 2, …), `definition` (= `IdeaDefinition` JSON'u), `approved_at` | Web |
+| `jobs` | `type` (`scan`\|`deep`), `status`, `budget_usd`, `spent_usd`, `started_at`, `finished_at`, `error` | Web sunucusu oluşturur (`queued`), **worker** günceller |
+| `agent_runs` | Bir işteki her ajan: `agent` (`market`\|`competitors`\|`patents`\|`grants`), `status`, `output` (= `AgentOutput` JSON'u), `cost_usd`, `duration_s` | **Worker** |
+| `sources` | İşte kullanılan kaynaklar: `source_key`, `url`, `title`, `accessed_at`, `snippet` | **Worker** |
+| `reports` | `kind` (`preliminary`\|`full`), `score`, `score_breakdown`, `content`, `pdf_path` | Henüz kararlaştırılmadı (aşağıya bak) |
+| `decisions` | Kullanıcının kararı: `choice` (`reject`\|`improve`\|`accept`), `note` | Web (kullanıcı) |
+
+Kullanıcı `jobs`, `agent_runs`, `sources` ve `reports` tablolarını **sadece okuyabilir**. Bu sayede
+kendine yüksek bütçeli iş açamaz veya ajan sonucunu değiştiremez.
+
+### Dikkat edilecek kurallar
+
+- **`agent_runs`: `(job_id, agent)` benzersiz.** Her işte her ajandan bir satır olur.
+- **`sources`: `(job_id, source_key)` benzersiz.** Farklı ajanlar aynı işte `s1` gibi aynı id'leri
+  kullanabileceği için `source_key`'i ajan adıyla başlat: `market:s1`, `patents:s1`. `AgentOutput`
+  içindeki `source_ids` ise ajanın kendi id'leri olarak kalabilir; eşleme worker'da yapılır.
+- **`agent_runs.updated_at`** her güncellemede otomatik yenilenir (trigger); elle yazmana gerek yok.
+- **Durumlar dışındaki değerler reddedilir** (`check`). Yeni bir ajan veya durum eklenirse yeni bir migration gerekir.
+- Para alanları `numeric(10,4)` (dolar, 4 ondalık). Gelen değerin tipini ilk kullanımda kontrol et; toplama
+  yapmadan önce `Number(...)` ile sayıya çevirmek güvenli olur.
+
+## `claim_next_job()`
+
+`queued` durumundaki **en eski** işi (`created_at` sırasıyla) alır, `running` yapar, `started_at = now()` yazar
+ve satırı döndürür. `FOR UPDATE SKIP LOCKED` sayesinde aynı anda iki worker çalışsa bile aynı işi iki kez almazlar.
+Sırada iş yoksa boş sonuç döner. Sadece `service_role` çağırabilir.
+
+```ts
+// worker (service_role istemcisiyle)
+const { data, error } = await supabase.rpc("claim_next_job");
+if (error) throw error;
+const job = data?.[0] ?? null; // setof döndüğü için dizi gelir: [] veya [iş]
+if (!job) {
+  // sırada iş yok, biraz bekleyip tekrar dene
+}
+```
+
+## Önerilen worker akışı
+
+1. `claim_next_job()` ile işi al.
+2. `job.idea_version_id` ile `idea_versions.definition`'ı oku ve `IdeaDefinitionSchema` ile doğrula.
+3. Her ajan için `agent_runs` satırı aç (`status: "waiting"`), çalışırken `running` yap.
+4. Ajan bitince: `output`'u `AgentOutputSchema` ile doğrula, `agent_runs`'a `output`, `cost_usd`, `duration_s`
+   ve `status` (`done` / `partial` / `failed`) yaz; kaynakları `sources`'a ekle.
+5. Her ajandan sonra `jobs.spent_usd`'yi güncelle. `spent_usd`, `budget_usd`'ye ulaşırsa yeni ajan başlatma ve
+   işi `partial` bitir (CLAUDE.md, kural 4).
+6. Bitirirken `jobs.status` (`done` / `partial` / `failed`) ve `finished_at` yaz; hata varsa `error`'a kısa açıklama.
+
+`jobs` ve `agent_runs` **Realtime** yayınında: bu tablolardaki her güncelleme, sahibinin tarayıcısındaki ilerleme
+ekranına anlık gider. Gereksiz sık güncelleme yapma; durum değişikliklerinde yazman yeterli.
+
+## Storage
+
+Rapor PDF'leri için private **`reports`** bucket'ı var (sadece `application/pdf`, en fazla 10 MB).
+
+- Dosya yolu kuralı: `<user_id>/<report_id>.pdf`. İlk klasör kullanıcının id'si olmalı, yoksa kullanıcı dosyayı okuyamaz.
+- Yükleme `service_role` ile yapılır; kullanıcı sadece kendi klasöründeki dosyaları okuyabilir.
+- Yolu `reports.pdf_path`'e yaz.
+
+## Henüz kararlaştırılmayanlar
+
+Birlikte konuşmamız gerekenler:
+
+- **İşi kim oluşturur?** Önerim: web sunucusu, günlük limiti (`daily_report_limit`) kontrol edip `service_role`
+  ile `jobs` satırı açar (`queued`, `budget_usd` sabit bir değerden).
+- **`reports` satırını kim yazar?** Puanı deterministik kod hesaplamalı (kural 3). Worker işi bitirince mi yazsın,
+  yoksa web mi üretsin?
+- **Takılı kalan işler:** Worker bir işi `running` yapıp çökerse iş öyle kalır; şu an otomatik geri alma yok.
+  Gerekirse "N dakikadır `running` olanları `failed` yap" gibi bir kontrol ekleyebiliriz.

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { NAV_ITEMS } from "../lib/nav.ts";
 
 // Çeviri anahtarı testleri:
 // 1. tr.json ve en.json'da tam olarak aynı anahtarlar olmalı.
@@ -128,5 +129,15 @@ test("sunucunun döndürdüğü hata anahtarları iki dilde de var", () => {
       }
     }
   }
+  assert.deepEqual(missing, []);
+});
+
+test("sol menü öğelerinin metinleri iki dilde de var", () => {
+  // NavLinks, t(key) ile dinamik çağırdığı için yukarıdaki kalıp bunları göremez
+  const missing = locales.flatMap((locale) =>
+    NAV_ITEMS.filter(({ key }) => typeof lookup(messages[locale], `Nav.${key}`) !== "string").map(
+      ({ key }) => `${locale}: Nav.${key}`,
+    ),
+  );
   assert.deepEqual(missing, []);
 });
