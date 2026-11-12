@@ -41,6 +41,15 @@
     "description": "Fikrini yaz; ajanlar pazarı, rakipleri, patentleri ve hibe fırsatlarını araştırsın. Rapordaki her iddia bir kaynağa bağlı, fizibilite puanını kod hesaplıyor.",
     "start": "Başla",
     "login": "Giriş yap",
+    "visual": {
+      "aria": "Fikir beyni çizimi: sinir ağı gibi bağlı düğümlerden oluşan bir beyin ve ona bağlı dört araştırma ajanı: Pazar, Rakipler, Patent ve Hibe.",
+      "agents": {
+        "market": "Pazar",
+        "competitors": "Rakipler",
+        "patents": "Patent",
+        "grants": "Hibe"
+      }
+    },
     "howItWorks": "Nasıl çalışır",
     "stepLabel": "{number}. adım",
     "steps": {

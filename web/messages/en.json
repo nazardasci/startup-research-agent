@@ -41,6 +41,15 @@
     "description": "Write your idea; agents research the market, competitors, patents and grant opportunities. Every claim in the report links to a source, and the feasibility score is computed by code.",
     "start": "Get started",
     "login": "Log in",
+    "visual": {
+      "aria": "Idea brain illustration: a brain made of connected nodes like a neural network, linked to four research agents: Market, Competitors, Patents and Grants.",
+      "agents": {
+        "market": "Market",
+        "competitors": "Competitors",
+        "patents": "Patents",
+        "grants": "Grants"
+      }
+    },
     "howItWorks": "How it works",
     "stepLabel": "Step {number}",
     "steps": {

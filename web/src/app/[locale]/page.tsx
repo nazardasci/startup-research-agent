@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import Brand from "@/components/Brand";
+import IdeaBrain from "@/components/IdeaBrain";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
-import SampleReport from "@/components/SampleReport";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ export default function HomePage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero: solda başlık, sağda örnek rapor parçası */}
+        {/* Hero: solda başlık, sağda "fikir beyni" görseli (mobilde altta, küçük) */}
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:py-24">
           <div>
             <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-balance text-foreground sm:text-5xl lg:text-6xl">
@@ -58,7 +58,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <SampleReport />
+          <IdeaBrain className="mx-auto max-w-sm sm:max-w-md lg:max-w-none" />
         </section>
 
         {/* Nasıl çalışır: çizgiyle ayrılmış 3 adım */}

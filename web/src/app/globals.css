@@ -201,3 +201,16 @@
     background-size: 32px 32px;
   }
 }
+
+/* Karşılama görselindeki tek animasyon: birkaç düğüm sırayla parlayıp söner.
+   Hareket azaltma tercihi açıksa hiç oynamaz. */
+@keyframes brain-pulse {
+  0%, 100% { fill-opacity: 0.5; }
+  25% { fill-opacity: 1; filter: drop-shadow(0 0 4px rgb(34 211 238 / 0.8)); }
+  50% { fill-opacity: 0.5; filter: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brain-pulse {
+    animation: brain-pulse 3.6s ease-in-out infinite;
+  }
+}
