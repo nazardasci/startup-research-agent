@@ -3,13 +3,93 @@
     "title": "Startup Research Agent",
     "description": "Girişim fikirlerinin fizibilitesini araştıran yapay zekâ destekli ajan."
   },
+  "Brand": {
+    "name": "Startup Research Agent",
+    "mark": "SR",
+    "tagline": "Fikirden fizibiliteye, her adımda kaynaklı."
+  },
   "HomePage": {
-    "title": "Startup Research Agent",
-    "description": "Girişim fikrini anlat; yapay zekâ ajanımız pazarı, rakipleri ve riskleri araştırıp sana bir fizibilite raporu hazırlasın."
+    "badge": "Yapay zekâ destekli fizibilite araştırması",
+    "title": "Girişim fikrini kurmadan önce araştırmayla test et",
+    "description": "Fikrini anlat; yapay zekâ ajanları pazarı, rakipleri, patentleri ve hibe fırsatlarını araştırıp her iddiası kaynaklı bir fizibilite raporu hazırlasın.",
+    "start": "Başla",
+    "login": "Giriş yap",
+    "howItWorks": "Nasıl çalışır?",
+    "howItWorksDescription": "Üç adımda fikirden kaynaklı bir rapora.",
+    "stepLabel": "Adım {number}:",
+    "steps": {
+      "describe": {
+        "title": "Fikrini anlat",
+        "description": "Problemi, hedef müşteriyi ve çözümünü kısa bir formla tanımla."
+      },
+      "research": {
+        "title": "Ajanlar araştırsın",
+        "description": "Pazar, rakip, patent ve hibe ajanları önce hızlı bir tarama yapar; fikri kabul edersen derinlemesine araştırır."
+      },
+      "report": {
+        "title": "Kaynaklı rapor al",
+        "description": "Her bulgunun kaynağını gösteren fizibilite raporunu web’de incele, PDF olarak indir."
+      }
+    },
+    "footer": "Startup Research Agent · Ders projesi"
   },
   "LocaleSwitcher": {
     "label": "Dil seçimi",
     "tr": "TR",
     "en": "EN"
+  },
+  "Common": {
+    "loading": "Yükleniyor…"
+  },
+  "Auth": {
+    "signOut": "Çıkış",
+    "fields": {
+      "name": "Ad soyad",
+      "email": "E-posta",
+      "password": "Şifre",
+      "passwordHint": "En az 8 karakter.",
+      "namePlaceholder": "Ayşe Yılmaz",
+      "emailPlaceholder": "ornek@eposta.com"
+    },
+    "login": {
+      "title": "Giriş yap",
+      "submit": "Giriş yap",
+      "pending": "Giriş yapılıyor…",
+      "noAccount": "Hesabın yok mu?",
+      "signupLink": "Kayıt ol",
+      "description": "Hesabına giriş yap ve fikirlerini araştırmaya devam et."
+    },
+    "signup": {
+      "title": "Kayıt ol",
+      "submit": "Kayıt ol",
+      "pending": "Kaydediliyor…",
+      "haveAccount": "Zaten hesabın var mı?",
+      "loginLink": "Giriş yap",
+      "checkEmailTitle": "E-postanı kontrol et",
+      "checkEmail": "{email} adresine bir onay bağlantısı gönderdik. Hesabını etkinleştirmek için bağlantıya tıkla.",
+      "description": "Hesabını oluştur ve ilk fikrini tanımlamaya başla."
+    },
+    "confirmError": {
+      "title": "Bağlantı geçersiz",
+      "description": "Onay bağlantısı geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapmayı ya da yeniden kayıt olmayı dene.",
+      "backToLogin": "Giriş sayfasına dön"
+    },
+    "errors": {
+      "invalidEmail": "Geçerli bir e-posta adresi gir.",
+      "passwordRequired": "Şifreni gir.",
+      "passwordTooShort": "Şifre en az 8 karakter olmalı.",
+      "passwordTooLong": "Şifre en fazla 72 karakter olabilir.",
+      "nameRequired": "Adını gir.",
+      "nameTooLong": "Ad en fazla 100 karakter olabilir.",
+      "invalidCredentials": "E-posta veya şifre hatalı.",
+      "emailNotConfirmed": "E-posta adresin henüz onaylanmamış. Gelen kutunu kontrol et.",
+      "userExists": "Bu e-posta adresiyle zaten bir hesap var.",
+      "weakPassword": "Şifre çok zayıf. Daha uzun veya karmaşık bir şifre seç.",
+      "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
+      "unknown": "Bir şeyler ters gitti. Lütfen tekrar dene."
+    }
+  },
+  "IdeasPage": {
+    "title": "Raporlarım"
   }
 }
