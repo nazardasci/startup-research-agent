@@ -1,15 +1,18 @@
 "use server";
 
-import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { ASKABLE_FIELDS, MAX_ROUNDS, runDefineStep, type DefineResult } from "@sra/agents";
 import { getCurrentUser } from "@/lib/auth/user";
+import { routing } from "@/i18n/routing";
 
 // Tanım adımı (Server Action): ana paneldeki metin + varsa soru cevapları
 // sunucuda runDefineStep'e (Groq) gönderilir. Model anahtarları sadece
-// sunucuda kalır.
+// sunucuda kalır. Locale istemciden parametre olarak gelir (Server Action
+// içinde getLocale / root params kullanılamaz; bkz. lib/i18n/action-locale.ts).
 
 const InputSchema = z.object({
+  // İstemciden gelir (useLocale); sadece routing.locales'teki diller geçerli
+  locale: z.string().pipe(z.enum(routing.locales)),
   text: z.string().trim().min(3).max(4000),
   round: z.int().min(0).max(MAX_ROUNDS).default(0),
   answers: z
@@ -36,9 +39,8 @@ export async function defineIdea(payload: DefineInputPayload): Promise<DefineAct
   const parsed = InputSchema.safeParse(payload);
   if (!parsed.success) return { status: "error", error: "invalidInput" };
 
-  const locale = (await getLocale()) === "en" ? "en" : "tr";
   try {
-    return await runDefineStep({ ...parsed.data, locale });
+    return await runDefineStep(parsed.data);
   } catch (error) {
     // Ayrıntı sunucu loguna (anahtar içermez: sadece hata türü)
     console.error("defineIdea failed:", error instanceof Error ? error.name : "unknown");

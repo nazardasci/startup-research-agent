@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { IdeaDefinition } from "@sra/shared";
 import type { AskableField, DefineAnswer, DefineQuestion } from "@sra/agents";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,6 +35,8 @@ export type FlowError =
 export default function IdeaFlow() {
   const t = useTranslations("IdeaFlow");
   const router = useRouter();
+  // Server Action locale'i kendisi okuyamaz; sayfanın dilini parametre olarak gönderiyoruz
+  const locale = useLocale();
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "compose" });
   const [answers, setAnswers] = useState<DefineAnswer[]>([]);
@@ -55,7 +57,7 @@ export default function IdeaFlow() {
   function define(round: number, allAnswers: DefineAnswer[]) {
     setError(null);
     startTransition(async () => {
-      handleResult(await defineIdea({ text, round, answers: allAnswers }));
+      handleResult(await defineIdea({ locale, text, round, answers: allAnswers }));
     });
   }
 

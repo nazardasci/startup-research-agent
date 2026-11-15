@@ -1,10 +1,9 @@
 "use server";
 
 import { headers } from "next/headers";
-import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { redirect } from "@/i18n/navigation";
-import { routing } from "@/i18n/routing";
+import { localeOrDefault } from "@/lib/i18n/action-locale";
 import { createClient } from "@/lib/supabase/server";
 import { signInSchema, signUpSchema } from "./schemas";
 
@@ -18,9 +17,9 @@ export type AuthFormState = {
   values?: { name?: string; email?: string }; // hata sonrası form dolu kalsın
 };
 
+// Locale formdaki gizli alandan gelir (Server Action içinde getLocale kullanılamaz)
 function readLocale(formData: FormData) {
-  const value = formData.get("locale");
-  return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
+  return localeOrDefault(formData.get("locale"));
 }
 
 function text(formData: FormData, key: string) {
