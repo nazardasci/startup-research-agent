@@ -137,3 +137,39 @@ test("AgentOutput: tekrar eden kaynak id'si, negatif maliyet ve geçersiz enum r
   assert.equal(AgentOutputSchema.safeParse({ ...agentOutput, confidence: "very_high" }).success, false);
   assert.equal(AgentOutputSchema.safeParse({ ...agentOutput, agent: "finance" }).success, false);
 });
+
+// ---------- Ön rapor ----------
+
+const criteria = ["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"] as const;
+
+const report = () => ({
+  language: "tr",
+  summary: "Örnek özet.",
+  competitors: [{ name: "Örnek Rakip", url: "https://example.org/rakip", source_id: "s1" }],
+  scores: criteria.map((criterion) => ({ criterion, value: 3, rationale: "Örnek gerekçe.", source_ids: ["s1"] })),
+  flags: ["low_evidence"],
+  recommendation: "improve",
+  recommendation_rationale: "Örnek gerekçe.",
+  pivots: ["Örnek pivot"],
+  missing_agents: [],
+  sources: [source],
+  errors: [],
+});
+
+test("ön rapor: 6 kriter tam bir kez, kaynaklar listede", async () => {
+  const { PreliminaryReportSchema } = await import("./index.ts");
+  assert.equal(PreliminaryReportSchema.safeParse(report()).success, true);
+
+  const missing = { ...report(), scores: report().scores.slice(0, 5) };
+  assert.equal(PreliminaryReportSchema.safeParse(missing).success, false);
+
+  const duplicate = report();
+  duplicate.scores[5] = { ...duplicate.scores[0] };
+  assert.equal(PreliminaryReportSchema.safeParse(duplicate).success, false);
+
+  const unknownSource = report();
+  unknownSource.competitors[0].source_id = "x9";
+  assert.equal(PreliminaryReportSchema.safeParse(unknownSource).success, false);
+
+  assert.equal(PreliminaryReportSchema.safeParse({ ...report(), flags: ["bilinmeyen"] }).success, false);
+});

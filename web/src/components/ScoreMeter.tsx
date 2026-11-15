@@ -33,8 +33,10 @@ export default function ScoreMeter({
       <span className={cn("inline-flex items-center gap-2 text-sm text-foreground", className)}>
         <span aria-hidden="true" className={cn("size-2 rounded-full", BAND_BAR[band])} />
         <span className="sr-only">{label}</span>
-        <span aria-hidden="true" className="tabular-nums">
-          {t("value", { score: value, max: SCORE_MAX })}
+        <span aria-hidden="true">
+          <span className="tabular-nums">{t("value", { score: value, max: SCORE_MAX })}</span>
+          <span className="mx-1.5 text-muted-foreground">·</span>
+          {t(`bands.${band}`)}
         </span>
       </span>
     );

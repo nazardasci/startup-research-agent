@@ -18,7 +18,7 @@ sadece eksik değişkenlerin adını yazıp çıkar. Ctrl+C yeni iş almayı bı
 
 ## Ne yapar
 
-1. **İş alma:** 2 sn'de bir `claim_next_job()` RPC'si (secret key / service role).
+1. **İş alma:** 2 sn'de bir `claim_next_job({ job_types: ["scan"] })` RPC'si (secret key / service role).
    Aynı anda tek iş çalışır (Groq dakikalık token sınırı).
 2. **Hızlı tarama (`scan`):** `market`, `competitors`, `patents`, `grants` ajanları
    `Promise.allSettled` ile paralel çalışır. Her ajan için `agent_runs` satırı
@@ -32,7 +32,8 @@ sadece eksik değişkenlerin adını yazıp çıkar. Ctrl+C yeni iş almayı bı
 4. **Bütçe:** Tavily kredisi + token sayısından tahmini maliyet (`estimateCostUsd`) her ajan
    bitince `jobs.spent_usd`'ye yazılır. Bütçe dolduysa yeniden deneme yapılmaz; aşıldıysa iş `partial`.
 5. **İş sonu:** hepsi başarısız → `failed`; bütçe aşıldı ya da bir ajan başarısız → `partial`;
-   yoksa `done`. Ön rapor bir sonraki aşamada eklenecek.
+   yoksa `done`. 4 ajan bitince ana ajan ön raporu `reports`'a yazar; hata verirse iş `partial`.
+   Eski bir iş için ön rapor: `npm run preliminary --workspace=@sra/worker -- --job <id>` (ya da `--title`, `--lang`, `--force`).
 6. **Takılı işler:** dakikada bir, 15 dakikadan uzun `running` kalan işler ve açık ajan satırları `failed` yapılır.
 7. **`deep` işleri** henüz desteklenmiyor: `failed` olarak kapatılır.
 

@@ -15,15 +15,19 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AgentName } from "@sra/shared";
+import { DecisionArea, type DecisionState } from "@/components/ideas/DecisionPanel";
+import PreliminaryReportCard from "@/components/ideas/PreliminaryReportCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
   AGENTS,
   JOB_COLUMNS,
+  REPORT_COLUMNS,
   RUN_COLUMNS,
   budgetRatio,
   elapsedSeconds,
+  isReportPending,
   isTerminal,
   mergeJob,
   mergeRuns,
@@ -32,8 +36,10 @@ import {
   splitDuration,
   summaryLines,
   toJob,
+  toReport,
   toRun,
   type JobSnapshot,
+  type ReportSnapshot,
   type RunSnapshot,
   type RunStatus,
   type Runs,
@@ -45,7 +51,9 @@ import {
 // kullanıcı sadece kendi işini alır). Bir değişiklik bildirilince satırlar
 // veritabanından yeniden okunur; böylece büyük "output" alanı bildirime sığmasa
 // da ekran doğru kalır. Realtime bağlanamazsa 3 saniyede bir yenilenir.
-// İş bitince (done/partial/failed) dinleme ve yenileme durur.
+// İş bitince (done/partial/failed) dinleme ve yenileme durur; o son okumada
+// ön rapor da okunur (worker raporu işi bitirmeden önce yazar).
+// Ön rapor varsa ajan kartlarının üstünde gösterilir; altında karar alanı.
 
 const POLL_MS = 3000;
 /** Realtime bu sürede bağlanmazsa yenilemeye geçilir (bağlanınca yenileme durur) */
@@ -62,13 +70,18 @@ const AGENT_ICONS: Record<AgentName, LucideIcon> = {
 
 type Mode = "connecting" | "live" | "polling";
 
+
 export default function JobProgress({
   initialJob,
   initialRuns,
+  initialReport,
+  decision,
   versionNo,
 }: {
   initialJob: JobSnapshot;
   initialRuns: Runs;
+  initialReport: ReportSnapshot | null;
+  decision: DecisionState;
   versionNo: number | null;
 }) {
   const page = useTranslations("IdeaDetailPage");
@@ -76,6 +89,7 @@ export default function JobProgress({
   const format = useFormatter();
   const [job, setJob] = useState(initialJob);
   const [runs, setRuns] = useState(initialRuns);
+  const [report, setReport] = useState(initialReport);
   const [mode, setMode] = useState<Mode>("connecting");
   const [pollError, setPollError] = useState(false);
   // Saat sadece tarayıcıda işler (sunucu ve tarayıcı çıktısı aynı kalsın)
@@ -107,8 +121,14 @@ export default function JobProgress({
         supabase.from("jobs").select(JOB_COLUMNS).eq("id", jobId).maybeSingle(),
         supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", jobId),
       ]);
+      // İş bittiyse rapor da aynı okumada alınır: durum değişince bu efekt kapanır
+      const reportResult =
+        jobResult.data && isTerminal(String(jobResult.data.status))
+          ? await supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", jobId).eq("kind", "preliminary").maybeSingle()
+          : null;
       if (cancelled) return;
-      const failed = Boolean(jobResult.error || runsResult.error);
+      if (reportResult?.data) setReport(toReport(reportResult.data));
+      const failed = Boolean(jobResult.error || runsResult.error || reportResult?.error);
       if (failed) console.warn("[JobProgress] durum okunamadı", jobResult.error ?? runsResult.error);
       setPollError(failed);
       const jobRow = jobResult.data;
@@ -235,6 +255,16 @@ export default function JobProgress({
         )}
       </div>
 
+      {isReportPending(job, runs) && (
+        <p className="flex items-center gap-2 text-sm text-foreground" aria-live="polite">
+          <Spinner className="text-brand" />
+          {t("reportPending")}
+        </p>
+      )}
+      {terminal && job.status !== "failed" && !report && (
+        <p className="text-sm text-muted-foreground">{t("reportMissing")}</p>
+      )}
+
       {job.status === "failed" && (
         <Alert variant="destructive">
           <CircleXIcon />
@@ -248,6 +278,13 @@ export default function JobProgress({
         </Alert>
       )}
 
+      {report && (
+        <PreliminaryReportCard report={report}>
+          <DecisionArea reportId={report.id} pivots={report.content.pivots} decision={decision} />
+        </PreliminaryReportCard>
+      )}
+
+      <h2 className="sr-only">{t("agentsHeading")}</h2>
       <ul className="grid gap-4 md:grid-cols-2">
         {AGENTS.map((agent) => (
           <AgentCard

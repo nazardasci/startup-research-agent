@@ -220,9 +220,9 @@
     },
     "jobBody": {
       "queued": "Your scan is in the queue. You'll see progress here once the agents start.",
-      "running": "The agents are researching the market, competitors, patents and grants.",
-      "done": "The scan is finished; the preliminary report is being prepared.",
-      "partial": "Part of the scan finished; missing sections will be noted in the report.",
+      "running": "The agents are researching the market, competitors, patents and grants; a preliminary report follows.",
+      "done": "The scan and the preliminary report are complete.",
+      "partial": "Part of the scan was completed; missing sections are noted in the report.",
       "failed": "The scan couldn't be completed. You can try submitting your idea again."
     },
     "empty": {
@@ -264,7 +264,83 @@
       "jobFailed": "The scan could not be completed. You can try submitting your idea again.",
       "live": "Live",
       "polling": "Refreshing every 3 seconds",
-      "pollingError": "Status is unavailable right now; retrying."
+      "pollingError": "Status is unavailable right now; retrying.",
+      "reportPending": "The agents are done; the lead agent is writing the preliminary report…",
+      "reportMissing": "No preliminary report could be produced for this scan.",
+      "agentsHeading": "Agents"
+    },
+    "report": {
+      "title": "Preliminary report",
+      "scoreNote": "The lead agent suggested each criterion score from the scan agents' sourced findings; code computed the total with fixed weights.",
+      "summary": "Summary",
+      "missingAgents": "Agents without results: {agents}. These sections are only partly assessed.",
+      "agents": {
+        "market": "Market",
+        "competitors": "Competitors",
+        "patents": "Patents",
+        "grants": "Grants"
+      },
+      "flags": "Flags",
+      "noFlags": "No notable risk flags.",
+      "flag": {
+        "saturated_market": "Saturated market",
+        "patent_conflict": "Patent conflict",
+        "regulatory": "Regulatory risk",
+        "small_market": "Small market",
+        "low_evidence": "Little evidence"
+      },
+      "competitors": "First competitors",
+      "criteria": "Criteria breakdown",
+      "criterion": {
+        "market": "Market",
+        "competition": "Competition",
+        "differentiation": "Differentiation",
+        "patent_risk": "Patent risk",
+        "funding": "Funding and grants",
+        "feasibility": "Feasibility"
+      },
+      "criterionValue": "{value}/{max}",
+      "weight": "Weight {weight}",
+      "sources": "Sources",
+      "recommendation": "Recommendation",
+      "choice": {
+        "reject": "Reject",
+        "improve": "Improve",
+        "accept": "Accept"
+      },
+      "opensInNewTab": "(opens in a new tab)"
+    },
+    "decision": {
+      "title": "Your decision",
+      "reject": "Reject",
+      "improve": "Improve",
+      "accept": "Accept",
+      "roundsLeft": "{count, plural, one {# improvement round left.} other {# improvement rounds left.}}",
+      "noRoundsLeft": "You have used all improvement rounds (at most 2).",
+      "rejectConfirm": "The idea will be archived and your decision saved for this report. Are you sure?",
+      "rejectYes": "Yes, reject",
+      "cancel": "Cancel",
+      "improveLegend": "Pick a pivot suggestion or describe your own change.",
+      "customOption": "My own change",
+      "customLabel": "What should change in the idea?",
+      "customPlaceholder": "E.g. focus only on students at my own university",
+      "improveNote": "The definition is updated with this change and a new quick scan starts. Rounds left: {count}.",
+      "improveSubmit": "Start the new scan",
+      "improving": "Updating the definition…",
+      "acceptedTitle": "The detailed report is being prepared.",
+      "acceptedBody": "Deep research is queued; you will see it here when it is ready.",
+      "rejectedNote": "You rejected this idea; it has been archived.",
+      "decidedNote": "You have already decided on this report.",
+      "errors": {
+        "unauthorized": "Your session has expired. Refresh the page and sign in again.",
+        "invalidInput": "Describe the change in at least a few words.",
+        "notFound": "The report was not found. Refresh the page.",
+        "alreadyDecided": "A decision was already made for this report. Refresh the page.",
+        "noRoundsLeft": "You have used all improvement rounds (at most 2).",
+        "dailyLimit": "You have used today's scans ({limit}). You can try again tomorrow.",
+        "improveFailed": "We couldn't build a new definition from this change. Try wording it differently.",
+        "failed": "Your decision couldn't be saved. Try again."
+      }
     }
   },
   "ReportPage": {

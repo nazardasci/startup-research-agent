@@ -127,3 +127,33 @@ test("kaynak bağlantıları: alan adı www'suz, en fazla 4", () => {
   assert.equal(links.length, 4);
   assert.equal(links[0].host, "example.com");
 });
+
+test("ön rapor satırı: şemaya uyan içerik ve kodun puanı; bant puandan", async () => {
+  const { toReport, isReportPending } = await import("./progress.ts");
+  const criteria = ["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"] as const;
+  const content = {
+    language: "tr",
+    summary: "Örnek özet.",
+    competitors: [],
+    scores: criteria.map((criterion) => ({ criterion, value: 3, rationale: "Örnek.", source_ids: ["m1"] })),
+    flags: [],
+    recommendation: "improve",
+    recommendation_rationale: "Örnek.",
+    pivots: [],
+    missing_agents: [],
+    sources: [src("m1", "https://example.com/m1")],
+    errors: [],
+  };
+  const row = { id: "r1", job_id: "j1", score: "50.00", content, created_at: "2026-11-15T10:00:00Z" };
+  const report = toReport(row);
+  assert.equal(report?.score, 50);
+  assert.equal(report?.band, "medium");
+  assert.equal(toReport({ ...row, content: { summary: "eksik" } }), null);
+  assert.equal(toReport({ ...row, score: null }), null);
+
+  const done = (agent: string) => toRun({ agent, status: "done", output: null, cost_usd: 0, duration_s: 1, updated_at: "z" });
+  const runs = mergeRuns({}, ["market", "competitors", "patents", "grants"].map(done));
+  assert.equal(isReportPending(toJob(jobRow("running")), runs), true);
+  assert.equal(isReportPending(toJob(jobRow("done")), runs), false);
+  assert.equal(isReportPending(toJob(jobRow("running")), mergeRuns({}, [done("market")])), false);
+});

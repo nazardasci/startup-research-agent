@@ -1,7 +1,7 @@
 # Veritabanı notu (worker için)
 
 Eda için kısa rehber: tablolar, worker'ın neyi okuyup neyi yazacağı ve `claim_next_job()`.
-SQL'in kendisi `supabase/migrations/` altında (5 dosya, sırayla).
+SQL'in kendisi `supabase/migrations/` altında (6 dosya, sırayla).
 
 ## ⚠️ Migration geçmişi hakkında (önce bunu oku)
 
@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
@@ -59,15 +59,18 @@ kendine yüksek bütçeli iş açamaz veya ajan sonucunu değiştiremez.
 - Para alanları `numeric(10,4)` (dolar, 4 ondalık). Gelen değerin tipini ilk kullanımda kontrol et; toplama
   yapmadan önce `Number(...)` ile sayıya çevirmek güvenli olur.
 
-## `claim_next_job()`
+## `claim_next_job(job_types)`
 
-`queued` durumundaki **en eski** işi (`created_at` sırasıyla) alır, `running` yapar, `started_at = now()` yazar
+Migration 20261115000002'den beri bir tür listesi alır (varsayılan `{scan,deep}`). Worker sadece `scan` ister;
+"Kabul et" ile açılan `deep` işleri derin araştırma yazılana kadar kuyrukta bekler.
+
+`queued` durumundaki, istenen türdeki **en eski** işi (`created_at` sırasıyla) alır, `running` yapar, `started_at = now()` yazar
 ve satırı döndürür. `FOR UPDATE SKIP LOCKED` sayesinde aynı anda iki worker çalışsa bile aynı işi iki kez almazlar.
 Sırada iş yoksa boş sonuç döner. Sadece `service_role` çağırabilir.
 
 ```ts
 // worker (service_role istemcisiyle)
-const { data, error } = await supabase.rpc("claim_next_job");
+const { data, error } = await supabase.rpc("claim_next_job", { job_types: ["scan"] });
 if (error) throw error;
 const job = data?.[0] ?? null; // setof döndüğü için dizi gelir: [] veya [iş]
 if (!job) {
@@ -84,7 +87,10 @@ if (!job) {
    ve `status` (`done` / `partial` / `failed`) yaz; kaynakları `sources`'a ekle.
 5. Her ajandan sonra `jobs.spent_usd`'yi güncelle. `spent_usd`, `budget_usd`'ye ulaşırsa yeni ajan başlatma ve
    işi `partial` bitir (CLAUDE.md, kural 4).
-6. Bitirirken `jobs.status` (`done` / `partial` / `failed`) ve `finished_at` yaz; hata varsa `error`'a kısa açıklama.
+6. 4 ajan bitince ana ajan (`runPreliminaryAgent`, Gemini) ön raporu üretir; worker `reports`'a
+   `kind = 'preliminary'`, `score` (kodun hesapladığı 0-100), `score_breakdown` (`score`, `band`, kriter
+   `items`) ve `content` (`PreliminaryReport`) yazar. Ana ajan hata verirse iş `partial` olur.
+7. Bitirirken `jobs.status` (`done` / `partial` / `failed`) ve `finished_at` yaz; hata varsa `error`'a kısa açıklama.
 
 `jobs` ve `agent_runs` **Realtime** yayınında: bu tablolardaki her güncelleme, sahibinin tarayıcısındaki ilerleme
 ekranına anlık gider. Gereksiz sık güncelleme yapma; durum değişikliklerinde yazman yeterli.
@@ -112,11 +118,21 @@ Kullanıcı tanımı onaylayınca `POST /api/ideas` (`web/src/app/api/ideas/rout
 
 Worker bu `queued` işi `claim_next_job()` ile alır.
 
+## Ön rapordan sonra karar (web tarafı)
+
+`POST /api/ideas/[id]/decision` (`web/src/app/api/ideas/[id]/decision/route.ts`), sadece son versiyonun ön raporu
+için ve bir kez (`decisions_report_id_key`):
+
+- **reject:** `decisions` + `ideas.status = 'archived'` (kullanıcının oturumuyla).
+- **improve:** seçilen pivot ya da serbest metinle tanım adımı yeni `IdeaDefinition` üretir; yeni `idea_versions`
+  (`version_no + 1`) + yeni `scan` işi; `ideas.improve_rounds + 1` (en fazla 2, service role).
+- **accept:** `decisions` + `ideas.status = 'accepted'` + `deep` iş kuyruğa (`budget_usd = 1`, geçici).
+
+Günlük limit iyileştirme ve kabulde de sayılır.
+
 ## Henüz kararlaştırılmayanlar
 
 Birlikte konuşmamız gerekenler:
 
-- **`reports` satırını kim yazar?** Puanı deterministik kod hesaplamalı (kural 3). Worker işi bitirince mi yazsın,
-  yoksa web mi üretsin?
 - **Takılı kalan işler:** Worker bir işi `running` yapıp çökerse iş öyle kalır; şu an otomatik geri alma yok.
   Gerekirse "N dakikadır `running` olanları `failed` yap" gibi bir kontrol ekleyebiliriz.

@@ -220,9 +220,9 @@
     },
     "jobBody": {
       "queued": "Taraman sırada. Ajanlar başladığında ilerlemeyi bu sayfada göreceksin.",
-      "running": "Ajanlar pazarı, rakipleri, patentleri ve hibeleri araştırıyor.",
-      "done": "Tarama bitti; ön rapor hazırlanıyor.",
-      "partial": "Taramanın bir kısmı tamamlandı; eksik kalan bölümler raporda belirtilecek.",
+      "running": "Ajanlar pazarı, rakipleri, patentleri ve hibeleri araştırıyor; ardından ön rapor yazılacak.",
+      "done": "Tarama ve ön rapor tamamlandı.",
+      "partial": "Taramanın bir kısmı tamamlandı; eksik kalan bölümler raporda belirtildi.",
       "failed": "Tarama tamamlanamadı. Fikrini yeniden göndermeyi deneyebilirsin."
     },
     "empty": {
@@ -264,7 +264,83 @@
       "jobFailed": "Tarama tamamlanamadı. Fikrini yeniden göndermeyi deneyebilirsin.",
       "live": "Canlı",
       "polling": "Her 3 sn'de bir yenileniyor",
-      "pollingError": "Durum şu an alınamıyor; yeniden denenecek."
+      "pollingError": "Durum şu an alınamıyor; yeniden denenecek.",
+      "reportPending": "Ajanlar bitti; ana ajan ön raporu yazıyor…",
+      "reportMissing": "Bu tarama için ön rapor üretilemedi.",
+      "agentsHeading": "Ajanlar"
+    },
+    "report": {
+      "title": "Ön rapor",
+      "scoreNote": "Kriter puanlarını ana ajan, tarama ajanlarının kaynaklı bulgularına göre önerdi; toplam puanı ağırlıklarla kod hesapladı.",
+      "summary": "Özet",
+      "missingAgents": "Sonuç üretemeyen ajanlar: {agents}. Bu bölümlerin değerlendirmesi sınırlı.",
+      "agents": {
+        "market": "Pazar",
+        "competitors": "Rakipler",
+        "patents": "Patentler",
+        "grants": "Hibeler"
+      },
+      "flags": "Bayraklar",
+      "noFlags": "Belirgin bir risk bayrağı yok.",
+      "flag": {
+        "saturated_market": "Doymuş pazar",
+        "patent_conflict": "Patent çakışması",
+        "regulatory": "Mevzuat riski",
+        "small_market": "Küçük pazar",
+        "low_evidence": "Kanıt az"
+      },
+      "competitors": "İlk rakipler",
+      "criteria": "Kriter dökümü",
+      "criterion": {
+        "market": "Pazar",
+        "competition": "Rekabet",
+        "differentiation": "Farklılaşma",
+        "patent_risk": "Patent riski",
+        "funding": "Fon ve hibe",
+        "feasibility": "Uygulanabilirlik"
+      },
+      "criterionValue": "{value}/{max}",
+      "weight": "Ağırlık {weight}",
+      "sources": "Kaynaklar",
+      "recommendation": "Öneri",
+      "choice": {
+        "reject": "Ele",
+        "improve": "İyileştir",
+        "accept": "Kabul et"
+      },
+      "opensInNewTab": "(yeni sekmede açılır)"
+    },
+    "decision": {
+      "title": "Kararın",
+      "reject": "Ele",
+      "improve": "İyileştir",
+      "accept": "Kabul et",
+      "roundsLeft": "{count, plural, one {# iyileştirme turun kaldı.} other {# iyileştirme turun kaldı.}}",
+      "noRoundsLeft": "İyileştirme hakkın doldu (en fazla 2 tur).",
+      "rejectConfirm": "Fikir arşivlenecek ve bu rapor için karar kaydedilecek. Emin misin?",
+      "rejectYes": "Evet, ele",
+      "cancel": "Vazgeç",
+      "improveLegend": "Bir pivot önerisi seç ya da kendi değişikliğini yaz.",
+      "customOption": "Kendi önerim",
+      "customLabel": "Fikirde ne değişsin?",
+      "customPlaceholder": "Örn. sadece kendi üniversitemdeki öğrencilere odaklan",
+      "improveNote": "Tanım bu değişikliğe göre güncellenir ve yeni bir hızlı tarama başlar. Kalan tur: {count}.",
+      "improveSubmit": "Yeni taramayı başlat",
+      "improving": "Tanım güncelleniyor…",
+      "acceptedTitle": "Detaylı rapor hazırlanıyor.",
+      "acceptedBody": "Derin araştırma kuyruğa alındı; hazır olunca burada göreceksin.",
+      "rejectedNote": "Bu fikri eledin; fikir arşivlendi.",
+      "decidedNote": "Bu rapor için kararını verdin.",
+      "errors": {
+        "unauthorized": "Oturumun sona ermiş. Sayfayı yenileyip tekrar giriş yap.",
+        "invalidInput": "Değişikliği en az birkaç kelimeyle yaz.",
+        "notFound": "Rapor bulunamadı. Sayfayı yenile.",
+        "alreadyDecided": "Bu rapor için zaten karar verilmiş. Sayfayı yenile.",
+        "noRoundsLeft": "İyileştirme hakkın doldu (en fazla 2 tur).",
+        "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
+        "improveFailed": "Değişikliğe göre yeni tanım çıkaramadık. Başka bir ifadeyle tekrar dene.",
+        "failed": "Kararın kaydedilemedi. Tekrar dene."
+      }
     }
   },
   "ReportPage": {

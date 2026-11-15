@@ -1,4 +1,12 @@
-import { AgentOutputSchema, type AgentName, type AgentOutput } from "@sra/shared";
+import { scoreBand, type ScoreBand } from "@sra/agents/score";
+import {
+  AgentOutputSchema,
+  PreliminaryReportSchema,
+  type AgentName,
+  type AgentOutput,
+  type PreliminaryReport,
+  type Source,
+} from "@sra/shared";
 
 // İlerleme ekranının saf (React'siz) yardımcıları: veritabanı satırlarını
 // normalleştirme, Realtime/yenileme sonuçlarını birleştirme, kart özetleri.
@@ -11,6 +19,7 @@ export const AGENTS = ["market", "competitors", "patents", "grants"] as const sa
 /** Sayfanın ve tarayıcının okuduğu sütunlar (ikisi aynı satır biçimini alsın) */
 export const JOB_COLUMNS = "id, type, status, budget_usd, spent_usd, created_at, started_at, finished_at, error";
 export const RUN_COLUMNS = "agent, status, output, cost_usd, duration_s, updated_at";
+export const REPORT_COLUMNS = "id, job_id, score, content, created_at";
 
 export type JobSnapshot = {
   id: string;
@@ -105,6 +114,37 @@ export function elapsedSeconds(startedAt: string | null, finishedAt: string | nu
   return Math.max(0, Math.round((end - Date.parse(startedAt)) / 1000));
 }
 
+/** 4 ajan bitti ama iş hâlâ çalışıyor: ana ajan ön raporu yazıyor */
+export function isReportPending(job: Pick<JobSnapshot, "status">, runs: Runs): boolean {
+  return job.status === "running" && AGENTS.every((a) => runs[a] && isTerminal(runs[a].status));
+}
+
+export type ReportSnapshot = {
+  id: string;
+  job_id: string | null;
+  /** Kodun hesapladığı toplam puan (reports.score) */
+  score: number;
+  band: ScoreBand;
+  content: PreliminaryReport;
+  created_at: string;
+};
+
+/** reports satırı; içerik şemaya uymuyorsa ya da puan yoksa null (kart gösterilmez) */
+export function toReport(row: Record<string, unknown> | null | undefined): ReportSnapshot | null {
+  if (!row || row.score == null) return null;
+  const parsed = PreliminaryReportSchema.safeParse(row.content);
+  if (!parsed.success) return null;
+  const score = num(row.score);
+  return {
+    id: String(row.id),
+    job_id: (row.job_id as string | null) ?? null,
+    score,
+    band: scoreBand(score),
+    content: parsed.data,
+    created_at: String(row.created_at),
+  };
+}
+
 /** Kartta gösterilecek süre: bitmişse ölçülen süre, çalışıyorsa son güncellemeden beri */
 export function runSeconds(run: RunSnapshot | undefined, now: number | null): number | null {
   if (!run) return null;
@@ -152,8 +192,21 @@ export type SourceLink = { url: string; title: string; host: string };
 
 /** Karttaki kaynak bağlantıları (sadece http/https) */
 export function sourceLinks(output: AgentOutput): SourceLink[] {
+  return linksFor(output.sources, MAX_SOURCE_LINKS);
+}
+
+/** Verilen id'lerin kaynak bağlantıları (ön rapordaki kriter satırları için) */
+export function linksForIds(sources: Source[], ids: string[], max = 3): SourceLink[] {
+  const wanted = new Set(ids);
+  return linksFor(
+    sources.filter((s) => wanted.has(s.id)),
+    max,
+  );
+}
+
+function linksFor(sources: Source[], max: number): SourceLink[] {
   const links: SourceLink[] = [];
-  for (const source of output.sources) {
+  for (const source of sources) {
     let url: URL;
     try {
       url = new URL(source.url);
@@ -163,7 +216,7 @@ export function sourceLinks(output: AgentOutput): SourceLink[] {
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     const host = url.hostname.replace(/^www\./, "");
     links.push({ url: url.href, title: text(source.title) ?? host, host });
-    if (links.length === MAX_SOURCE_LINKS) break;
+    if (links.length === max) break;
   }
   return links;
 }

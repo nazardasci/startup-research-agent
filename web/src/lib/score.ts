@@ -1,17 +1,7 @@
-// Fizibilite puanının (0-100) renk bandı. Deterministik kod (CLAUDE.md kural 3).
-// Eşikler ilk öneri; puan hesaplama kodu yazılınca birlikte gözden geçirilmeli.
-
-export type ScoreBand = "good" | "medium" | "weak";
-
-export const SCORE_MAX = 100;
-const GOOD_FROM = 70;
-const MEDIUM_FROM = 40;
-
-export function getScoreBand(score: number): ScoreBand {
-  if (score >= GOOD_FROM) return "good";
-  if (score >= MEDIUM_FROM) return "medium";
-  return "weak";
-}
+// Fizibilite puanının bandı ve ağırlıkları: tek kaynak packages/agents/src/score.ts
+// (CLAUDE.md kural 3: puanı kod hesaplar). Bantlar: 0-49 zayıf, 50-69 orta, 70-100 iyi.
+export { SCORE_MAX, SCORE_WEIGHTS, scoreBand as getScoreBand, type ScoreBand } from "@sra/agents/score";
+import { SCORE_MAX } from "@sra/agents/score";
 
 /** Puanı 0-100 arasına sıkıştırır ve tam sayıya yuvarlar (gösterim için). */
 export function clampScore(score: number): number {

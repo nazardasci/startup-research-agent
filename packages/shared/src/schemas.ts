@@ -123,6 +123,71 @@ export const AgentOutputSchema = z
     }
   });
 
+// ---------- Ön rapor (ana ajan) ----------
+// Hızlı taramadan sonra ana ajanın (Gemini) özeti. Puanları kriter bazında
+// LLM önerir; toplam puan ve bant kodla hesaplanır (reports.score).
+
+export const ReportFlagSchema = z.enum([
+  "saturated_market",
+  "patent_conflict",
+  "regulatory",
+  "small_market",
+  "low_evidence",
+]);
+export const RecommendationSchema = z.enum(["reject", "improve", "accept"]);
+export const ReportLanguageSchema = z.enum(["tr", "en"]);
+
+export const ReportCompetitorSchema = z.object({
+  name: text(),
+  url: z.url({ protocol: /^https?$/ }),
+  source_id: text(),
+});
+
+export const PreliminaryReportSchema = z
+  .object({
+    language: ReportLanguageSchema,
+    summary: text(),
+    competitors: z.array(ReportCompetitorSchema).max(5),
+    // 6 kriterin her biri tam bir kez
+    scores: z.array(CriterionScoreSchema).length(CriterionSchema.options.length),
+    flags: z.array(ReportFlagSchema),
+    recommendation: RecommendationSchema,
+    recommendation_rationale: text(),
+    pivots: z.array(text()).max(3),
+    /** Sonuç üretemeyen tarama ajanları */
+    missing_agents: z.array(AgentNameSchema),
+    /** Puanların ve rakiplerin atıf yaptığı kaynaklar */
+    sources: z.array(SourceSchema),
+    errors: z.array(z.string()),
+  })
+  .superRefine((report, ctx) => {
+    const ids = new Set(report.sources.map((s) => s.id));
+    if (ids.size !== report.sources.length) {
+      ctx.addIssue({ code: "custom", message: "Kaynak id'leri benzersiz olmalı", path: ["sources"] });
+    }
+    const seen = new Set<string>();
+    report.scores.forEach((score, i) => {
+      if (seen.has(score.criterion)) {
+        ctx.addIssue({ code: "custom", message: `Tekrarlanan kriter: ${score.criterion}`, path: ["scores", i] });
+      }
+      seen.add(score.criterion);
+      score.source_ids.forEach((id, j) => {
+        if (!ids.has(id)) {
+          ctx.addIssue({ code: "custom", message: `Bilinmeyen kaynak: ${id}`, path: ["scores", i, "source_ids", j] });
+        }
+      });
+    });
+    report.competitors.forEach((competitor, i) => {
+      if (!ids.has(competitor.source_id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Bilinmeyen kaynak: ${competitor.source_id}`,
+          path: ["competitors", i, "source_id"],
+        });
+      }
+    });
+  });
+
 // ---------- Tipler ----------
 
 export type IdeaStage = z.infer<typeof IdeaStageSchema>;
@@ -137,3 +202,7 @@ export type AgentStatus = z.infer<typeof AgentStatusSchema>;
 export type Confidence = z.infer<typeof ConfidenceSchema>;
 export type TableRow = z.infer<typeof TableRowSchema>;
 export type AgentOutput = z.infer<typeof AgentOutputSchema>;
+export type ReportFlag = z.infer<typeof ReportFlagSchema>;
+export type Recommendation = z.infer<typeof RecommendationSchema>;
+export type ReportCompetitor = z.infer<typeof ReportCompetitorSchema>;
+export type PreliminaryReport = z.infer<typeof PreliminaryReportSchema>;

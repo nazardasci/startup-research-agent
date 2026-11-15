@@ -6,19 +6,23 @@ import ActionNote from "@/components/app/ActionNote";
 import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
 import JobProgress from "@/components/ideas/JobProgress";
-import { JOB_COLUMNS, mergeRuns, RUN_COLUMNS, toJob, toRun } from "@/lib/jobs/progress";
+import { improveRoundsLeft } from "@/lib/ideas/decision";
+import { JOB_COLUMNS, mergeRuns, REPORT_COLUMNS, RUN_COLUMNS, toJob, toReport, toRun } from "@/lib/jobs/progress";
 import { createClient } from "@/lib/supabase/server";
 
-// Fikir detayı: başlık, son versiyon ve son işin canlı ilerlemesi.
-// İş ve ajan satırları burada veritabanından okunur (yenilemede doğru durum);
-// sonraki değişiklikleri JobProgress Realtime ile izler.
+// Fikir detayı: başlık, son versiyonun tarama işinin canlı ilerlemesi, ön rapor
+// ve karar. İş, ajan, rapor ve karar satırları burada veritabanından okunur
+// (yenilemede doğru durum); sonraki değişiklikleri JobProgress Realtime ile izler.
+// Derin araştırma işi (Kabul et) henüz çalışmıyor; ön rapor kartında "hazırlanıyor" yazar.
 // id ve veri istek anında okunur; bu yüzden <Suspense> içinde (cacheComponents).
 
 type IdeaRow = {
   id: string;
   title: string;
+  status: string;
+  improve_rounds: number;
   created_at: string;
-  idea_versions: { version_no: number; jobs: Record<string, unknown>[] }[];
+  idea_versions: { id: string; version_no: number; jobs: Record<string, unknown>[] }[];
 };
 
 export default function IdeaDetailPage({ params }: PageProps<"/[locale]/ideas/[id]">) {
@@ -40,7 +44,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   // RLS: kullanıcı sadece kendi fikrini görür; başkasının fikri "bulunamadı" olur
   const { data, error } = await supabase
     .from("ideas")
-    .select(`id, title, created_at, idea_versions ( version_no, jobs ( ${JOB_COLUMNS} ) )`)
+    .select(`id, title, status, improve_rounds, created_at, idea_versions ( id, version_no, jobs ( ${JOB_COLUMNS} ) )`)
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error("Fikir yüklenemedi");
@@ -48,13 +52,28 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const idea = data as unknown as IdeaRow;
   const latest = [...idea.idea_versions].sort((a, b) => b.version_no - a.version_no)[0];
-  const job = (latest?.jobs ?? []).map(toJob).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  // Son versiyonun en yeni tarama işi
+  const job = (latest?.jobs ?? [])
+    .map(toJob)
+    .filter((j) => j.type === "scan")
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 
-  const { data: runRows, error: runsError } = job
-    ? await supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", job.id)
-    : { data: [], error: null };
-  if (runsError) throw new Error("Ajan durumları yüklenemedi");
+  const [{ data: runRows, error: runsError }, { data: reportRow, error: reportError }] = job
+    ? await Promise.all([
+        supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", job.id),
+        supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", job.id).eq("kind", "preliminary").maybeSingle(),
+      ])
+    : [
+        { data: [], error: null },
+        { data: null, error: null },
+      ];
+  if (runsError || reportError) throw new Error("Ajan durumları yüklenemedi");
   const runs = mergeRuns({}, (runRows ?? []).map(toRun));
+  const report = toReport(reportRow);
+
+  const { data: decisionRow } = report
+    ? await supabase.from("decisions").select("id").eq("report_id", report.id).maybeSingle()
+    : { data: null };
 
   return (
     <>
@@ -66,7 +85,19 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
       {job ? (
         <section aria-labelledby="job-status" className="border-y border-border py-6">
           {/* key: başka bir işe geçilirse durum sıfırlansın */}
-          <JobProgress key={job.id} initialJob={job} initialRuns={runs} versionNo={latest?.version_no ?? null} />
+          <JobProgress
+            key={job.id}
+            initialJob={job}
+            initialRuns={runs}
+            initialReport={report}
+            decision={{
+              ideaId: idea.id,
+              ideaStatus: idea.status,
+              decided: Boolean(decisionRow),
+              roundsLeft: improveRoundsLeft(idea.improve_rounds),
+            }}
+            versionNo={latest?.version_no ?? null}
+          />
         </section>
       ) : (
         <ActionNote

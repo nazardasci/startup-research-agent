@@ -26,7 +26,8 @@ export default async function RecentReports({ limit = 5 }: { limit?: number }) {
       {reports.map((report) => (
         <li key={report.id}>
           <Link
-            href={`/reports/${report.id}`}
+            // Ön rapor ve kararı fikir sayfasında (tam rapor sayfası sonraki aşamada)
+            href={report.ideaId ? `/ideas/${report.ideaId}` : `/reports/${report.id}`}
             className="flex flex-col gap-1 rounded-sm py-4 hover:bg-accent/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
           >
             <span className="min-w-0">

@@ -1,10 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { AgentModel, ScanAgentDeps, ScanAgentInput, ScanAgentResult, UsageListener } from "@sra/agents";
-import type { AgentName, AgentOutput, IdeaDefinition, Source } from "@sra/shared";
+import type {
+  AgentModel,
+  PreliminaryResult,
+  ScanAgentDeps,
+  ScanAgentInput,
+  ScanAgentResult,
+  UsageListener,
+} from "@sra/agents";
+import type { AgentName, AgentOutput, IdeaDefinition, PreliminaryReport, Source } from "@sra/shared";
 import type { Logger } from "./log.ts";
 import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
-import { pickReportLanguage, type AgentRunPatch, type JobFinish, type JobRow, type JobStore } from "./store.ts";
+import {
+  pickReportLanguage,
+  type AgentRunPatch,
+  type JobFinish,
+  type JobRow,
+  type JobStore,
+  type PreliminaryReportRow,
+} from "./store.ts";
 import { processJob, runLoop, STALE_ERROR } from "./worker.ts";
 
 // Worker testleri: bellekteki sahte veritabanı + sahte ajanlar (ağ yok).
@@ -40,6 +54,7 @@ class FakeStore implements JobStore {
   sources: Source[] = [];
   finished: JobFinish[] = [];
   spent: number[] = [];
+  reports: PreliminaryReportRow[] = [];
   queue: JobRow[] = [];
   staleCalls = 0;
   context: { definition: unknown; locale: string };
@@ -63,6 +78,9 @@ class FakeStore implements JobStore {
   }
   async updateSpent(_: string, usd: number) {
     this.spent.push(usd);
+  }
+  async saveReport(row: PreliminaryReportRow) {
+    this.reports.push(row);
   }
   async finishJob(_: string, finish: JobFinish) {
     this.finished.push(finish);
@@ -99,6 +117,13 @@ function output(agent: AgentName): AgentOutput {
   };
 }
 
+// Sahte ana ajan sonucu (içerik testte önemli değil; ÖRNEK)
+const preliminaryResult: PreliminaryResult = {
+  report: { summary: "örnek" } as PreliminaryReport,
+  score: { score: 60, band: "medium", items: [] },
+  errors: [],
+};
+
 type FakeAgent = (input: ScanAgentInput, deps: ScanAgentDeps & { onUsage: UsageListener }, attempt: number) => Promise<ScanAgentResult>;
 
 function makeDeps(store: FakeStore, agentImpl: FakeAgent, over: Partial<ScanJobDeps> = {}): ScanJobDeps {
@@ -115,6 +140,8 @@ function makeDeps(store: FakeStore, agentImpl: FakeAgent, over: Partial<ScanJobD
       const onUsage = (deps.model as unknown as { onUsage: UsageListener }).onUsage;
       return agentImpl(input, { ...deps, onUsage }, n);
     },
+    runPreliminary: async () => preliminaryResult,
+    makeMainModel: (onUsage) => ({ onUsage }) as unknown as AgentModel,
     agentTimeoutMs: 50,
     ...over,
   };
@@ -141,6 +168,55 @@ test("4 ajan başarılı: her biri waiting>running>done, kaynaklar yazılır, i�
   const marketRun = store.runs.get("market")!.at(-1)!;
   assert.ok((marketRun.cost_usd ?? 0) > 0);
   assert.equal(marketRun.output?.cost_usd, marketRun.cost_usd);
+  // Ana ajan 4 çıktıyla çalıştı, ön rapor yazıldı
+  assert.equal(store.reports.length, 1);
+  assert.equal(store.reports[0].score.score, 60);
+  assert.equal(store.reports[0].idea_version_id, "v-1");
+});
+
+test("ana ajan: eksik ajanlar iletilir, maliyeti harcamaya eklenir; hata verirse iş partial", async () => {
+  const store = new FakeStore();
+  let seen: { outputs: number; missing: AgentName[]; locale: string } | null = null;
+  const finish = await runScanJob(
+    job(),
+    makeDeps(
+      store,
+      async (input) => (input.agent === "grants" ? { output: null, errors: ["yok"] } : { output: output(input.agent), errors: [] }),
+      {
+        runPreliminary: async (input, d) => {
+          seen = { outputs: input.outputs.length, missing: input.missing, locale: input.locale };
+          (d.model as unknown as { onUsage: UsageListener }).onUsage({
+            provider: "google.generative-ai",
+            modelId: "gemini",
+            inputTokens: 1000,
+            outputTokens: 1000,
+          });
+          return preliminaryResult;
+        },
+      },
+    ),
+  );
+  assert.deepEqual(seen, { outputs: 3, missing: ["grants"], locale: "tr" });
+  assert.equal(finish.status, "partial");
+  assert.match(finish.error ?? "", /grants/);
+  assert.ok(Math.abs(finish.spent_usd - (1000 * 1.5 + 1000 * 9) / 1e6) < 1e-9);
+  assert.equal(store.reports.length, 1);
+
+  const store2 = new FakeStore();
+  let calls = 0;
+  const failedReport = await runScanJob(
+    job(),
+    makeDeps(store2, async (input) => ({ output: output(input.agent), errors: [] }), {
+      runPreliminary: async () => {
+        calls++;
+        throw new Error("model hatası");
+      },
+    }),
+  );
+  assert.equal(calls, 2, "bir kez yeniden denendi");
+  assert.equal(failedReport.status, "partial");
+  assert.match(failedReport.error ?? "", /Ön rapor/);
+  assert.equal(store2.reports.length, 0);
 });
 
 test("ilk deneme hata verirse 1 kez yeniden denenir; zaman aşımında ajan failed, iş partial", async () => {
@@ -204,6 +280,7 @@ test("bütçe aşılınca yeniden deneme yapılmaz ve iş partial olur", async (
   assert.equal(competitorAttempts, 1);
   assert.equal(finish.status, "partial");
   assert.match(finish.error ?? "", /Bütçe/);
+  assert.equal(store.reports.length, 0, "bütçe dolunca ana ajan çalışmaz");
 });
 
 test("geçersiz tanım ve desteklenmeyen iş tipi failed olarak kapatılır", async () => {

@@ -7,6 +7,7 @@ export type ReportSummary = {
   score: number | null;
   createdAt: string;
   ideaTitle: string | null;
+  ideaId: string | null;
 };
 
 type Row = {
@@ -15,7 +16,7 @@ type Row = {
   score: number | string | null;
   created_at: string;
   // reports -> idea_versions -> ideas (tekil ilişki; supabase-js nesne döndürür)
-  idea_versions: { ideas: { title: string } | null } | null;
+  idea_versions: { idea_id: string; ideas: { title: string } | null } | null;
 };
 
 /**
@@ -28,7 +29,7 @@ export async function getRecentReports(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("reports")
-    .select("id, kind, score, created_at, idea_versions ( ideas ( title ) )")
+    .select("id, kind, score, created_at, idea_versions ( idea_id, ideas ( title ) )")
     .order("created_at", { ascending: false })
     .limit(limit);
 
@@ -44,6 +45,7 @@ export async function getRecentReports(
       score: row.score === null ? null : Number(row.score),
       createdAt: row.created_at,
       ideaTitle: row.idea_versions?.ideas?.title ?? null,
+      ideaId: row.idea_versions?.idea_id ?? null,
     })),
     error: false,
   };

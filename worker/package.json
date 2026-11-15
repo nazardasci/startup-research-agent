@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.ts",
     "test": "node --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "preliminary": "node src/preliminary-once.ts"
   },
   "dependencies": {
     "@sra/agents": "*",

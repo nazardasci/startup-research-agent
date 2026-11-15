@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AgentName, AgentOutput, Source } from "@sra/shared";
+import type { ScoreResult } from "@sra/agents";
+import { AgentOutputSchema, type AgentName, type AgentOutput, type PreliminaryReport, type Source } from "@sra/shared";
 
 // Veritabanı işlemleri. Worker secret key (service role) kullanır, RLS'i atlar;
 // bu yüzden sadece worker'ın işleri burada: iş almak ve sonuç yazmak.
@@ -30,6 +31,17 @@ export type JobFinish = { status: FinalJobStatus; error: string | null; spent_us
 
 export type JobContext = { definition: unknown; locale: string };
 
+/** Ön rapor kaydı (reports, kind "preliminary"). Puanı kod hesaplar (score.ts). */
+export type PreliminaryReportRow = {
+  job_id: string;
+  idea_version_id: string;
+  score: ScoreResult;
+  content: PreliminaryReport;
+};
+
+/** Worker'ın çalıştırdığı iş türleri (deep henüz yok: kuyrukta bekler) */
+export const SUPPORTED_JOB_TYPES = ["scan"] as const;
+
 export interface JobStore {
   /** Sıradaki işi alır ve running yapar (claim_next_job RPC'si). */
   claimNextJob(): Promise<JobRow | null>;
@@ -38,6 +50,8 @@ export interface JobStore {
   updateAgentRun(jobId: string, agent: AgentName, patch: AgentRunPatch): Promise<void>;
   saveSources(jobId: string, sources: Source[]): Promise<void>;
   updateSpent(jobId: string, spentUsd: number): Promise<void>;
+  /** İşin ön raporunu yazar (varsa öncekinin yerine). */
+  saveReport(row: PreliminaryReportRow): Promise<void>;
   /** İşi bitirir; hâlâ bekleyen/çalışan ajan satırları failed olur. */
   finishJob(jobId: string, finish: JobFinish): Promise<void>;
   /** startedBefore'dan önce başlayıp hâlâ running olan işleri failed yapar; id'lerini döndürür. */
@@ -73,7 +87,10 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
 
   return {
     async claimNextJob() {
-      const { data, error } = await db.rpc("claim_next_job");
+      const { data, error } = await db.rpc("claim_next_job", { job_types: [...SUPPORTED_JOB_TYPES] });
+      if (error?.code === "PGRST202") {
+        throw new Error("claim_next_job(job_types) bulunamadı: migration 20261115000002 uygulanmalı");
+      }
       check(error, "claim_next_job");
       const rows = (data ?? []) as JobRow[];
       return rows[0] ?? null;
@@ -136,6 +153,25 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
       check(error, "jobs.spent_usd güncellenemedi");
     },
 
+    async saveReport(row) {
+      // Aynı işin eski ön raporu varsa silinir (tek rapor: reports_job_id_kind_key)
+      const { error: deleteError } = await db
+        .from("reports")
+        .delete()
+        .eq("job_id", row.job_id)
+        .eq("kind", "preliminary");
+      check(deleteError, "eski ön rapor silinemedi");
+      const { error } = await db.from("reports").insert({
+        idea_version_id: row.idea_version_id,
+        job_id: row.job_id,
+        kind: "preliminary",
+        score: row.score.score,
+        score_breakdown: { score: row.score.score, band: row.score.band, items: row.score.items },
+        content: row.content,
+      });
+      check(error, "ön rapor yazılamadı");
+    },
+
     async finishJob(jobId, finish) {
       const { error } = await db
         .from("jobs")
@@ -164,4 +200,18 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
       return ids;
     },
   };
+}
+
+/** Bir işin kayıtlı ajan çıktıları (ön raporu sonradan üretmek için, scripts/preliminary.ts). */
+export async function loadAgentOutputs(db: SupabaseClient, jobId: string) {
+  const { data, error } = await db.from("agent_runs").select("agent, status, output").eq("job_id", jobId);
+  check(error, "agent_runs okunamadı");
+  const outputs: AgentOutput[] = [];
+  const missing: AgentName[] = [];
+  for (const row of data ?? []) {
+    const parsed = row.output ? AgentOutputSchema.safeParse(row.output) : null;
+    if (parsed?.success && row.status !== "failed") outputs.push(parsed.data);
+    else missing.push(row.agent as AgentName);
+  }
+  return { outputs, missing };
 }

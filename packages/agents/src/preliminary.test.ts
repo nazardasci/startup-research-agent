@@ -1,0 +1,178 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockLanguageModelV4 } from "ai/test";
+import type { AgentName, AgentOutput, Criterion, IdeaDefinition } from "@sra/shared";
+import {
+  interpretPreliminaryOutput,
+  runPreliminaryAgent,
+  type PreliminaryInput,
+  type PreliminaryModelOutput,
+} from "./preliminary.ts";
+import { SCORE_CRITERIA } from "./score.ts";
+
+// Ana ajan testleri: sahte model (ağ yok). Fikir, ajan çıktıları ve model
+// çıktıları ÖRNEK VERİDİR.
+
+const definition: IdeaDefinition = {
+  title: "Örnek İkinci El Kitap Platformu",
+  problem: "Ders kitapları pahalı",
+  target_customer: "Üniversite öğrencileri",
+  solution: "Kampüste elden teslim",
+  value_proposition: "Daha ucuz kitap",
+  sector: "Eğitim",
+  geography: "Türkiye",
+  revenue_model: "Komisyon",
+  stage: "idea",
+  keywords_tr: ["ikinci el kitap"],
+  keywords_en: ["used textbooks"],
+};
+
+const AT = "2026-11-15T10:00:00.000Z";
+const src = (id: string) => ({ id, url: `https://example.com/${id}`, title: `Örnek ${id}`, snippet: "örnek", accessed_at: AT });
+
+const CRITERION: Record<AgentName, Criterion> = {
+  market: "market",
+  competitors: "competition",
+  patents: "patent_risk",
+  grants: "funding",
+};
+
+function agentOutput(agent: AgentName, over: Partial<AgentOutput> = {}): AgentOutput {
+  const id = `${agent[0]}1`;
+  return {
+    agent,
+    mode: "scan",
+    status: "ok",
+    findings: [{ claim: agent === "market" ? "Örnek pazar 12,5 milyar USD" : `Örnek ${agent} bulgusu`, source_ids: [id] }],
+    ...(agent === "competitors"
+      ? {
+          table: [
+            { name: "Örnek Rakip A", url: "https://rakip-a.example.com", source_id: id },
+            { name: "Örnek Rakip B", url: null, source_id: id },
+          ],
+        }
+      : {}),
+    score: { criterion: CRITERION[agent], value: 2, rationale: `Ajan gerekçesi (${agent})`, source_ids: [id] },
+    sources: [src(id)],
+    confidence: "medium",
+    cost_usd: 0.01,
+    errors: [],
+    ...over,
+  };
+}
+
+const input = (over: Partial<PreliminaryInput> = {}): PreliminaryInput => ({
+  definition,
+  outputs: (["market", "competitors", "patents", "grants"] as const).map((a) => agentOutput(a)),
+  missing: [],
+  locale: "tr",
+  ...over,
+});
+
+const IDS: Record<Criterion, string> = {
+  market: "m1",
+  competition: "c1",
+  differentiation: "c1",
+  patent_risk: "p1",
+  funding: "g1",
+  feasibility: "m1",
+};
+
+function modelOutput(over: Partial<PreliminaryModelOutput> = {}): PreliminaryModelOutput {
+  return {
+    summary: "Pazar 12,5 milyar USD büyüklüğünde. Rakipler güçlü.",
+    competitors: [{ name: "örnek rakip b", source_id: "c1" }, { name: "Uydurma Rakip", source_id: "c1" }],
+    scores: SCORE_CRITERIA.map((criterion) => ({
+      criterion,
+      value: 4,
+      rationale: `Örnek ${criterion} gerekçesi.`,
+      source_ids: [IDS[criterion]],
+    })),
+    flags: ["saturated_market", "bilinmeyen"],
+    recommendation: "improve",
+    recommendation_rationale: "Fikir umut verici ama farklılaşma zayıf.",
+    pivots: ["Kampüs dışı teslim ekleyin.", "Kampüs dışı teslim ekleyin.", "Dijital kitaplara odaklanın."],
+    ...over,
+  };
+}
+
+test("geçerli çıktı: puan kodla hesaplanır, rakipler tablodan, bayraklar süzülür", () => {
+  const { report, score, errors } = interpretPreliminaryOutput(modelOutput(), input());
+  assert.equal(score.score, 75); // hepsi 4 -> 75
+  assert.equal(score.band, "good");
+  assert.equal(report.scores.length, 6);
+  // "Uydurma Rakip" tabloda yok; B'nin adresi yok -> kaynağın adresi
+  assert.deepEqual(report.competitors, [{ name: "Örnek Rakip B", url: "https://example.com/c1", source_id: "c1" }]);
+  assert.deepEqual(report.flags, ["saturated_market"]);
+  assert.deepEqual(report.pivots, ["Kampüs dışı teslim ekleyin.", "Dijital kitaplara odaklanın."]);
+  assert.equal(report.recommendation, "improve");
+  assert.deepEqual(new Set(report.sources.map((s) => s.id)), new Set(["m1", "c1", "p1", "g1"]));
+  assert.deepEqual(errors, []);
+});
+
+test("bulgularda olmayan sayı içeren cümle atılır", () => {
+  const { report, errors } = interpretPreliminaryOutput(
+    modelOutput({ summary: "Pazar 12,5 milyar USD. Pazar yılda %40 büyüyor." }),
+    input(),
+  );
+  assert.equal(report.summary, "Pazar 12,5 milyar USD.");
+  assert.match(errors.join(" "), /1 cümle atıldı/);
+});
+
+test("geçersiz puan tarama ajanının puanına düşer; ajansız kriter geçersizse hata", () => {
+  const scores = modelOutput().scores.map((s) =>
+    s.criterion === "market" ? { ...s, source_ids: ["yok"] } : s.criterion === "funding" ? { ...s, value: 9 } : s,
+  );
+  const { report } = interpretPreliminaryOutput(modelOutput({ scores }), input());
+  const market = report.scores.find((s) => s.criterion === "market")!;
+  assert.equal(market.value, 2);
+  assert.equal(market.rationale, "Ajan gerekçesi (market)");
+  assert.equal(report.scores.find((s) => s.criterion === "funding")!.value, 5); // 9 -> 5
+
+  const noDiff = modelOutput().scores.filter((s) => s.criterion !== "differentiation");
+  assert.throws(() => interpretPreliminaryOutput(modelOutput({ scores: noDiff }), input()), /differentiation/);
+});
+
+test("eksik ajan: low_evidence bayrağı; o ajanın kriteri geçersizse rapor üretilemez", () => {
+  const outputs = input().outputs.filter((o) => o.agent !== "patents");
+  const scores = modelOutput().scores.map((s) => (s.criterion === "patent_risk" ? { ...s, source_ids: ["p1"] } : s));
+  assert.throws(
+    () => interpretPreliminaryOutput(modelOutput({ scores }), input({ outputs, missing: ["patents"] })),
+    /patent_risk/,
+  );
+  const ok = modelOutput().scores.map((s) => (s.criterion === "patent_risk" ? { ...s, source_ids: ["m1"] } : s));
+  const { report } = interpretPreliminaryOutput(modelOutput({ scores: ok, flags: [] }), input({ outputs, missing: ["patents"] }));
+  assert.deepEqual(report.flags, ["low_evidence"]);
+  assert.deepEqual(report.missing_agents, ["patents"]);
+});
+
+test("geçersiz öneri 'improve' olur; model seçmezse rakipler tablodan alınır", () => {
+  const { report, errors } = interpretPreliminaryOutput(modelOutput({ recommendation: "belki", competitors: [] }), input());
+  assert.equal(report.recommendation, "improve");
+  assert.equal(report.competitors.length, 2);
+  assert.equal(report.competitors[0].url, "https://rakip-a.example.com");
+  assert.equal(errors.length, 2);
+});
+
+test("runPreliminaryAgent modeli çağırır ve çıktıyı yorumlar", async () => {
+  let prompt = "";
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompt = JSON.stringify(options.prompt);
+      return {
+        content: [{ type: "text", text: JSON.stringify(modelOutput()) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 1, text: 1, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+  const { score } = await runPreliminaryAgent(input({ locale: "en" }), { model });
+  assert.equal(score.score, 75);
+  assert.match(prompt, /Örnek Rakip A/);
+  assert.match(prompt, /English/);
+  await assert.rejects(runPreliminaryAgent(input({ outputs: [] }), { model }), /ajan çıktısı yok/);
+});
