@@ -1,0 +1,186 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
+import type { IdeaDefinition } from "@sra/shared";
+import type { AskableField, DefineAnswer, DefineQuestion } from "@sra/agents";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { useRouter } from "@/i18n/navigation";
+import { defineIdea, type DefineActionResult } from "@/lib/ideas/define-action";
+import DefineQuestions from "./DefineQuestions";
+import DefinitionCard from "./DefinitionCard";
+
+// Ana paneldeki fikir akışı:
+//   metin -> (sunucuda runDefineStep) -> sorular | tanım kartı | ret gerekçesi
+//   tanım onaylanınca POST /api/ideas -> /ideas/[id]
+// Not: @sra/agents'tan sadece tip alınır; model kodu tarayıcıya gelmez.
+
+type Phase =
+  | { kind: "compose" }
+  | { kind: "questions"; round: number; questions: DefineQuestion[] }
+  | { kind: "definition"; definition: IdeaDefinition; missing: AskableField[] }
+  | { kind: "rejected"; reason: string };
+
+export type FlowError =
+  | "unauthorized"
+  | "invalidInput"
+  | "defineFailed"
+  | "invalidDefinition"
+  | "dailyLimit"
+  | "createFailed";
+
+export default function IdeaFlow() {
+  const t = useTranslations("IdeaFlow");
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [phase, setPhase] = useState<Phase>({ kind: "compose" });
+  const [answers, setAnswers] = useState<DefineAnswer[]>([]);
+  const [error, setError] = useState<{ code: FlowError; limit?: number } | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function handleResult(result: DefineActionResult) {
+    if (result.status === "error") return setError({ code: result.error });
+    if (result.status === "questions") {
+      setPhase({ kind: "questions", round: result.round, questions: result.questions });
+    } else if (result.status === "definition") {
+      setPhase({ kind: "definition", definition: result.definition, missing: result.missing });
+    } else {
+      setPhase({ kind: "rejected", reason: result.reason });
+    }
+  }
+
+  function define(round: number, allAnswers: DefineAnswer[]) {
+    setError(null);
+    startTransition(async () => {
+      handleResult(await defineIdea({ text, round, answers: allAnswers }));
+    });
+  }
+
+  function startOver() {
+    setPhase({ kind: "compose" });
+    setAnswers([]);
+    setError(null);
+  }
+
+  function submitCompose(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAnswers([]);
+    define(0, []);
+  }
+
+  function submitAnswers(round: number, newAnswers: DefineAnswer[]) {
+    const allAnswers = [...answers, ...newAnswers];
+    setAnswers(allAnswers);
+    define(round, allAnswers);
+  }
+
+  function confirm(definition: IdeaDefinition) {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const response = await fetch("/api/ideas", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ definition }),
+        });
+        const body = (await response.json().catch(() => ({}))) as { id?: string; error?: FlowError; limit?: number };
+        if (response.ok && body.id) {
+          router.push(`/ideas/${body.id}`);
+          return;
+        }
+        setError({ code: body.error ?? "createFailed", limit: body.limit });
+      } catch {
+        setError({ code: "createFailed" });
+      }
+    });
+  }
+
+  const errorAlert = error && (
+    <Alert variant="destructive">
+      <AlertDescription>{t(`errors.${error.code}`, { limit: error.limit ?? 0 })}</AlertDescription>
+    </Alert>
+  );
+
+  if (phase.kind === "questions") {
+    return (
+      <div className="flex flex-col gap-4">
+        <DefineQuestions
+          key={phase.round}
+          round={phase.round}
+          questions={phase.questions}
+          pending={pending}
+          onSubmit={(newAnswers) => submitAnswers(phase.round, newAnswers)}
+          onStartOver={startOver}
+        />
+        {errorAlert}
+      </div>
+    );
+  }
+
+  if (phase.kind === "definition") {
+    return (
+      <div className="flex flex-col gap-4">
+        <DefinitionCard
+          definition={phase.definition}
+          missing={phase.missing}
+          pending={pending}
+          onConfirm={confirm}
+          onInvalid={() => setError({ code: "invalidDefinition" })}
+          onStartOver={startOver}
+        />
+        {errorAlert}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {phase.kind === "rejected" && (
+        <Alert variant="destructive">
+          <AlertTitle>{t("rejected.title")}</AlertTitle>
+          <AlertDescription>{phase.reason}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Metin kutusunun kendi halkası yerine, odaklanınca tüm çerçeve belirginleşir */}
+      <form
+        onSubmit={submitCompose}
+        className="rounded-xl border border-border bg-card transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+      >
+        <label htmlFor="idea" className="sr-only">
+          {t("composer.label")}
+        </label>
+        <Textarea
+          id="idea"
+          name="idea"
+          rows={5}
+          required
+          minLength={3}
+          maxLength={4000}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (phase.kind === "rejected") setPhase({ kind: "compose" });
+          }}
+          placeholder={t("composer.placeholder")}
+          aria-describedby="idea-hint"
+          disabled={pending}
+          className="min-h-36 resize-y rounded-b-none border-0 bg-transparent px-5 py-4 text-base leading-7 focus-visible:ring-0 md:text-base"
+        />
+        <div className="flex flex-col gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p id="idea-hint" className="text-sm text-muted-foreground">
+            {t("composer.hint")}
+          </p>
+          <Button type="submit" size="lg" className="h-10 px-5" disabled={pending} aria-disabled={pending}>
+            {pending && <Spinner />}
+            {pending ? t("composer.pending") : t("composer.submit")}
+          </Button>
+        </div>
+      </form>
+      {errorAlert}
+    </div>
+  );
+}

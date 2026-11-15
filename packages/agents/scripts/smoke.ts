@@ -4,26 +4,13 @@
 //   npm run smoke --workspace=@sra/agents                   (worker/.env.local, yoksa web/.env.local)
 //   npm run smoke --workspace=@sra/agents -- ../../web/.env.local
 
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { createGroq } from "@ai-sdk/groq";
 import { APICallError, generateText } from "ai";
 import { DEFAULT_GROQ_MODEL, getModel } from "../src/models.ts";
 import { searchWeb } from "../src/search.ts";
+import { loadEnv } from "./env.ts";
 
-const root = resolve(import.meta.dirname, "../../..");
-const candidates = process.argv[2]
-  ? [resolve(process.cwd(), process.argv[2])]
-  : [resolve(root, "worker/.env.local"), resolve(root, "web/.env.local")];
-
-const envFile = candidates.find((path) => existsSync(path));
-if (!envFile) {
-  console.log("Ortam dosyası bulunamadı (worker/.env.local veya web/.env.local).");
-  process.exit(1);
-}
-// Değerleri process.env'e yükler; hiçbir şey yazdırmaz
-process.loadEnvFile(envFile);
-console.log(`Ortam dosyası: ${envFile.replace(root, ".")}`);
+loadEnv(process.argv[2]);
 
 // Anahtar değerleri metinden silinir (hata mesajı anahtar içerirse diye)
 const SECRETS = ["TAVILY_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GROQ_API_KEY"]

@@ -97,12 +97,23 @@ Rapor PDF'leri için private **`reports`** bucket'ı var (sadece `application/pd
 - Yükleme `service_role` ile yapılır; kullanıcı sadece kendi klasöründeki dosyaları okuyabilir.
 - Yolu `reports.pdf_path`'e yaz.
 
+## İşin oluşturulması (web tarafı, uygulandı)
+
+Kullanıcı tanımı onaylayınca `POST /api/ideas` (`web/src/app/api/ideas/route.ts`):
+
+1. Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı `profiles.daily_report_limit`'ten azsa devam eder,
+   değilse `429` döner.
+2. `ideas` (başlık) ve `idea_versions` (`version_no = 1`, `definition`) kullanıcının oturumuyla (RLS) yazılır.
+3. `idea_versions.approved_at` ve `jobs` satırı `service_role` ile yazılır: `type = 'scan'`, `status = 'queued'`,
+   `budget_usd = 0.1` (servisler ücretsiz katmanda; sınır kural 4 gereği yine zorunlu).
+4. Bir adım başarısız olursa fikir `service_role` ile silinir (versiyonlar cascade ile gider).
+
+Worker bu `queued` işi `claim_next_job()` ile alır.
+
 ## Henüz kararlaştırılmayanlar
 
 Birlikte konuşmamız gerekenler:
 
-- **İşi kim oluşturur?** Önerim: web sunucusu, günlük limiti (`daily_report_limit`) kontrol edip `service_role`
-  ile `jobs` satırı açar (`queued`, `budget_usd` sabit bir değerden).
 - **`reports` satırını kim yazar?** Puanı deterministik kod hesaplamalı (kural 3). Worker işi bitirince mi yazsın,
   yoksa web mi üretsin?
 - **Takılı kalan işler:** Worker bir işi `running` yapıp çökerse iş öyle kalır; şu an otomatik geri alma yok.

@@ -125,12 +125,6 @@
     "greeting": "Good day, {name}",
     "greetingNoName": "Good day",
     "intro": "Write your idea in a few sentences; the agents will scan the market, competitors, patents and grants.",
-    "composer": {
-      "label": "Write a new idea",
-      "placeholder": "Write a new idea: which problem are you solving, and for whom?",
-      "hint": "A few sentences are enough; you can add details later.",
-      "submit": "Research"
-    },
     "recent": {
       "title": "Recent reports",
       "empty": "Your reports will appear here once you write your first idea.",
@@ -143,22 +137,97 @@
       }
     }
   },
+  "IdeaFlow": {
+    "composer": {
+      "label": "Write a new idea",
+      "placeholder": "Write a new idea: which problem are you solving, and for whom?",
+      "hint": "A few sentences are enough; we'll ask about anything missing.",
+      "submit": "Research",
+      "pending": "Reviewing your idea…"
+    },
+    "questions": {
+      "title": "Let's clarify a few things",
+      "intro": "We need these for an accurate research. You can leave a question blank if you don't know.",
+      "round": "Round {round} of {max}",
+      "placeholder": "Your short answer",
+      "otherPlaceholder": "Or write your own answer",
+      "submit": "Continue",
+      "pending": "Processing your answers…"
+    },
+    "definition": {
+      "title": "Your idea's definition",
+      "intro": "The agents will research using this definition. Fix any field, then start the scan.",
+      "missingNote": "This wasn't in your text; filling it in makes the research more accurate.",
+      "keywordsHint": "Separate with commas.",
+      "assumptionsHint": "One assumption per line.",
+      "submit": "Confirm and start the scan",
+      "pending": "Saving…"
+    },
+    "rejected": {
+      "title": "We can't research this request"
+    },
+    "startOver": "Start over",
+    "optional": "(optional)",
+    "fields": {
+      "title": "Idea name",
+      "problem": "Problem",
+      "target_customer": "Target customer",
+      "solution": "Solution",
+      "value_proposition": "Value proposition",
+      "sector": "Sector",
+      "geography": "Market / region",
+      "revenue_model": "Revenue model",
+      "stage": "Stage",
+      "keywords_tr": "Turkish keywords",
+      "keywords_en": "English keywords",
+      "technology": "Technology",
+      "team_resources": "Team and resources",
+      "assumptions": "Assumptions"
+    },
+    "stages": {
+      "idea": "Idea",
+      "prototype": "Prototype",
+      "mvp": "MVP",
+      "selling": "Selling"
+    },
+    "errors": {
+      "unauthorized": "Your session has expired. Refresh the page and log in again.",
+      "invalidInput": "Describe your idea in at least a few words.",
+      "defineFailed": "We couldn't process your idea right now. Try again in a moment.",
+      "invalidDefinition": "Fill in all required fields; at least one keyword per language is needed.",
+      "dailyLimit": "You've used today's scan limit ({limit}). You can try again tomorrow.",
+      "createFailed": "Your idea couldn't be saved. Try again."
+    }
+  },
   "NewIdeaPage": {
     "title": "New idea",
-    "description": "Describe your idea and let the agents run a quick scan first.",
-    "draftLabel": "The draft you wrote on the dashboard",
-    "next": {
-      "title": "Next: the details of your idea",
-      "body": "Fields for the problem, target customer, solution and revenue model will be added to this page; once you fill them in, the agents will start the scan.",
-      "action": "Back to dashboard"
-    }
+    "description": "Describe your idea in a few sentences; we'll ask about gaps and refine the definition together."
   },
   "IdeaDetailPage": {
     "title": "Idea details",
-    "description": "Versions of your idea, research progress and your decisions.",
+    "createdAt": "Created: {date}",
+    "version": "Definition version {number}",
+    "jobType": {
+      "scan": "Quick scan",
+      "deep": "Deep research"
+    },
+    "jobStatus": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "partial": "Partially done",
+      "failed": "Failed"
+    },
+    "jobBody": {
+      "queued": "Your scan is in the queue. You'll see progress here once the agents start.",
+      "running": "The agents are researching the market, competitors, patents and grants.",
+      "done": "The scan is finished; the preliminary report is being prepared.",
+      "partial": "Part of the scan finished; missing sections will be noted in the report.",
+      "failed": "The scan couldn't be completed. You can try submitting your idea again."
+    },
     "empty": {
-      "title": "No research for this idea yet",
-      "body": "Write an idea on the dashboard and press Research; you will follow the scan here as it progresses.",
+      "title": "No scan for this idea yet",
+      "body": "Write your idea on the dashboard and press Research; you'll follow the scan here.",
       "action": "Write a new idea"
     }
   },

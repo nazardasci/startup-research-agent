@@ -125,12 +125,6 @@
     "greeting": "İyi günler, {name}",
     "greetingNoName": "İyi günler",
     "intro": "Aklındaki fikri birkaç cümleyle yaz; ajanlar pazarı, rakipleri, patentleri ve hibeleri tarasın.",
-    "composer": {
-      "label": "Yeni bir fikir yaz",
-      "placeholder": "Yeni bir fikir yaz: Hangi problemi, kimin için çözüyorsun?",
-      "hint": "Birkaç cümle yeterli; ayrıntıları sonra eklersin.",
-      "submit": "Araştır"
-    },
     "recent": {
       "title": "Son raporlar",
       "empty": "İlk fikrini yazınca raporların burada görünecek.",
@@ -143,22 +137,97 @@
       }
     }
   },
+  "IdeaFlow": {
+    "composer": {
+      "label": "Yeni bir fikir yaz",
+      "placeholder": "Yeni bir fikir yaz: Hangi problemi, kimin için çözüyorsun?",
+      "hint": "Birkaç cümle yeterli; eksik kalanları sana soracağız.",
+      "submit": "Araştır",
+      "pending": "Fikrin inceleniyor…"
+    },
+    "questions": {
+      "title": "Birkaç şeyi netleştirelim",
+      "intro": "Araştırmanın isabetli olması için bunlara ihtiyacımız var. Bilmediğin soruyu boş bırakabilirsin.",
+      "round": "{round}. tur / {max}",
+      "placeholder": "Kısa cevabın",
+      "otherPlaceholder": "Ya da kendi cevabını yaz",
+      "submit": "Devam et",
+      "pending": "Cevapların işleniyor…"
+    },
+    "definition": {
+      "title": "Fikrinin tanımı",
+      "intro": "Ajanlar bu tanımla araştıracak. İstediğin alanı düzelt, sonra taramayı başlat.",
+      "missingNote": "Bu bilgi metninde yoktu; doldurursan araştırma daha isabetli olur.",
+      "keywordsHint": "Virgülle ayır.",
+      "assumptionsHint": "Her satıra bir varsayım.",
+      "submit": "Onayla ve taramayı başlat",
+      "pending": "Kaydediliyor…"
+    },
+    "rejected": {
+      "title": "Bu isteği araştıramıyoruz"
+    },
+    "startOver": "Baştan yaz",
+    "optional": "(isteğe bağlı)",
+    "fields": {
+      "title": "Fikrin adı",
+      "problem": "Problem",
+      "target_customer": "Hedef müşteri",
+      "solution": "Çözüm",
+      "value_proposition": "Değer önerisi",
+      "sector": "Sektör",
+      "geography": "Pazar / bölge",
+      "revenue_model": "Gelir modeli",
+      "stage": "Aşama",
+      "keywords_tr": "Türkçe anahtar kelimeler",
+      "keywords_en": "İngilizce anahtar kelimeler",
+      "technology": "Teknoloji",
+      "team_resources": "Ekip ve kaynaklar",
+      "assumptions": "Varsayımlar"
+    },
+    "stages": {
+      "idea": "Fikir",
+      "prototype": "Prototip",
+      "mvp": "MVP",
+      "selling": "Satışta"
+    },
+    "errors": {
+      "unauthorized": "Oturumun sona ermiş. Sayfayı yenileyip tekrar giriş yap.",
+      "invalidInput": "Fikrini en az birkaç kelimeyle yaz.",
+      "defineFailed": "Fikrini şu an işleyemedik. Biraz sonra tekrar dene.",
+      "invalidDefinition": "Zorunlu alanların hepsini doldur; anahtar kelimelerden en az birer tane gerekli.",
+      "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
+      "createFailed": "Fikrin kaydedilemedi. Tekrar dene."
+    }
+  },
   "NewIdeaPage": {
     "title": "Yeni fikir",
-    "description": "Fikrini tanımla; ajanlar önce hızlı bir tarama yapsın.",
-    "draftLabel": "Ana panelde yazdığın taslak",
-    "next": {
-      "title": "Sırada: fikrinin ayrıntıları",
-      "body": "Problem, hedef müşteri, çözüm ve gelir modeli alanları bu sayfaya eklenecek; doldurduğunda ajanlar taramayı başlatacak.",
-      "action": "Ana panele dön"
-    }
+    "description": "Fikrini birkaç cümleyle yaz; eksikleri sorup tanımı birlikte netleştirelim."
   },
   "IdeaDetailPage": {
     "title": "Fikir ayrıntısı",
-    "description": "Fikrinin versiyonları, araştırma ilerlemesi ve kararların burada.",
+    "createdAt": "Oluşturuldu: {date}",
+    "version": "Tanım versiyonu {number}",
+    "jobType": {
+      "scan": "Hızlı tarama",
+      "deep": "Derin araştırma"
+    },
+    "jobStatus": {
+      "queued": "Kuyrukta",
+      "running": "Çalışıyor",
+      "done": "Tamamlandı",
+      "partial": "Kısmen tamamlandı",
+      "failed": "Başarısız"
+    },
+    "jobBody": {
+      "queued": "Taraman sırada. Ajanlar başladığında ilerlemeyi bu sayfada göreceksin.",
+      "running": "Ajanlar pazarı, rakipleri, patentleri ve hibeleri araştırıyor.",
+      "done": "Tarama bitti; ön rapor hazırlanıyor.",
+      "partial": "Taramanın bir kısmı tamamlandı; eksik kalan bölümler raporda belirtilecek.",
+      "failed": "Tarama tamamlanamadı. Fikrini yeniden göndermeyi deneyebilirsin."
+    },
     "empty": {
-      "title": "Bu fikir için henüz araştırma yok",
-      "body": "Ana panelden bir fikir yaz ve Araştır’a bas; tarama ilerledikçe burada izleyeceksin.",
+      "title": "Bu fikir için henüz tarama yok",
+      "body": "Ana panelden fikrini yaz ve Araştır'a bas; tarama başladığında burada izleyeceksin.",
       "action": "Yeni fikir yaz"
     }
   },

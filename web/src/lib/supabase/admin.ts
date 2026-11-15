@@ -4,7 +4,9 @@ import { createClient } from "@supabase/supabase-js";
 // Secret key ile çalışan YÖNETİCİ istemcisi. Veritabanı kurallarını (RLS) atlar.
 // - Sadece sunucu kodunda kullanın; "server-only" sayesinde tarayıcı koduna
 //   eklenirse build hata verir.
-// - Kullanıcı isteğine doğrudan bağlamayın; arka plan işleri gibi yerlerde kullanın.
+// - Kullanıcının kendi izniyle yapamadığı işler için, sadece oturum ve yetki
+//   kontrolünden SONRA kullanın (ör. /api/ideas'ta jobs kaydı). Kullanıcıdan
+//   gelen veriyi doğrulamadan buraya vermeyin.
 export function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;

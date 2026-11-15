@@ -1,0 +1,87 @@
+import { IdeaDefinitionSchema } from "@sra/shared";
+import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { startOfDayIso } from "@/lib/ideas/day";
+
+// POST /api/ideas: onaylanan fikir tanımından kayıtları oluşturur.
+//   1. ideas          (kullanıcının oturumuyla, RLS ile)
+//   2. idea_versions  (kullanıcının oturumuyla, version_no = 1)
+//   3. jobs           (service role ile: type "scan", status "queued")
+// Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı < profiles.daily_report_limit.
+// Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır.
+
+// Her işin maliyet üst sınırı (CLAUDE.md kural 4). Servisler ücretsiz katmanda
+// olduğu için gerçek harcama 0 raporlanır; sınır yine de zorunlu.
+const SCAN_BUDGET_USD = 0.1;
+
+const BodySchema = z.object({ definition: IdeaDefinitionSchema });
+
+type ErrorCode = "unauthorized" | "invalidDefinition" | "dailyLimit" | "createFailed";
+
+function fail(error: ErrorCode, status: number, extra: Record<string, unknown> = {}) {
+  return Response.json({ error, ...extra }, { status });
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) return fail("unauthorized", 401);
+
+  const body = await request.json().catch(() => null);
+  const parsed = BodySchema.safeParse(body);
+  if (!parsed.success) return fail("invalidDefinition", 400);
+  const { definition } = parsed.data;
+
+  // Günlük limit (RLS sayesinde sadece kullanıcının kendi işleri sayılır)
+  const [{ data: profile, error: profileError }, { count, error: countError }] = await Promise.all([
+    supabase.from("profiles").select("daily_report_limit").eq("id", userId).single(),
+    supabase
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", startOfDayIso(new Date())),
+  ]);
+  if (profileError || countError || count === null) return fail("createFailed", 500);
+  const limit = profile.daily_report_limit;
+  if (count >= limit) return fail("dailyLimit", 429, { limit });
+
+  const { data: idea, error: ideaError } = await supabase
+    .from("ideas")
+    .insert({ title: definition.title })
+    .select("id")
+    .single();
+  if (ideaError || !idea) return fail("createFailed", 500);
+
+  const admin = createAdminClient();
+  // Sonraki adımlardan biri başarısız olursa yarım kayıt kalmasın
+  // (kullanıcının silme izni yok; silme service role ile, versiyonlar cascade)
+  const rollback = () => admin.from("ideas").delete().eq("id", idea.id);
+
+  const { data: version, error: versionError } = await supabase
+    .from("idea_versions")
+    .insert({ idea_id: idea.id, version_no: 1, definition })
+    .select("id")
+    .single();
+  if (versionError || !version) {
+    await rollback();
+    return fail("createFailed", 500);
+  }
+
+  // Onay zamanı ve iş kaydı sunucu tarafından yazılır (kullanıcının izni yok)
+  const [{ error: approveError }, { error: jobError }] = await Promise.all([
+    admin.from("idea_versions").update({ approved_at: new Date().toISOString() }).eq("id", version.id),
+    admin.from("jobs").insert({
+      idea_version_id: version.id,
+      type: "scan",
+      status: "queued",
+      budget_usd: SCAN_BUDGET_USD,
+    }),
+  ]);
+  if (approveError || jobError) {
+    await rollback();
+    return fail("createFailed", 500);
+  }
+
+  return Response.json({ id: idea.id }, { status: 201 });
+}

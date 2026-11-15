@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { useTranslations } from "next-intl";
 import Greeting, { GreetingFallback } from "@/components/app/Greeting";
-import IdeaComposer from "@/components/app/IdeaComposer";
 import RecentReports from "@/components/app/RecentReports";
+import IdeaFlow from "@/components/ideas/IdeaFlow";
 import Loading from "@/components/Loading";
 
-// Ana panel: selamlama, yeni fikir kutusu, son raporlar
+// Ana panel: selamlama, fikir akışı (metin -> sorular -> tanım -> tarama), son raporlar
 export default function DashboardPage() {
   const t = useTranslations("Dashboard");
 
@@ -18,7 +18,7 @@ export default function DashboardPage() {
           </Suspense>
           <p className="mt-2 text-muted-foreground">{t("intro")}</p>
         </div>
-        <IdeaComposer />
+        <IdeaFlow />
       </section>
 
       <section aria-labelledby="recent-reports">

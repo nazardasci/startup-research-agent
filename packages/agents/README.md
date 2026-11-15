@@ -51,6 +51,22 @@ anahtarsız moduna sessizce düşmez).
 Bir ajan birden fazla arama yaparsa id çakışmaması için `startIndex`'i
 sürdürün (ör. ikinci aramada `startIndex: sources.length + 1`).
 
+## `runDefineStep(input)`
+
+Kullanıcının serbest metninden `IdeaDefinition` çıkarır (`getModel("fast")` +
+`generateText` / `Output.object`; AI SDK v7'de `generateObject` kullanımdan kalktı).
+
+```ts
+const result = await runDefineStep({ text, locale: "tr", round: 0, answers: [] });
+// { status: "questions", round, questions }    eksik alan var: en fazla 5 soru, 2 tur
+// { status: "definition", definition, missing } tanım hazır (eksikler "Belirtilmedi")
+// { status: "rejected", reason }                yasa dışı ya da girişim değil
+```
+
+Sınırları kod uygular: sadece eksik alanlara, alan başına bir soru; 2. turdan sonra
+soru sorulmaz; bilinmeyen alan uydurulmaz. Testler sahte model kullanır; gerçek
+modelle aynı 5 senaryo: `npm run eval:define --workspace=@sra/agents`.
+
 ## Anahtarlar ve deneme
 
 Anahtarlar `worker/.env.local` ve `web/.env.local` içindedir (örnek:
