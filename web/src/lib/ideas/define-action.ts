@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { ASKABLE_FIELDS, MAX_ROUNDS, runDefineStep, type DefineResult } from "@sra/agents";
+import { ASKABLE_FIELDS, MAX_ROUNDS, describeError, runDefineStep, type DefineResult } from "@sra/agents";
 import { getCurrentUser } from "@/lib/auth/user";
 import { routing } from "@/i18n/routing";
 
@@ -42,8 +42,9 @@ export async function defineIdea(payload: DefineInputPayload): Promise<DefineAct
   try {
     return await runDefineStep(parsed.data);
   } catch (error) {
-    // Ayrıntı sunucu loguna (anahtar içermez: sadece hata türü)
-    console.error("defineIdea failed:", error instanceof Error ? error.name : "unknown");
+    // Ayrıntı sunucu loguna: hata türü, HTTP kodu, model adı, kısaltılmış yanıt
+    // gövdesi. Anahtarlar ve kullanıcının metni yazılmaz (bkz. agents/src/errors.ts).
+    console.error("defineIdea failed:", JSON.stringify(describeError(error)));
     return { status: "error", error: "defineFailed" };
   }
 }

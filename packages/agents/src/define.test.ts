@@ -97,6 +97,7 @@ test("2. kısa fikir: sadece eksik alanlar için en fazla 5 seçenekli soru, 1. 
       { field: "solution", text: "Already known, must be dropped", options: [] },
       { field: "problem", text: "What problem do dog owners have?", options: [] },
       { field: "problem", text: "Duplicate question for the same field", options: [] },
+      { field: "keywords", text: "Invalid field name from the model, must be dropped", options: [] },
       { field: "target_customer", text: "Who is the customer?", options: ["Busy professionals", "Elderly owners"] },
       { field: "stage", text: "What stage are you at?", options: ["Idea", "Prototype", "MVP", "Selling"] },
       { field: "geography", text: "Which city or country?", options: [] },
@@ -114,6 +115,7 @@ test("2. kısa fikir: sadece eksik alanlar için en fazla 5 seçenekli soru, 1. 
   assert.equal(result.questions.length, MAX_QUESTIONS);
   const fields = result.questions.map((q) => q.field);
   assert.ok(!fields.includes("solution"), "dolu alan için soru sorulmaz");
+  assert.ok(!(fields as string[]).includes("keywords"), "geçersiz alan adı elenir");
   assert.equal(new Set(fields).size, fields.length, "alan başına tek soru");
   assert.deepEqual(result.questions.find((q) => q.field === "stage")?.options, ["Idea", "Prototype", "MVP", "Selling"]);
   assert.match(promptText(model), /English/);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { IdeaDefinition } from "@sra/shared";
 import type { AskableField, DefineAnswer, DefineQuestion } from "@sra/agents";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "@/i18n/navigation";
+import { flattenAnswers, setRoundAnswers, type AnswersByRound } from "@/lib/ideas/answers";
 import { defineIdea, type DefineActionResult } from "@/lib/ideas/define-action";
 import DefineQuestions from "./DefineQuestions";
 import DefinitionCard from "./DefinitionCard";
@@ -39,9 +40,26 @@ export default function IdeaFlow() {
   const locale = useLocale();
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "compose" });
-  const [answers, setAnswers] = useState<DefineAnswer[]>([]);
+  // Cevaplar tur bazında: aynı tur tekrar gönderilirse eklenmez, değiştirilir
+  const [answersByRound, setAnswersByRound] = useState<AnswersByRound>({});
   const [error, setError] = useState<{ code: FlowError; limit?: number } | null>(null);
   const [pending, startTransition] = useTransition();
+  // Butonlar istek sürerken devre dışı; ref ayrıca, React yeniden çizmeden
+  // gelen çift tıklamayı/Enter'ı da engeller
+  const inFlight = useRef(false);
+
+  function run(task: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setError(null);
+    startTransition(async () => {
+      try {
+        await task();
+      } finally {
+        inFlight.current = false;
+      }
+    });
+  }
 
   function handleResult(result: DefineActionResult) {
     if (result.status === "error") return setError({ code: result.error });
@@ -54,34 +72,33 @@ export default function IdeaFlow() {
     }
   }
 
-  function define(round: number, allAnswers: DefineAnswer[]) {
-    setError(null);
-    startTransition(async () => {
-      handleResult(await defineIdea({ locale, text, round, answers: allAnswers }));
+  function define(round: number, answers: DefineAnswer[]) {
+    run(async () => {
+      handleResult(await defineIdea({ locale, text, round, answers }));
     });
   }
 
   function startOver() {
     setPhase({ kind: "compose" });
-    setAnswers([]);
+    setAnswersByRound({});
     setError(null);
   }
 
   function submitCompose(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setAnswers([]);
+    setAnswersByRound({});
     define(0, []);
   }
 
-  function submitAnswers(round: number, newAnswers: DefineAnswer[]) {
-    const allAnswers = [...answers, ...newAnswers];
-    setAnswers(allAnswers);
-    define(round, allAnswers);
+  function submitAnswers(round: number, roundAnswers: DefineAnswer[]) {
+    if (inFlight.current) return;
+    const next = setRoundAnswers(answersByRound, round, roundAnswers);
+    setAnswersByRound(next);
+    define(round, flattenAnswers(next));
   }
 
   function confirm(definition: IdeaDefinition) {
-    setError(null);
-    startTransition(async () => {
+    run(async () => {
       try {
         const response = await fetch("/api/ideas", {
           method: "POST",

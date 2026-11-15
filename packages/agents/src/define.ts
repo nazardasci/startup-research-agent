@@ -91,12 +91,18 @@ const ModelOutputSchema = z.object({
   }),
   questions: z.array(
     z.object({
-      field: z.enum(ASKABLE_FIELDS),
+      // Enum değil düz metin: Groq çıktıyı şemaya göre kendisi doğruluyor ve
+      // modelin yazdığı geçersiz alan adı (ör. "keywords") tüm isteği HTTP 400
+      // (json_validate_failed) ile düşürüyordu. Geçersiz alanları kod eler.
+      field: z.string(),
       text: z.string(),
       options: z.array(z.string()),
     }),
   ),
 });
+
+const isAskableField = (value: string): value is AskableField =>
+  (ASKABLE_FIELDS as readonly string[]).includes(value);
 export type DefineModelOutput = z.infer<typeof ModelOutputSchema>;
 
 const LANGUAGE_NAME: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
@@ -176,9 +182,10 @@ export function interpretModelOutput(output: DefineModelOutput, input: DefineInp
     const questions: DefineQuestion[] = [];
     for (const q of output.questions) {
       const text = q.text.trim();
-      if (!text || !missing.includes(q.field) || seen.has(q.field)) continue;
-      seen.add(q.field);
-      questions.push({ field: q.field, text, options: cleanList(q.options).slice(0, 6) });
+      const field = q.field.trim();
+      if (!text || !isAskableField(field) || !missing.includes(field) || seen.has(field)) continue;
+      seen.add(field);
+      questions.push({ field, text, options: cleanList(q.options).slice(0, 6) });
       if (questions.length === MAX_QUESTIONS) break;
     }
     if (questions.length > 0) return { status: "questions", round: round + 1, questions };

@@ -26,8 +26,14 @@ const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
 
 - `getModel("main")`: varsayılan Gemini (`gemini-3.5-flash`). Ücretsiz katmanda hangi modellerin açık
   olduğu değişebilir; model 404 veya zaman aşımı verirse `GEMINI_MODEL` ile değiştirin.
-- `getModel("fast")`: varsayılan Groq (`openai/gpt-oss-120b`). Groq hız sınırına
-  takılırsa (HTTP 429) aynı istek otomatik olarak Gemini ile tekrarlanır.
+- `getModel("fast")`: varsayılan Groq (`openai/gpt-oss-120b`). Groq herhangi bir API
+  hatası verirse (429 hız sınırı, 400 `json_validate_failed`, 5xx...) aynı istek
+  otomatik olarak Gemini ile tekrarlanır ve sunucu loguna kısa bir uyarı düşer.
+  Not: Groq yapılandırılmış çıktıyı kendi tarafında şemaya göre doğruluyor;
+  `strict: true` gönderilse de bu modelde şemaya uymayan çıktı 400 ile dönebiliyor.
+  Bu yüzden model şemalarında serbest metin + kodda doğrulama tercih edin.
+- Hata logu: `describeError(error)` HTTP kodu, model adı ve kısaltılmış yanıt
+  gövdesini verir; anahtarları ve istek gövdesini (kullanıcı metni) yazmaz.
 - Ortam değişkenleri (hepsi isteğe bağlı): `MODEL_MAIN_PROVIDER`,
   `MODEL_FAST_PROVIDER` (`google` | `groq`), `GEMINI_MODEL`, `GROQ_MODEL`.
 
@@ -74,5 +80,5 @@ Anahtarlar `worker/.env.local` ve `web/.env.local` içindedir (örnek:
 
 ```bash
 npm test --workspace=@sra/agents        # ağsız birim testleri
-npm run smoke --workspace=@sra/agents   # üç servisi birer kez dener: "çalıştı / hata"
+npm run smoke --workspace=@sra/agents   # Tavily, Gemini, Groq ve runDefineStep: "çalıştı / hata"
 ```

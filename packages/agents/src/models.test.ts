@@ -6,9 +6,9 @@ import {
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GROQ_MODEL,
   getModel,
-  isRateLimitError,
+  isApiError,
   resolveProvider,
-  withRateLimitFallback,
+  withFallback,
 } from "./models.ts";
 
 // Sahte anahtarlar: hiçbir ağ isteği yapılmaz (ÖRNEK DEĞER)
@@ -64,33 +64,44 @@ test("getModel doğru model adını seçer", () => {
   assert.equal(getModel("fast", { ...env, GROQ_MODEL: "groq-x" }).modelId, "groq-x");
 });
 
-test("isRateLimitError sadece 429'u tanır", () => {
-  assert.equal(isRateLimitError(apiError(429)), true);
-  assert.equal(isRateLimitError(apiError(500)), false);
-  assert.equal(isRateLimitError(new Error("429")), false);
+test("isApiError sadece API çağrısı hatalarını tanır", () => {
+  assert.equal(isApiError(apiError(429)), true);
+  assert.equal(isApiError(apiError(400)), true);
+  assert.equal(isApiError(new Error("429")), false);
 });
 
-test("429 gelince aynı istek yedek modelle tekrarlanır", async () => {
+const silent = () => {};
+
+for (const status of [429, 400, 500]) {
+  test(`HTTP ${status} gelince aynı istek yedek modelle (Gemini) tekrarlanır`, async () => {
+    const fallback = textModel("gemini");
+    let notified = 0;
+    const model = withFallback(failingModel(status), fallback, () => notified++);
+
+    const { text } = await generateText({ model, prompt: "Merhaba", maxRetries: 0 });
+
+    assert.equal(text, "gemini");
+    assert.equal(fallback.doGenerateCalls.length, 1);
+    assert.equal(notified, 1);
+  });
+}
+
+test("API hatası olmayan hatalar yedeğe düşmez", async () => {
   const fallback = textModel("gemini");
-  const model = withRateLimitFallback(failingModel(429), fallback);
+  const broken = new MockLanguageModelV4({
+    doGenerate: async () => {
+      throw new TypeError("kod hatası");
+    },
+  });
+  const model = withFallback(broken, fallback, silent);
 
-  const { text } = await generateText({ model, prompt: "Merhaba", maxRetries: 0 });
-
-  assert.equal(text, "gemini");
-  assert.equal(fallback.doGenerateCalls.length, 1);
-});
-
-test("429 dışındaki hatalar yedeğe düşmez", async () => {
-  const fallback = textModel("gemini");
-  const model = withRateLimitFallback(failingModel(500), fallback);
-
-  await assert.rejects(generateText({ model, prompt: "Merhaba", maxRetries: 0 }));
+  await assert.rejects(generateText({ model, prompt: "Merhaba", maxRetries: 0 }), /kod hatası/);
   assert.equal(fallback.doGenerateCalls.length, 0);
 });
 
 test("hata yoksa yedek model çağrılmaz", async () => {
   const fallback = textModel("gemini");
-  const model = withRateLimitFallback(textModel("groq"), fallback);
+  const model = withFallback(textModel("groq"), fallback, silent);
 
   const { text } = await generateText({ model, prompt: "Merhaba", maxRetries: 0 });
 

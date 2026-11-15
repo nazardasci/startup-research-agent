@@ -1,6 +1,7 @@
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { APICallError, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
+import { describeError } from "./errors.ts";
 
 // Tek model katmanı: ajanlar modeli doğrudan değil getModel() ile alır.
 //
@@ -8,8 +9,9 @@ import { APICallError, wrapLanguageModel, type LanguageModelMiddleware } from "a
 //   getModel("fast") -> alt ajanlar ve tanım çıkarma (varsayılan: Groq)
 //
 // Hangi rolün hangi sağlayıcıyı kullanacağı ve model adları ortam
-// değişkenleriyle değiştirilebilir (bkz. .env.example). Groq hız sınırına
-// (HTTP 429) takılırsa aynı istek otomatik olarak Gemini ile tekrarlanır.
+// değişkenleriyle değiştirilebilir (bkz. .env.example). Groq bir API hatası
+// verirse (429 hız sınırı, 400 json_validate_failed, 5xx...) aynı istek
+// otomatik olarak Gemini ile tekrarlanır.
 
 export type ModelRole = "main" | "fast";
 export type ProviderName = "google" | "groq";
@@ -56,22 +58,38 @@ function groqModel(env: ModelEnv) {
 /** Model katmanında kullanılan dil modeli tipi. */
 export type AgentModel = ReturnType<typeof geminiModel>;
 
-/** Hata bir hız sınırı (HTTP 429) hatası mı? */
-export function isRateLimitError(error: unknown): boolean {
-  return APICallError.isInstance(error) && error.statusCode === 429;
+/** Hata bir API çağrısı hatası mı (HTTP yanıtı ya da bağlantı hatası)? */
+export function isApiError(error: unknown): boolean {
+  return APICallError.isInstance(error);
 }
 
+/** Yedeğe geçerken çağrılır; varsayılan: anahtarsız, kısaltılmış uyarı logu. */
+export type FallbackListener = (error: unknown, primary: AgentModel, fallback: AgentModel) => void;
+
+const logFallback: FallbackListener = (error, primary, fallback) => {
+  console.warn(
+    `[model] ${primary.provider}/${primary.modelId} hata verdi, ${fallback.provider}/${fallback.modelId} ile tekrar deneniyor:`,
+    JSON.stringify(describeError(error)),
+  );
+};
+
 /**
- * primary 429 verirse aynı isteği (aynı parametrelerle) fallback modeline
- * gönderen sarmalayıcı. Diğer hatalar olduğu gibi fırlatılır.
+ * primary bir API hatası verirse aynı isteği (aynı parametrelerle) fallback
+ * modeline gönderen sarmalayıcı. API hatası olmayanlar (ör. kod hatası)
+ * olduğu gibi fırlatılır.
  */
-export function withRateLimitFallback(primary: AgentModel, fallback: AgentModel): AgentModel {
+export function withFallback(
+  primary: AgentModel,
+  fallback: AgentModel,
+  onFallback: FallbackListener = logFallback,
+): AgentModel {
   const middleware: LanguageModelMiddleware = {
     wrapGenerate: async ({ doGenerate, params }) => {
       try {
         return await doGenerate();
       } catch (error) {
-        if (!isRateLimitError(error)) throw error;
+        if (!isApiError(error)) throw error;
+        onFallback(error, primary, fallback);
         return fallback.doGenerate(params);
       }
     },
@@ -79,7 +97,8 @@ export function withRateLimitFallback(primary: AgentModel, fallback: AgentModel)
       try {
         return await doStream();
       } catch (error) {
-        if (!isRateLimitError(error)) throw error;
+        if (!isApiError(error)) throw error;
+        onFallback(error, primary, fallback);
         return fallback.doStream(params);
       }
     },
@@ -88,11 +107,15 @@ export function withRateLimitFallback(primary: AgentModel, fallback: AgentModel)
 }
 
 /**
- * Role göre dil modeli döndürür. Groq seçiliyse 429'da Gemini'ye düşer.
+ * Role göre dil modeli döndürür. Groq seçiliyse API hatasında Gemini'ye düşer.
  *
  *   const { text } = await generateText({ model: getModel("fast"), prompt });
  */
-export function getModel(role: ModelRole, env: ModelEnv = process.env): AgentModel {
+export function getModel(
+  role: ModelRole,
+  env: ModelEnv = process.env,
+  onFallback: FallbackListener = logFallback,
+): AgentModel {
   if (resolveProvider(role, env) === "google") return geminiModel(env);
-  return withRateLimitFallback(groqModel(env), geminiModel(env));
+  return withFallback(groqModel(env), geminiModel(env), onFallback);
 }
