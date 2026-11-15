@@ -1,0 +1,191 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockLanguageModelV4 } from "ai/test";
+import type { IdeaDefinition, Source } from "@sra/shared";
+import { estimateCostUsd } from "../cost.ts";
+import { claimNumbersInText, numberInText, parseDeadline } from "./grounding.ts";
+import { runScanAgent, type ScanModelOutput } from "./run.ts";
+import { agentQueries } from "./specs.ts";
+
+// Tarama ajanı testleri: sahte arama + sahte model (ağ yok).
+// Fikir, kaynaklar ve model çıktıları ÖRNEK VERİDİR.
+
+const definition: IdeaDefinition = {
+  title: "İkinci El Ders Kitabı Platformu",
+  problem: "Ders kitapları pahalı",
+  target_customer: "Üniversite öğrencileri",
+  solution: "Kampüste elden teslimli alım satım platformu",
+  value_proposition: "Daha ucuz kitap",
+  sector: "Eğitim teknolojileri",
+  geography: "Belirtilmedi",
+  revenue_model: "Komisyon",
+  stage: "idea",
+  keywords_tr: ["ikinci el ders kitabı", "öğrenci pazaryeri"],
+  keywords_en: ["used textbooks", "student marketplace"],
+};
+
+const NOW = new Date("2026-11-15T10:00:00Z");
+
+function source(url: string, title: string, snippet: string): Source {
+  return { id: "s1", url, title, snippet, accessed_at: NOW.toISOString() };
+}
+
+function mockModel(output: ScanModelOutput) {
+  return new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: JSON.stringify(output) }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage: {
+        inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+        outputTokens: { total: 1, text: 1, reasoning: undefined },
+      },
+      warnings: [],
+    }),
+  });
+}
+
+const marketSources = [
+  [source("https://example.com/a", "Textbook market report", "The used textbook market was valued at USD 12.5 billion in 2025 and is growing at 6.2% per year.")],
+  [source("https://example.com/b", "Öğrenci sayısı", "Türkiye'de 7 milyon üniversite öğrencisi var.")],
+];
+
+function fakeSearch(results: Source[][]) {
+  const calls: { query: string; includeDomains?: string[] }[] = [];
+  return {
+    calls,
+    search: async (query: string, options: { includeDomains?: string[] }) => {
+      calls.push({ query, includeDomains: options.includeDomains });
+      const r = results[calls.length - 1];
+      if (r instanceof Error) throw r;
+      return r ?? [];
+    },
+  };
+}
+
+test("sorgular 'Belirtilmedi' değerini içermez, ajan başına 2 sorgu", () => {
+  const queries = agentQueries("market", definition);
+  assert.equal(queries.length, 2);
+  assert.ok(queries.every((q) => !q.includes("Belirtilmedi")));
+});
+
+test("kaynaksız ve sayısı kaynakta olmayan bulgular atılır, kaynak id'leri yeniden verilir", async () => {
+  const { search } = fakeSearch(marketSources);
+  const model = mockModel({
+    findings: [
+      { claim: "İkinci el ders kitabı pazarı 2025'te 12,5 milyar USD", value: 12.5, unit: "milyar USD", source_ids: ["m1"] },
+      { claim: "Türkiye'de 7 milyon üniversite öğrencisi var", value: 7000000, unit: "öğrenci", source_ids: ["m2"] },
+      { claim: "Pazar yılda %20 büyüyor", value: 20, unit: "%", source_ids: ["m1"] }, // kaynakta 6.2: uydurma
+      { claim: "Kaynaksız iddia", value: null, unit: null, source_ids: ["m9"] },
+    ],
+    rows: [],
+    score: { value: 4, rationale: "Büyük ve büyüyen pazar", source_ids: ["m1"] },
+    confidence: "medium",
+  });
+
+  const { output, errors } = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search, now: () => NOW });
+
+  assert.ok(output);
+  assert.equal(output.findings.length, 2);
+  assert.deepEqual(output.sources.map((s) => s.id), ["m1", "m2"]);
+  assert.equal(output.score.criterion, "market");
+  assert.equal(output.score.value, 4);
+  assert.ok(errors.some((e) => e.includes("kaynaksız")));
+  assert.ok(errors.some((e) => e.includes("sayı")));
+});
+
+test("rakip tablosu: kaynakta olmayan fiyat ve adres boşaltılır", async () => {
+  const { search } = fakeSearch([
+    [source("https://example.com/rakip", "KitapX", "KitapX öğrencilere ikinci el kitap satar, ilan başına 49 TL komisyon alır.")],
+    [],
+  ]);
+  const model = mockModel({
+    findings: [{ claim: "KitapX ilan başına 49 TL komisyon alıyor", value: 49, unit: "TL", source_ids: ["c1"] }],
+    rows: [
+      { name: "KitapX", url: "https://kitapx.example", product: "İkinci el kitap", price: "49 TL", pricing_model: "komisyon", difference: "Kampüs teslimi yok", source_id: "c1" },
+      { name: "Uydurma", url: null, product: null, price: "99 TL", pricing_model: null, difference: null, source_id: "c1" },
+      { name: "Kaynaksız", url: null, product: null, price: null, pricing_model: null, difference: null, source_id: "c7" },
+    ],
+    score: { value: 3, rationale: "Rakip var ama kampüs teslimi yok", source_ids: ["c1"] },
+    confidence: "medium",
+  });
+
+  const { output } = await runScanAgent({ agent: "competitors", definition, locale: "tr" }, { model, search });
+
+  assert.ok(output?.table);
+  assert.equal(output.table.length, 2);
+  assert.equal(output.table[0].price, "49 TL");
+  assert.equal(output.table[0].url, null, "kaynakta geçmeyen adres yazılmaz");
+  assert.equal(output.table[1].price, null, "kaynakta geçmeyen fiyat yazılmaz");
+  assert.equal(output.score.criterion, "competition");
+});
+
+test("hibe: son tarih kaynakta geçiyor ve gelecekteyse deadline_verified", async () => {
+  const fake = fakeSearch([
+    [
+      source("https://www.kosgeb.gov.tr/destek", "Girişimcilik Destek Programı", "Başvurular 31 Aralık 2026 tarihine kadar alınır."),
+      source("https://tubitak.gov.tr/1512", "BiGG 1512", "Program 1512 hakkında genel bilgiler."),
+    ],
+    [],
+  ]);
+  const model = mockModel({
+    findings: [{ claim: "KOSGEB Girişimcilik Destek Programı açık", value: null, unit: null, source_ids: ["g1"] }],
+    rows: [
+      { program: "Girişimcilik Destek Programı", url: null, deadline: "31 Aralık 2026", source_id: "g1" },
+      { program: "BiGG 1512", url: "https://tubitak.gov.tr/1512", deadline: "15 Ocak 2027", source_id: "g2" },
+    ],
+    score: { value: 4.4, rationale: "Uygun programlar var", source_ids: [] },
+    confidence: "high",
+  });
+
+  const { output, errors } = await runScanAgent({ agent: "grants", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
+
+  assert.deepEqual(fake.calls[0].includeDomains, ["tubitak.gov.tr", "kosgeb.gov.tr"]);
+  assert.ok(output?.table);
+  assert.equal(output.table[0].deadline_verified, true);
+  assert.equal(output.table[0].url, "https://www.kosgeb.gov.tr/destek", "adres yoksa kaynağın adresi");
+  assert.equal(output.table[1].deadline, null, "kaynakta olmayan tarih uydurulmaz");
+  assert.equal(output.table[1].deadline_verified, false);
+  assert.equal(output.score.value, 4);
+  assert.deepEqual(output.score.source_ids, ["g1"], "puan kaynağı yoksa bulgu kaynakları");
+  assert.equal(output.status, "partial");
+  assert.ok(errors.length > 0);
+});
+
+test("bir arama başarısızsa partial, ikisi de başarısızsa hata; kaynak yoksa çıktı yok", async () => {
+  const model = mockModel({
+    findings: [{ claim: "Türkiye'de 7 milyon üniversite öğrencisi var", value: null, unit: null, source_ids: ["m1"] }],
+    rows: [],
+    score: { value: 3, rationale: "Hedef kitle büyük", source_ids: ["m1"] },
+    confidence: "low",
+  });
+  const one = fakeSearch([marketSources[1], new Error("Tavily 500") as never]);
+  const partial = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: one.search });
+  assert.equal(partial.output?.status, "partial");
+
+  const both = fakeSearch([new Error("x") as never, new Error("y") as never]);
+  await assert.rejects(runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: both.search }));
+
+  const empty = fakeSearch([[], []]);
+  const none = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: empty.search });
+  assert.equal(none.output, null);
+});
+
+test("sayı kontrolleri: biçim farkları ve çarpanlar", () => {
+  assert.ok(numberInText(12.5, "USD 12,5 milyar"));
+  assert.ok(numberInText(12_500_000_000, "USD 12.5 billion"));
+  assert.ok(numberInText(1200000, "1.200.000 kullanıcı"));
+  assert.ok(!numberInText(20, "growing at 6.2% per year"));
+  assert.ok(claimNumbersInText("Pazar 2025'te %6,2 büyüdü", "in 2025 growing at 6.2%"));
+  assert.ok(!claimNumbersInText("Pazar 2030'da 40 milyar", "in 2025 it was 12.5 billion"));
+  assert.equal(parseDeadline("31 Aralık 2026")?.toISOString().slice(0, 10), "2026-12-31");
+  assert.equal(parseDeadline("2027-01-15")?.toISOString().slice(0, 10), "2027-01-15");
+  assert.equal(parseDeadline("Sürekli açık"), null);
+});
+
+test("maliyet: Tavily kredisi + sağlayıcıya göre token", () => {
+  const usd = estimateCostUsd(2, [
+    { provider: "groq.chat", modelId: "openai/gpt-oss-120b", inputTokens: 1_000_000, outputTokens: 0 },
+    { provider: "google.generative-ai", modelId: "gemini-3.5-flash", inputTokens: 0, outputTokens: 1_000_000 },
+  ]);
+  assert.ok(Math.abs(usd - (0.016 + 0.15 + 9)) < 1e-9);
+});

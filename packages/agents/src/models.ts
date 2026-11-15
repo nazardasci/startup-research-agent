@@ -106,8 +106,33 @@ export function withFallback(
   return wrapLanguageModel({ model: primary, middleware });
 }
 
+/** Başarılı her model çağrısının token kullanımı (maliyet tahmini için). */
+export type UsageRecord = { provider: string; modelId: string; inputTokens: number; outputTokens: number };
+export type UsageListener = (usage: UsageRecord) => void;
+
+/** Modelin her başarılı çağrısında kullanımı bildiren sarmalayıcı. */
+export function withUsage(model: AgentModel, onUsage?: UsageListener): AgentModel {
+  if (!onUsage) return model;
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      wrapGenerate: async ({ doGenerate }) => {
+        const result = await doGenerate();
+        onUsage({
+          provider: model.provider,
+          modelId: model.modelId,
+          inputTokens: result.usage.inputTokens.total ?? 0,
+          outputTokens: result.usage.outputTokens.total ?? 0,
+        });
+        return result;
+      },
+    },
+  });
+}
+
 /**
  * Role göre dil modeli döndürür. Groq seçiliyse API hatasında Gemini'ye düşer.
+ * onUsage verilirse kullanım, isteği gerçekten yanıtlayan modelin adıyla bildirilir.
  *
  *   const { text } = await generateText({ model: getModel("fast"), prompt });
  */
@@ -115,7 +140,9 @@ export function getModel(
   role: ModelRole,
   env: ModelEnv = process.env,
   onFallback: FallbackListener = logFallback,
+  onUsage?: UsageListener,
 ): AgentModel {
-  if (resolveProvider(role, env) === "google") return geminiModel(env);
-  return withFallback(groqModel(env), geminiModel(env), onFallback);
+  const gemini = withUsage(geminiModel(env), onUsage);
+  if (resolveProvider(role, env) === "google") return gemini;
+  return withFallback(withUsage(groqModel(env), onUsage), gemini, onFallback);
 }

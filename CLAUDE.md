@@ -56,6 +56,7 @@ npm run build        # web production build
 npm run lint         # web ESLint
 npm test             # tüm paketlerin testleri (node --test)
 npm run typecheck    # paketlerin TypeScript kontrolü
+npm run worker       # araştırma worker'ı (kuyruktaki işleri çalıştırır; --once: bitirip çık)
 ```
 
 ## Çalışma notları

@@ -73,6 +73,35 @@ Sınırları kod uygular: sadece eksik alanlara, alan başına bir soru; 2. turd
 soru sorulmaz; bilinmeyen alan uydurulmaz. Testler sahte model kullanır; gerçek
 modelle aynı 5 senaryo: `npm run eval:define --workspace=@sra/agents`.
 
+## `runScanAgent(input)`: hızlı tarama ajanları
+
+```ts
+const { output, errors } = await runScanAgent({ agent: "market", definition, locale: "tr" });
+// output: AgentOutput (zod ile doğrulanmış) | null (kaynak bulunamadı)
+```
+
+| Ajan | Kriter | Aramalar (2 x 5 sonuç) |
+|---|---|---|
+| `market` | `market` | pazar büyüklüğü, büyüme, hedef kitle |
+| `competitors` | `competition` | rakipler; tablo: ad, url, ürün, fiyat, fiyat modeli, fark |
+| `patents` | `patent_risk` | sadece `patents.google.com`; tablo: başlık, numara, url, sahip, ilişki |
+| `grants` | `funding` | sadece `tubitak.gov.tr`, `kosgeb.gov.tr`; tablo: program, url, son tarih, `deadline_verified` |
+
+- Modele kaynakların sadece kısa içeriği gider (400 karakter): Groq ücretsiz katmanı dakikada 8K token.
+- Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Puanı LLM verir; toplamı kod hesaplayacak.
+- Kod kuralları (`scan/run.ts`, `scan/grounding.ts`): kaynaksız bulgu atılır; iddiadaki ya da
+  `value`'daki sayı gösterdiği kaynakta geçmiyorsa bulgu atılır; kaynakta geçmeyen fiyat, tarih,
+  patent numarası ve adres boş bırakılır. `deadline_verified` = tarih resmî kaynağın metninde geçiyor ve geçmemiş.
+  Atılanlar `errors`'a yazılır. Çıktıda sadece atıf yapılan kaynaklar kalır.
+- Zaman aşımı, yeniden deneme ve maliyet worker'dadır (`worker/README.md`).
+
+## Maliyet tahmini: `estimateCostUsd(credits, usage)`
+
+`getModel(role, env, onFallback, onUsage)`: `onUsage` her başarılı çağrının token
+sayısını, isteği gerçekten yanıtlayan modelin adıyla bildirir. Fiyatlar `src/cost.ts`
+içinde (2026-11-15; resmî sayfalar değil, fiyat derleyen sitelerden alındı):
+Tavily 0.008 USD/kredi, Groq gpt-oss-120b 0.15/0.60, Gemini 3.5 Flash 1.50/9.00 USD (1M girdi/çıktı token).
+
 ## Anahtarlar ve deneme
 
 Anahtarlar `worker/.env.local` ve `web/.env.local` içindedir (örnek:

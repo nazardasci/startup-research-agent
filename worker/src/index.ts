@@ -1,0 +1,47 @@
+import { createClient } from "@supabase/supabase-js";
+import { getModel, runScanAgent, searchWeb } from "@sra/agents";
+import { loadWorkerEnv } from "./env.ts";
+import { log } from "./log.ts";
+import { createSupabaseStore } from "./store.ts";
+import { POLL_MS, processJob, runLoop } from "./worker.ts";
+import type { ScanJobDeps } from "./scan-job.ts";
+
+// Worker'ı başlatır:  npm run worker   (kök dizinden)
+//                   npm run worker -- --once   (kuyruktaki işleri bitirip çıkar)
+// Ctrl+C: yeni iş almayı bırakır, çalışan işi bitirip çıkar. İkinci Ctrl+C hemen çıkar.
+
+try {
+  loadWorkerEnv();
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}
+
+const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+});
+const store = createSupabaseStore(db);
+
+const deps: ScanJobDeps = {
+  store,
+  log,
+  runAgent: runScanAgent,
+  search: searchWeb,
+  makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+};
+
+const controller = new AbortController();
+let stopping = false;
+for (const event of ["SIGINT", "SIGTERM"] as const) {
+  process.on(event, () => {
+    if (stopping) process.exit(1);
+    stopping = true;
+    log.info("durduruluyor: çalışan iş varsa bitince çıkılacak (hemen çıkmak için tekrar Ctrl+C)");
+    controller.abort();
+  });
+}
+
+const once = process.argv.includes("--once");
+log.info("worker başladı", { poll_ms: POLL_MS, once });
+await runLoop({ store, log, signal: controller.signal, once, handle: (job) => processJob(job, deps) });
+log.info("worker durdu");

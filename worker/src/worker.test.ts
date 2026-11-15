@@ -1,0 +1,236 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AgentModel, ScanAgentDeps, ScanAgentInput, ScanAgentResult, UsageListener } from "@sra/agents";
+import type { AgentName, AgentOutput, IdeaDefinition, Source } from "@sra/shared";
+import type { Logger } from "./log.ts";
+import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
+import type { AgentRunPatch, JobFinish, JobRow, JobStore } from "./store.ts";
+import { processJob, runLoop, STALE_ERROR } from "./worker.ts";
+
+// Worker testleri: bellekteki sahte veritabanı + sahte ajanlar (ağ yok).
+// Tüm veriler ÖRNEKTİR.
+
+const definition: IdeaDefinition = {
+  title: "İkinci El Ders Kitabı Platformu",
+  problem: "Ders kitapları pahalı",
+  target_customer: "Üniversite öğrencileri",
+  solution: "Kampüste elden teslim",
+  value_proposition: "Daha ucuz kitap",
+  sector: "Eğitim",
+  geography: "Türkiye",
+  revenue_model: "Komisyon",
+  stage: "idea",
+  keywords_tr: ["ikinci el kitap"],
+  keywords_en: ["used textbooks"],
+};
+
+const job = (over: Partial<JobRow> = {}): JobRow => ({
+  id: "job-1",
+  idea_version_id: "v-1",
+  type: "scan",
+  status: "running",
+  budget_usd: 0.1,
+  spent_usd: 0,
+  started_at: new Date().toISOString(),
+  ...over,
+});
+
+class FakeStore implements JobStore {
+  runs = new Map<AgentName, AgentRunPatch[]>();
+  sources: Source[] = [];
+  finished: JobFinish[] = [];
+  spent: number[] = [];
+  queue: JobRow[] = [];
+  staleCalls = 0;
+  context: { definition: unknown; locale: string };
+  constructor(context = { definition: definition as unknown, locale: "tr" }) {
+    this.context = context;
+  }
+  async claimNextJob() {
+    return this.queue.shift() ?? null;
+  }
+  async loadJobContext() {
+    return this.context;
+  }
+  async initAgentRuns(_: string, agents: readonly AgentName[]) {
+    for (const a of agents) this.runs.set(a, [{ status: "waiting" }]);
+  }
+  async updateAgentRun(_: string, agent: AgentName, patch: AgentRunPatch) {
+    this.runs.get(agent)!.push(patch);
+  }
+  async saveSources(_: string, sources: Source[]) {
+    this.sources.push(...sources);
+  }
+  async updateSpent(_: string, usd: number) {
+    this.spent.push(usd);
+  }
+  async finishJob(_: string, finish: JobFinish) {
+    this.finished.push(finish);
+  }
+  async failStaleJobs() {
+    this.staleCalls++;
+    return [];
+  }
+  statuses() {
+    return Object.fromEntries([...this.runs].map(([a, p]) => [a, p.map((x) => x.status).join(">")]));
+  }
+}
+
+const silentLog: Logger = { info: () => {}, warn: () => {}, error: () => {} };
+
+function output(agent: AgentName): AgentOutput {
+  const src: Source = {
+    id: `${agent[0]}1`,
+    url: `https://example.com/${agent}`,
+    title: agent,
+    snippet: "örnek",
+    accessed_at: new Date().toISOString(),
+  };
+  return {
+    agent,
+    mode: "scan",
+    status: "ok",
+    findings: [{ claim: "örnek bulgu", source_ids: [src.id] }],
+    score: { criterion: "market", value: 3, rationale: "örnek", source_ids: [src.id] },
+    sources: [src],
+    confidence: "medium",
+    cost_usd: 0,
+    errors: [],
+  };
+}
+
+type FakeAgent = (input: ScanAgentInput, deps: ScanAgentDeps & { onUsage: UsageListener }, attempt: number) => Promise<ScanAgentResult>;
+
+function makeDeps(store: FakeStore, agentImpl: FakeAgent, over: Partial<ScanJobDeps> = {}): ScanJobDeps {
+  const attempts = new Map<AgentName, number>();
+  return {
+    store,
+    log: silentLog,
+    search: async () => [],
+    // Sahte model: gerçek çağrı yok, sadece kullanım bildirimi için taşıyıcı
+    makeModel: (onUsage) => ({ onUsage }) as unknown as AgentModel,
+    runAgent: (input, deps) => {
+      const n = (attempts.get(input.agent) ?? 0) + 1;
+      attempts.set(input.agent, n);
+      const onUsage = (deps.model as unknown as { onUsage: UsageListener }).onUsage;
+      return agentImpl(input, { ...deps, onUsage }, n);
+    },
+    agentTimeoutMs: 50,
+    ...over,
+  };
+}
+
+test("4 ajan başarılı: her biri waiting>running>done, kaynaklar yazılır, iş done", async () => {
+  const store = new FakeStore();
+  const deps = makeDeps(store, async (input, d) => {
+    // Aynı sorgu iki kez: önbellek sayesinde 1 kredi
+    await d.search!("q", { maxResults: 5 });
+    await d.search!("q", { maxResults: 5 });
+    await d.search!("q2", { maxResults: 5 });
+    d.onUsage({ provider: "groq.chat", modelId: "openai/gpt-oss-120b", inputTokens: 1000, outputTokens: 500 });
+    return { output: output(input.agent), errors: [] };
+  });
+
+  const finish = await runScanJob(job(), deps);
+
+  assert.equal(finish.status, "done");
+  assert.deepEqual(new Set(Object.values(store.statuses())), new Set(["waiting>running>done"]));
+  assert.equal(store.sources.length, 4);
+  // 4 ajan x (2 kredi x 0.008 + token) ≈ 0.0644
+  assert.ok(Math.abs(finish.spent_usd - 4 * (0.016 + (1000 * 0.15 + 500 * 0.6) / 1e6)) < 1e-9);
+  const marketRun = store.runs.get("market")!.at(-1)!;
+  assert.ok((marketRun.cost_usd ?? 0) > 0);
+  assert.equal(marketRun.output?.cost_usd, marketRun.cost_usd);
+});
+
+test("ilk deneme hata verirse 1 kez yeniden denenir; zaman aşımında ajan failed, iş partial", async () => {
+  const store = new FakeStore();
+  const deps = makeDeps(store, async (input, _d, attempt) => {
+    if (input.agent === "market" && attempt === 1) throw new Error("geçici hata");
+    if (input.agent === "patents") return new Promise(() => {}); // hiç bitmez
+    return { output: output(input.agent), errors: [] };
+  });
+
+  const finish = await runScanJob(job(), deps);
+
+  assert.equal(store.statuses().market, "waiting>running>done");
+  assert.equal(store.statuses().patents, "waiting>running>failed");
+  assert.equal(finish.status, "partial");
+  assert.match(finish.error ?? "", /patents/);
+});
+
+test("kısmi çıktı partial; geçerli çıktı yoksa failed; hepsi başarısızsa iş failed", async () => {
+  const store = new FakeStore();
+  const finish = await runScanJob(
+    job(),
+    makeDeps(store, async (input) => {
+      if (input.agent === "market") return { output: { ...output("market"), status: "partial" }, errors: ["not"] };
+      return { output: null, errors: ["kaynak yok"] };
+    }),
+  );
+  assert.equal(store.statuses().market, "waiting>running>partial");
+  assert.equal(store.statuses().grants, "waiting>running>failed");
+  assert.equal(finish.status, "partial");
+
+  const store2 = new FakeStore();
+  const allFailed = await runScanJob(
+    job(),
+    makeDeps(store2, async () => {
+      throw new Error("hep hata");
+    }),
+  );
+  assert.equal(allFailed.status, "failed");
+});
+
+test("bütçe aşılınca yeniden deneme yapılmaz ve iş partial olur", async () => {
+  const store = new FakeStore();
+  let competitorAttempts = 0;
+  const deps = makeDeps(store, async (input, d) => {
+    if (input.agent === "market") {
+      // Pahalı çağrı: 0.2 USD (bütçe 0.1)
+      d.onUsage({ provider: "google.generative-ai", modelId: "gemini", inputTokens: 0, outputTokens: 22_000 });
+      return { output: output("market"), errors: [] };
+    }
+    if (input.agent === "competitors") {
+      competitorAttempts++;
+      await new Promise((r) => setTimeout(r, 5)); // market bitsin
+      throw new Error("hata");
+    }
+    return { output: output(input.agent), errors: [] };
+  });
+
+  const finish = await runScanJob(job(), deps);
+
+  assert.equal(competitorAttempts, 1);
+  assert.equal(finish.status, "partial");
+  assert.match(finish.error ?? "", /Bütçe/);
+});
+
+test("geçersiz tanım ve desteklenmeyen iş tipi failed olarak kapatılır", async () => {
+  const store = new FakeStore({ definition: { title: "eksik" }, locale: "tr" });
+  const deps = makeDeps(store, async (input) => ({ output: output(input.agent), errors: [] }));
+  assert.equal((await processJob(job(), deps)).status, "failed");
+  assert.equal(store.runs.size, 0, "ajan çalıştırılmadı");
+  assert.equal((await processJob(job({ type: "deep" }), deps)).status, "failed");
+  assert.equal(store.finished.length, 2);
+});
+
+test("döngü: takılı işleri kontrol eder, kuyruktaki işi işler, iptalle durur", async () => {
+  const store = new FakeStore();
+  store.queue.push(job({ id: "a" }), job({ id: "b" }));
+  const handled: string[] = [];
+  const controller = new AbortController();
+  await runLoop({
+    store,
+    log: silentLog,
+    signal: controller.signal,
+    pollMs: 5,
+    handle: async (j) => {
+      handled.push(j.id);
+      if (handled.length === 2) setTimeout(() => controller.abort(), 10);
+    },
+  });
+  assert.deepEqual(handled, ["a", "b"]);
+  assert.equal(store.staleCalls, 1);
+  assert.match(STALE_ERROR, /15 dakika/);
+});

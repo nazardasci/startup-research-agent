@@ -65,6 +65,17 @@ cd web
 npm run dev
 ```
 
+Araştırma işlerini çalıştırmak için ayrı bir terminalde worker'ı başlatın
+(`worker/.env.local` gerekir: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` ve üç AI anahtarı) /
+Start the worker in a second terminal to run research jobs:
+
+```bash
+npm run worker            # 2 sn'de bir kuyruğa bakar; Ctrl+C: çalışan işi bitirip çıkar
+npm run worker -- --once  # kuyruktaki işleri bitirip çıkar / process the queue and exit
+```
+
+Ayrıntı / Details: [worker/README.md](worker/README.md)
+
 Tarayıcıda açın / Open in the browser:
 
 - http://localhost:3000/tr (Türkçe)

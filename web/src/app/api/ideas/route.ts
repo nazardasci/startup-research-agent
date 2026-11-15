@@ -11,9 +11,11 @@ import { startOfDayIso } from "@/lib/ideas/day";
 // Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı < profiles.daily_report_limit.
 // Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır.
 
-// Her işin maliyet üst sınırı (CLAUDE.md kural 4). Servisler ücretsiz katmanda
-// olduğu için gerçek harcama 0 raporlanır; sınır yine de zorunlu.
-const SCAN_BUDGET_USD = 0.1;
+// Her işin maliyet üst sınırı (CLAUDE.md kural 4). Servisler ücretsiz katmanda;
+// worker harcamayı liste fiyatlarıyla tahmin eder (packages/agents/src/cost.ts).
+// Hızlı tarama ≈ 0.07 USD (8 Tavily araması + Groq); Groq sınırına takılıp
+// Gemini'ye düşen her ajan ≈ +0.015 USD. 0.25 bu durumlara pay bırakır.
+const SCAN_BUDGET_USD = 0.25;
 
 const BodySchema = z.object({ definition: IdeaDefinitionSchema });
 
