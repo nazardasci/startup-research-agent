@@ -1,5 +1,25 @@
 {
   "name": "@sra/agents",
   "version": "0.1.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.121",
+    "@ai-sdk/groq": "^4.0.84",
+    "@sra/shared": "*",
+    "@tavily/core": "^1.1.0",
+    "ai": "^7.0.173"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  }
 }

@@ -15,6 +15,7 @@ Startup Research Agent is an AI-powered agent system that researches the feasibi
 - [Node.js 24](https://nodejs.org/)
 - [Git](https://git-scm.com/)
 - Bir Supabase projesi (değerleri proje sahibinden alın) / A Supabase project
+- Ücretsiz API anahtarları / Free API keys: [Tavily](https://app.tavily.com) (web araması / web search), [Google AI Studio](https://aistudio.google.com/apikey) (Gemini), [Groq](https://console.groq.com/keys)
 
 ## Kurulum / Setup
 
@@ -39,6 +40,24 @@ SUPABASE_SECRET_KEY=sb_secret_...
 ```
 
 > ⚠️ URL'nin sonuna `/rest/v1/` eklemeyin. `.env.local` dosyası Git'e girmez; asla commit etmeyin.
+
+Araştırma ajanlarının anahtarlarını aynı dosyaya ve `worker/.env.local`'a ekleyin / Add the AI keys to both files:
+
+```bash
+cp worker/.env.example worker/.env.local
+```
+
+```
+TAVILY_API_KEY=tvly-...
+GOOGLE_GENERATIVE_AI_API_KEY=...
+GROQ_API_KEY=gsk_...
+```
+
+Anahtarları denemek için (sadece "çalıştı / hata" yazar) / To test the keys (prints only "works / error"):
+
+```bash
+npm run smoke --workspace=@sra/agents
+```
 
 ```bash
 # 4. Uygulamayı başlat / Start the app
@@ -71,7 +90,7 @@ startup-research-agent/
 │       └── proxy.ts      # dil yönlendirmesi
 ├── worker/               # Araştırma işlerini çalıştıran arka plan servisi
 ├── packages/
-│   ├── agents/           # Araştırma ajanları (Claude Agent SDK)
+│   ├── agents/           # Araştırma ajanları (Vercel AI SDK: Gemini + Groq, Tavily araması)
 │   └── shared/           # Ortak zod şemaları ve tipler
 ├── supabase/             # Veritabanı şeması ve migration'lar
 ├── docs/                 # Proje dokümanları

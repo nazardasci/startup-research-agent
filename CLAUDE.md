@@ -33,7 +33,7 @@ Başkasının klasöründe büyük değişiklik yapmadan önce ona haber verin. 
 - **Next.js 16** (App Router, Turbopack, `cacheComponents` açık): `web/AGENTS.md` dosyasına bakın. Bu sürümde API'ler eğitim verisinden farklı olabilir; kod yazmadan önce `node_modules/next/dist/docs/` içindeki ilgili rehberi okuyun. Middleware dosyasının adı `proxy.ts`.
 - **next-intl**: `/tr` ve `/en` rotaları, varsayılan dil Türkçe. Metinler `web/messages/tr.json` ve `en.json` içinde; kodda sabit metin yazılmaz. Yeni metin eklerken iki dosyayı birlikte güncelleyin.
 - **Supabase**: Veritabanı ve kimlik doğrulama. İstemciler `web/src/lib/supabase/` içinde (`client.ts` tarayıcı, `server.ts` sunucu, `admin.ts` secret key ile, sadece sunucu).
-- **Claude Agent SDK** + **Claude web search**: Araştırma ajanları.
+- **Yapay zekâ servisleri (ücretsiz katmanlar)**: ana ajan **Gemini Flash**, alt ajanlar ve fikir tanımı **Groq**, web araması **Tavily**. Kod tarafında **Vercel AI SDK** (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`) ve `@tavily/core`. Ajanlar modeli doğrudan oluşturmaz; `packages/agents` içindeki `getModel("main" | "fast")` ve `searchWeb()` kullanılır (ayrıntı: `packages/agents/README.md`). Groq hız sınırı (429) verirse istek otomatik Gemini ile tekrarlanır. Bu paketlerin API'leri sık değişir; kod yazmadan önce `node_modules/ai/docs/` ve sağlayıcıların `docs/` klasörlerine bakın.
 - **react-pdf**: Rapor PDF'i.
 - **zod**: Ajan çıktıları ve form verisi `packages/shared` şemalarıyla doğrulanır.
 - npm workspaces (`web`, `worker`, `packages/*`), Node.js 24.
@@ -45,7 +45,7 @@ Başkasının klasöründe büyük değişiklik yapmadan önce ona haber verin. 
 3. **Fizibilite puanını kod hesaplar.** LLM sadece kriter bazında `CriterionScore` (1-5, gerekçe, kaynak) üretir; toplam puan deterministik kodla hesaplanır.
 4. **Her rapora bütçe limiti.** Her araştırma işinin bir maliyet üst sınırı vardır; ajanlar `cost_usd` raporlar ve limit aşılınca iş durur (`status: "partial"`).
 5. **Uydurma veri yasak.** Bilgi bulunamazsa uydurulmaz; boş bırakılır, `confidence: "low"` verilir veya `errors`'a yazılır. Test ve örneklerdeki sahte veriler açıkça örnek olarak işaretlenir.
-6. **`.env` dosyaları asla commit edilmez.** Sadece `.env.example` (boş değerlerle) repoda tutulur. Secret key (`SUPABASE_SECRET_KEY` vb.) asla `NEXT_PUBLIC_` önekiyle kullanılmaz ve tarayıcı koduna girmez; secret kullanan dosyalar `import "server-only"` ile başlar.
+6. **`.env` dosyaları asla commit edilmez.** Sadece `.env.example` (boş değerlerle) repoda tutulur. Anahtarlar `web/.env.local` ve `worker/.env.local` içindedir; bu dosyaların içeriği ekrana yazdırılmaz, loglanmaz. Secret key (`SUPABASE_SECRET_KEY` vb.) asla `NEXT_PUBLIC_` önekiyle kullanılmaz ve tarayıcı koduna girmez; secret kullanan dosyalar `import "server-only"` ile başlar.
 
 ## Komutlar (kök dizinden)
 
