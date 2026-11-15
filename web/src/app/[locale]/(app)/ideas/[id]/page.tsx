@@ -5,22 +5,20 @@ import { z } from "zod";
 import ActionNote from "@/components/app/ActionNote";
 import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
+import JobProgress from "@/components/ideas/JobProgress";
+import { JOB_COLUMNS, mergeRuns, RUN_COLUMNS, toJob, toRun } from "@/lib/jobs/progress";
 import { createClient } from "@/lib/supabase/server";
 
-// Fikir detayı: başlık, son versiyon ve tarama işinin durumu.
-// Şimdilik iş "kuyrukta" kalır; worker işi aldığında durum burada değişir.
+// Fikir detayı: başlık, son versiyon ve son işin canlı ilerlemesi.
+// İş ve ajan satırları burada veritabanından okunur (yenilemede doğru durum);
+// sonraki değişiklikleri JobProgress Realtime ile izler.
 // id ve veri istek anında okunur; bu yüzden <Suspense> içinde (cacheComponents).
-
-type JobStatus = "queued" | "running" | "done" | "partial" | "failed";
 
 type IdeaRow = {
   id: string;
   title: string;
   created_at: string;
-  idea_versions: {
-    version_no: number;
-    jobs: { id: string; type: "scan" | "deep"; status: JobStatus; created_at: string }[];
-  }[];
+  idea_versions: { version_no: number; jobs: Record<string, unknown>[] }[];
 };
 
 export default function IdeaDetailPage({ params }: PageProps<"/[locale]/ideas/[id]">) {
@@ -42,7 +40,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   // RLS: kullanıcı sadece kendi fikrini görür; başkasının fikri "bulunamadı" olur
   const { data, error } = await supabase
     .from("ideas")
-    .select("id, title, created_at, idea_versions ( version_no, jobs ( id, type, status, created_at ) )")
+    .select(`id, title, created_at, idea_versions ( version_no, jobs ( ${JOB_COLUMNS} ) )`)
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error("Fikir yüklenemedi");
@@ -50,7 +48,13 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const idea = data as unknown as IdeaRow;
   const latest = [...idea.idea_versions].sort((a, b) => b.version_no - a.version_no)[0];
-  const job = [...(latest?.jobs ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const job = (latest?.jobs ?? []).map(toJob).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+
+  const { data: runRows, error: runsError } = job
+    ? await supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", job.id)
+    : { data: [], error: null };
+  if (runsError) throw new Error("Ajan durumları yüklenemedi");
+  const runs = mergeRuns({}, (runRows ?? []).map(toRun));
 
   return (
     <>
@@ -60,19 +64,9 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
       />
 
       {job ? (
-        <section aria-labelledby="job-status" className="flex flex-col gap-3 border-y border-border py-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 id="job-status" className="text-lg font-semibold text-foreground">
-              {t(`jobType.${job.type}`)}
-            </h2>
-            <span className="rounded-md bg-surface-2 px-2 py-0.5 text-sm text-foreground">
-              {t(`jobStatus.${job.status}`)}
-            </span>
-          </div>
-          <p className="max-w-prose text-muted-foreground">{t(`jobBody.${job.status}`)}</p>
-          {latest && (
-            <p className="text-sm text-muted-foreground">{t("version", { number: latest.version_no })}</p>
-          )}
+        <section aria-labelledby="job-status" className="border-y border-border py-6">
+          {/* key: başka bir işe geçilirse durum sıfırlansın */}
+          <JobProgress key={job.id} initialJob={job} initialRuns={runs} versionNo={latest?.version_no ?? null} />
         </section>
       ) : (
         <ActionNote

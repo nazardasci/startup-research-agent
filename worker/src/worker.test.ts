@@ -4,7 +4,7 @@ import type { AgentModel, ScanAgentDeps, ScanAgentInput, ScanAgentResult, UsageL
 import type { AgentName, AgentOutput, IdeaDefinition, Source } from "@sra/shared";
 import type { Logger } from "./log.ts";
 import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
-import type { AgentRunPatch, JobFinish, JobRow, JobStore } from "./store.ts";
+import { pickReportLanguage, type AgentRunPatch, type JobFinish, type JobRow, type JobStore } from "./store.ts";
 import { processJob, runLoop, STALE_ERROR } from "./worker.ts";
 
 // Worker testleri: bellekteki sahte veritabanı + sahte ajanlar (ağ yok).
@@ -233,4 +233,11 @@ test("döngü: takılı işleri kontrol eder, kuyruktaki işi işler, iptalle du
   assert.deepEqual(handled, ["a", "b"]);
   assert.equal(store.staleCalls, 1);
   assert.match(STALE_ERROR, /15 dakika/);
+});
+
+test("rapor dili: önce işin dili, yoksa profil, o da yoksa tr", () => {
+  assert.equal(pickReportLanguage("en", "tr"), "en");
+  assert.equal(pickReportLanguage(null, "en"), "en");
+  assert.equal(pickReportLanguage(undefined, undefined), "tr");
+  assert.equal(pickReportLanguage("de", null), "tr");
 });

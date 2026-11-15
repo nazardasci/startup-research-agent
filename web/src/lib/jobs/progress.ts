@@ -1,0 +1,169 @@
+import { AgentOutputSchema, type AgentName, type AgentOutput } from "@sra/shared";
+
+// İlerleme ekranının saf (React'siz) yardımcıları: veritabanı satırlarını
+// normalleştirme, Realtime/yenileme sonuçlarını birleştirme, kart özetleri.
+
+export type JobStatus = "queued" | "running" | "done" | "partial" | "failed";
+export type RunStatus = "waiting" | "running" | "done" | "partial" | "failed";
+
+export const AGENTS = ["market", "competitors", "patents", "grants"] as const satisfies readonly AgentName[];
+
+/** Sayfanın ve tarayıcının okuduğu sütunlar (ikisi aynı satır biçimini alsın) */
+export const JOB_COLUMNS = "id, type, status, budget_usd, spent_usd, created_at, started_at, finished_at, error";
+export const RUN_COLUMNS = "agent, status, output, cost_usd, duration_s, updated_at";
+
+export type JobSnapshot = {
+  id: string;
+  type: "scan" | "deep";
+  status: JobStatus;
+  budget_usd: number;
+  spent_usd: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+};
+
+export type RunSnapshot = {
+  agent: AgentName;
+  status: RunStatus;
+  output: AgentOutput | null;
+  cost_usd: number;
+  duration_s: number | null;
+  updated_at: string;
+};
+
+export type Runs = Partial<Record<AgentName, RunSnapshot>>;
+
+const TERMINAL: ReadonlySet<string> = new Set(["done", "partial", "failed"]);
+export const isTerminal = (status: string) => TERMINAL.has(status);
+
+/** numeric sütunlar PostgREST'ten metin olarak gelebilir */
+const num = (value: unknown) => {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export function toJob(row: Record<string, unknown>): JobSnapshot {
+  return {
+    id: String(row.id),
+    type: row.type === "deep" ? "deep" : "scan",
+    status: row.status as JobStatus,
+    budget_usd: num(row.budget_usd),
+    spent_usd: num(row.spent_usd),
+    created_at: String(row.created_at),
+    started_at: (row.started_at as string | null) ?? null,
+    finished_at: (row.finished_at as string | null) ?? null,
+    error: (row.error as string | null) ?? null,
+  };
+}
+
+export function toRun(row: Record<string, unknown>): RunSnapshot | null {
+  const agent = AGENTS.find((a) => a === row.agent);
+  if (!agent) return null;
+  // Bozuk ya da eski biçimli çıktı kartı kırmasın: gösterilmez
+  const parsed = row.output == null ? null : AgentOutputSchema.safeParse(row.output);
+  return {
+    agent,
+    status: row.status as RunStatus,
+    output: parsed?.success ? parsed.data : null,
+    cost_usd: num(row.cost_usd),
+    duration_s: row.duration_s == null ? null : num(row.duration_s),
+    updated_at: String(row.updated_at),
+  };
+}
+
+/** Yeni okunan iş durumu: bitmiş bir iş, gecikmiş eski bir okumayla geri "çalışıyor"a dönmesin. */
+export function mergeJob(current: JobSnapshot, next: JobSnapshot): JobSnapshot {
+  if (next.id !== current.id) return current;
+  if (isTerminal(current.status) && !isTerminal(next.status)) return current;
+  return next;
+}
+
+/** Ajan satırlarını birleştirir; updated_at'i daha eski olan okuma yok sayılır. */
+export function mergeRuns(current: Runs, rows: (RunSnapshot | null)[]): Runs {
+  const result = { ...current };
+  for (const row of rows) {
+    if (!row) continue;
+    const existing = result[row.agent];
+    if (existing && Date.parse(existing.updated_at) > Date.parse(row.updated_at)) continue;
+    result[row.agent] = row;
+  }
+  return result;
+}
+
+/** spent / budget, 0..1 */
+export function budgetRatio(job: Pick<JobSnapshot, "spent_usd" | "budget_usd">): number {
+  if (job.budget_usd <= 0) return 0;
+  return Math.min(1, Math.max(0, job.spent_usd / job.budget_usd));
+}
+
+/** started -> finished (ya da şimdi) arası saniye; başlamamışsa null */
+export function elapsedSeconds(startedAt: string | null, finishedAt: string | null, now: number): number | null {
+  if (!startedAt) return null;
+  const end = finishedAt ? Date.parse(finishedAt) : now;
+  return Math.max(0, Math.round((end - Date.parse(startedAt)) / 1000));
+}
+
+/** Kartta gösterilecek süre: bitmişse ölçülen süre, çalışıyorsa son güncellemeden beri */
+export function runSeconds(run: RunSnapshot | undefined, now: number | null): number | null {
+  if (!run) return null;
+  if (run.duration_s != null) return Math.round(run.duration_s);
+  if (run.status === "running" && now != null) return elapsedSeconds(run.updated_at, null, now);
+  return null;
+}
+
+export function splitDuration(seconds: number): { minutes: number; seconds: number } {
+  return { minutes: Math.floor(seconds / 60), seconds: seconds % 60 };
+}
+
+const MAX_SUMMARY_LINES = 3;
+const MAX_SOURCE_LINKS = 4;
+
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+const unique = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))];
+
+/**
+ * Bitmiş ajan kartındaki 2-3 satırlık özet. Metinler ajan çıktısından aynen
+ * alınır (yeni sayı ya da iddia üretilmez): rakip adları, patent numaraları,
+ * hibe programları; pazarda ilk bulgular.
+ */
+export function summaryLines(output: AgentOutput): string[] {
+  const rows = output.table ?? [];
+  let lines: string[] = [];
+  if (output.agent === "competitors") {
+    lines = unique(rows.map((r) => text(r.name)));
+  } else if (output.agent === "patents") {
+    lines = unique(
+      rows.map((r) => {
+        const number = text(r.patent_number);
+        const title = text(r.title);
+        return number && title ? `${number}: ${title}` : (number ?? title);
+      }),
+    );
+  } else if (output.agent === "grants") {
+    lines = unique(rows.map((r) => text(r.program)));
+  }
+  if (!lines.length) lines = output.findings.map((f) => f.claim);
+  return lines.slice(0, MAX_SUMMARY_LINES);
+}
+
+export type SourceLink = { url: string; title: string; host: string };
+
+/** Karttaki kaynak bağlantıları (sadece http/https) */
+export function sourceLinks(output: AgentOutput): SourceLink[] {
+  const links: SourceLink[] = [];
+  for (const source of output.sources) {
+    let url: URL;
+    try {
+      url = new URL(source.url);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+    const host = url.hostname.replace(/^www\./, "");
+    links.push({ url: url.href, title: text(source.title) ?? host, host });
+    if (links.length === MAX_SOURCE_LINKS) break;
+  }
+  return links;
+}

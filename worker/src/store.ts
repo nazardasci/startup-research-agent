@@ -12,6 +12,8 @@ export type JobRow = {
   budget_usd: number | string;
   spent_usd: number | string;
   started_at: string | null;
+  /** Fikrin girildiği arayüz dili (migration 20261115000001). Eski işlerde null. */
+  report_language?: string | null;
 };
 
 export type RunStatus = "waiting" | "running" | "done" | "partial" | "failed";
@@ -40,6 +42,15 @@ export interface JobStore {
   finishJob(jobId: string, finish: JobFinish): Promise<void>;
   /** startedBefore'dan önce başlayıp hâlâ running olan işleri failed yapar; id'lerini döndürür. */
   failStaleJobs(startedBefore: Date, error: string): Promise<string[]>;
+}
+
+/**
+ * İşin rapor dili: önce işe kaydedilen dil (fikrin girildiği arayüz dili),
+ * yoksa kullanıcının profilindeki varsayılan, o da yoksa Türkçe.
+ */
+export function pickReportLanguage(jobLanguage: string | null | undefined, profileLanguage: string | null | undefined) {
+  for (const lang of [jobLanguage, profileLanguage]) if (lang === "tr" || lang === "en") return lang;
+  return "tr";
 }
 
 /** numeric(10,4) sütunları için */
@@ -77,17 +88,18 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
       check(error, "idea_versions okunamadı");
       if (!version) throw new Error("idea_versions bulunamadı");
       const idea = version.ideas as unknown as { user_id: string } | null;
-      let locale = "tr";
-      if (idea?.user_id) {
+      // İşte dil kayıtlıysa profili okumaya gerek yok
+      let profileLanguage: string | null = null;
+      if (!job.report_language && idea?.user_id) {
         const { data: profile, error: profileError } = await db
           .from("profiles")
           .select("report_language")
           .eq("id", idea.user_id)
           .maybeSingle();
         check(profileError, "profiles okunamadı");
-        locale = profile?.report_language ?? "tr";
+        profileLanguage = profile?.report_language ?? null;
       }
-      return { definition: version.definition, locale };
+      return { definition: version.definition, locale: pickReportLanguage(job.report_language, profileLanguage) };
     },
 
     async initAgentRuns(jobId, agents) {

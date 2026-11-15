@@ -1,7 +1,7 @@
 # Veritabanı notu (worker için)
 
 Eda için kısa rehber: tablolar, worker'ın neyi okuyup neyi yazacağı ve `claim_next_job()`.
-SQL'in kendisi `supabase/migrations/` altında (4 dosya, sırayla).
+SQL'in kendisi `supabase/migrations/` altında (5 dosya, sırayla).
 
 ## ⚠️ Migration geçmişi hakkında (önce bunu oku)
 
@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
@@ -39,7 +39,7 @@ Bir fikir silinirse ona bağlı her şey silinir (`on delete cascade`).
 | `profiles` | Ad, `ui_language` / `report_language` (`tr`\|`en`), `daily_report_limit` (varsayılan 3) | Kayıtta trigger açar; kullanıcı sadece ad ve dilleri değiştirebilir |
 | `ideas` | `title`, `status` (`draft`\|`rejected`\|`archived`\|`accepted`), `improve_rounds` | Web (kullanıcı) |
 | `idea_versions` | `version_no` (1, 2, …), `definition` (= `IdeaDefinition` JSON'u), `approved_at` | Web |
-| `jobs` | `type` (`scan`\|`deep`), `status`, `budget_usd`, `spent_usd`, `started_at`, `finished_at`, `error` | Web sunucusu oluşturur (`queued`), **worker** günceller |
+| `jobs` | `type` (`scan`\|`deep`), `status`, `budget_usd`, `spent_usd`, `started_at`, `finished_at`, `error`, `report_language` (`tr`\|`en`, fikrin girildiği arayüz dili; eski işlerde null → worker `profiles.report_language`'e düşer) | Web sunucusu oluşturur (`queued`), **worker** günceller |
 | `agent_runs` | Bir işteki her ajan: `agent` (`market`\|`competitors`\|`patents`\|`grants`), `status`, `output` (= `AgentOutput` JSON'u), `cost_usd`, `duration_s` | **Worker** |
 | `sources` | İşte kullanılan kaynaklar: `source_key`, `url`, `title`, `accessed_at`, `snippet` | **Worker** |
 | `reports` | `kind` (`preliminary`\|`full`), `score`, `score_breakdown`, `content`, `pdf_path` | Henüz kararlaştırılmadı (aşağıya bak) |
@@ -105,7 +105,9 @@ Kullanıcı tanımı onaylayınca `POST /api/ideas` (`web/src/app/api/ideas/rout
    değilse `429` döner.
 2. `ideas` (başlık) ve `idea_versions` (`version_no = 1`, `definition`) kullanıcının oturumuyla (RLS) yazılır.
 3. `idea_versions.approved_at` ve `jobs` satırı `service_role` ile yazılır: `type = 'scan'`, `status = 'queued'`,
-   `budget_usd = 0.1` (servisler ücretsiz katmanda; sınır kural 4 gereği yine zorunlu).
+   `budget_usd = 0.25` (servisler ücretsiz katmanda; sınır kural 4 gereği yine zorunlu),
+   `report_language` = isteğin `locale`'i (fikrin girildiği arayüz dili), yoksa `profiles.report_language`.
+   Migration 20261115000001 uygulanmamışsa sütun yazılmadan iş açılır (log'a uyarı düşer).
 4. Bir adım başarısız olursa fikir `service_role` ile silinir (versiyonlar cascade ile gider).
 
 Worker bu `queued` işi `claim_next_job()` ile alır.

@@ -1,0 +1,129 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AgentOutput } from "@sra/shared";
+import {
+  budgetRatio,
+  elapsedSeconds,
+  mergeJob,
+  mergeRuns,
+  runSeconds,
+  sourceLinks,
+  summaryLines,
+  toJob,
+  toRun,
+} from "./progress.ts";
+
+// İlerleme ekranı yardımcıları. Tüm veriler ÖRNEKTİR.
+
+const src = (id: string, url: string, title = "Örnek kaynak") => ({
+  id,
+  url,
+  title,
+  snippet: "örnek",
+  accessed_at: "2026-11-15T10:00:00.000Z",
+});
+
+function output(over: Partial<AgentOutput>): AgentOutput {
+  return {
+    agent: "market",
+    mode: "scan",
+    status: "ok",
+    findings: [
+      { claim: "Örnek bulgu 1", source_ids: ["m1"] },
+      { claim: "Örnek bulgu 2", source_ids: ["m1"] },
+    ],
+    score: { criterion: "market", value: 3, rationale: "örnek", source_ids: ["m1"] },
+    sources: [src("m1", "https://www.example.com/a")],
+    confidence: "medium",
+    cost_usd: 0.01,
+    errors: [],
+    ...over,
+  };
+}
+
+const jobRow = (status: string) => ({
+  id: "j1",
+  type: "scan",
+  status,
+  budget_usd: "0.2500",
+  spent_usd: "0.0786",
+  created_at: "2026-11-15T10:00:00Z",
+  started_at: "2026-11-15T10:00:02Z",
+  finished_at: null,
+  error: null,
+});
+
+test("numeric sütunlar sayıya çevrilir; bütçe oranı 0..1", () => {
+  const job = toJob(jobRow("running"));
+  assert.equal(job.budget_usd, 0.25);
+  assert.equal(job.spent_usd, 0.0786);
+  assert.ok(Math.abs(budgetRatio(job) - 0.3144) < 1e-9);
+  assert.equal(budgetRatio({ spent_usd: 1, budget_usd: 0.25 }), 1);
+  assert.equal(budgetRatio({ spent_usd: 0, budget_usd: 0 }), 0);
+});
+
+test("bitmiş iş, gecikmiş eski okumayla geri çalışıyor olmaz", () => {
+  const done = toJob(jobRow("done"));
+  assert.equal(mergeJob(done, toJob(jobRow("running"))).status, "done");
+  assert.equal(mergeJob(toJob(jobRow("queued")), toJob(jobRow("running"))).status, "running");
+});
+
+test("ajan satırları: eski güncelleme yok sayılır, bozuk çıktı gösterilmez, bilinmeyen ajan atılır", () => {
+  const newer = toRun({ agent: "market", status: "done", output: output({}), cost_usd: "0.0166", duration_s: "4.78", updated_at: "2026-11-15T10:00:10Z" });
+  const older = toRun({ agent: "market", status: "running", output: null, cost_usd: 0, duration_s: null, updated_at: "2026-11-15T10:00:03Z" });
+  const runs = mergeRuns(mergeRuns({}, [newer]), [older, toRun({ agent: "x", status: "done", updated_at: "z" })]);
+  assert.equal(runs.market?.status, "done");
+  assert.equal(runs.market?.cost_usd, 0.0166);
+  assert.equal(Object.keys(runs).length, 1);
+
+  const broken = toRun({ agent: "grants", status: "done", output: { findings: "yok" }, cost_usd: 0, duration_s: 1, updated_at: "2026-11-15T10:00:00Z" });
+  assert.equal(broken?.output, null);
+});
+
+test("süreler: iş başlamadıysa yok; çalışan ajan son güncellemeden beri sayar", () => {
+  const now = Date.parse("2026-11-15T10:01:05Z");
+  assert.equal(elapsedSeconds(null, null, now), null);
+  assert.equal(elapsedSeconds("2026-11-15T10:00:00Z", null, now), 65);
+  assert.equal(elapsedSeconds("2026-11-15T10:00:00Z", "2026-11-15T10:00:11Z", now), 11);
+  const running = toRun({ agent: "patents", status: "running", output: null, cost_usd: 0, duration_s: null, updated_at: "2026-11-15T10:01:00Z" })!;
+  assert.equal(runSeconds(running, now), 5);
+  assert.equal(runSeconds(running, null), null);
+  assert.equal(runSeconds({ ...running, status: "done", duration_s: 6.62 }, now), 7);
+});
+
+test("özet: rakip adları, patent numaraları, hibe programları; tablo yoksa bulgular", () => {
+  const competitors = output({
+    agent: "competitors",
+    table: [
+      { name: "Örnek A", url: null, source_id: "c1" },
+      { name: "Örnek B", url: null, source_id: "c1" },
+      { name: "Örnek A", url: null, source_id: "c1" },
+    ],
+  });
+  assert.deepEqual(summaryLines(competitors), ["Örnek A", "Örnek B"]);
+
+  const patents = output({
+    agent: "patents",
+    table: [
+      { title: "Örnek sistem", patent_number: "US0000001A1", source_id: "p1" },
+      { title: "Numarasız örnek", patent_number: null, source_id: "p1" },
+    ],
+  });
+  assert.deepEqual(summaryLines(patents), ["US0000001A1: Örnek sistem", "Numarasız örnek"]);
+
+  const grants = output({
+    agent: "grants",
+    table: [1, 2, 3, 4].map(() => ({ program: "Örnek Program", source_id: "g1" })),
+  });
+  assert.deepEqual(summaryLines(grants), ["Örnek Program"]);
+
+  assert.deepEqual(summaryLines(output({})), ["Örnek bulgu 1", "Örnek bulgu 2"]);
+});
+
+test("kaynak bağlantıları: alan adı www'suz, en fazla 4", () => {
+  const links = sourceLinks(
+    output({ sources: [1, 2, 3, 4, 5].map((i) => src(`m${i}`, `https://www.example.com/${i}`)) }),
+  );
+  assert.equal(links.length, 4);
+  assert.equal(links[0].host, "example.com");
+});

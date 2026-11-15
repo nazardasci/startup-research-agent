@@ -26,6 +26,8 @@ sadece eksik değişkenlerin adını yazıp çıkar. Ctrl+C yeni iş almayı bı
    - Ajan başına 180 sn zaman aşımı, başarısız olursa 1 yeniden deneme. Yeniden denemede
      başarılı aramalar tekrar yapılmaz (önbellek), Tavily kredisi harcanmaz.
    - Groq hata verirse (429 dahil) istek Gemini ile tekrarlanır (`getModel`).
+   - Yazım dili: `jobs.report_language` (fikrin girildiği arayüz dili); eski işlerde boşsa
+     `profiles.report_language`, o da yoksa Türkçe (`pickReportLanguage`).
 3. **Kaynaklar:** çıktıdaki kaynaklar `sources` tablosuna yazılır (`source_key` = `m1`, `c1`, `p1`, `g1`...).
 4. **Bütçe:** Tavily kredisi + token sayısından tahmini maliyet (`estimateCostUsd`) her ajan
    bitince `jobs.spent_usd`'ye yazılır. Bütçe dolduysa yeniden deneme yapılmaz; aşıldıysa iş `partial`.

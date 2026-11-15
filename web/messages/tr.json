@@ -229,6 +229,42 @@
       "title": "Bu fikir için henüz tarama yok",
       "body": "Ana panelden fikrini yaz ve Araştır'a bas; tarama başladığında burada izleyeceksin.",
       "action": "Yeni fikir yaz"
+    },
+    "progress": {
+      "agents": {
+        "market": "Pazar",
+        "competitors": "Rakipler",
+        "patents": "Patentler",
+        "grants": "Hibeler"
+      },
+      "runStatus": {
+        "waiting": "Bekliyor",
+        "running": "Çalışıyor",
+        "done": "Bitti",
+        "partial": "Kısmi",
+        "failed": "Hata"
+      },
+      "budget": "Bütçe",
+      "budgetValue": "{spent} / {budget}",
+      "elapsed": "Geçen süre",
+      "notStarted": "Başlamadı",
+      "durationSeconds": "{seconds} sn",
+      "durationMinutes": "{minutes} dk {seconds} sn",
+      "duration": "Süre",
+      "cost": "Tahmini maliyet",
+      "findings": "Bulgu",
+      "noValue": "—",
+      "summary": "Özet",
+      "sources": "Kaynaklar",
+      "opensInNewTab": "(yeni sekmede açılır)",
+      "runPartial": "Bazı aramalar ya da bulgular eksik kaldı; özet bulunanlarla sınırlı.",
+      "runFailed": "Bu ajan sonuç üretemedi.",
+      "runEmpty": "Kaynaklı bulgu bulunamadı.",
+      "jobPartial": "Tarama kısmen tamamlandı: bazı ajanlar sonuç üretemedi ya da bütçe sınırına ulaşıldı.",
+      "jobFailed": "Tarama tamamlanamadı. Fikrini yeniden göndermeyi deneyebilirsin.",
+      "live": "Canlı",
+      "polling": "Her 3 sn'de bir yenileniyor",
+      "pollingError": "Durum şu an alınamıyor; yeniden denenecek."
     }
   },
   "ReportPage": {
