@@ -7,7 +7,8 @@
     "start": "node src/index.ts",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "preliminary": "node src/preliminary-once.ts"
+    "preliminary": "node src/preliminary-once.ts",
+    "scan-once": "node src/scan-once.ts"
   },
   "dependencies": {
     "@sra/agents": "*",

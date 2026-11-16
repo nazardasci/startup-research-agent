@@ -28,6 +28,11 @@ sadece eksik değişkenlerin adını yazıp çıkar. Ctrl+C yeni iş almayı bı
    - Groq hata verirse (429 dahil) istek Gemini ile tekrarlanır (`getModel`).
    - Yazım dili: `jobs.report_language` (fikrin girildiği arayüz dili); eski işlerde boşsa
      `profiles.report_language`, o da yoksa Türkçe (`pickReportLanguage`).
+   - Her ajan promptuna zorunlu dil talimatı eklenir (`languageInstruction`, packages/agents/src/language.ts);
+     çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir (`generateObjectInLanguage`).
+     Derin araştırma ajanları da aynı yardımcıları kullanmalı.
+   - Dil testi: `npm run scan-once --workspace=@sra/worker -- --title "<fikir>" --lang tr|en` fikrin
+     "[Test xx]" kopyasını açıp taramayı bu süreçte çalıştırır (kuyruğa girmez) ve metinlerin dilini özetler.
 3. **Kaynaklar:** çıktıdaki kaynaklar `sources` tablosuna yazılır (`source_key` = `m1`, `c1`, `p1`, `g1`...).
 4. **Bütçe:** Tavily kredisi + token sayısından tahmini maliyet (`estimateCostUsd`) her ajan
    bitince `jobs.spent_usd`'ye yazılır. Bütçe dolduysa yeniden deneme yapılmaz; aşıldıysa iş `partial`.
