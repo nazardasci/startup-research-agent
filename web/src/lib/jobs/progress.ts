@@ -17,27 +17,24 @@ export type RunStatus = "waiting" | "running" | "done" | "partial" | "failed";
 export const AGENTS = ["market", "competitors", "patents", "grants"] as const satisfies readonly AgentName[];
 
 /** Sayfanın ve tarayıcının okuduğu sütunlar (ikisi aynı satır biçimini alsın) */
-export const JOB_COLUMNS = "id, type, status, budget_usd, spent_usd, created_at, started_at, finished_at, error";
-export const RUN_COLUMNS = "agent, status, output, cost_usd, duration_s, updated_at";
+// Bütçe ve maliyet arayüzde gösterilmez (sınırı worker uygular); bu yüzden okunmaz.
+export const JOB_COLUMNS = "id, type, status, created_at, started_at, finished_at";
+export const RUN_COLUMNS = "agent, status, output, duration_s, updated_at";
 export const REPORT_COLUMNS = "id, job_id, score, content, created_at";
 
 export type JobSnapshot = {
   id: string;
   type: "scan" | "deep";
   status: JobStatus;
-  budget_usd: number;
-  spent_usd: number;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
-  error: string | null;
 };
 
 export type RunSnapshot = {
   agent: AgentName;
   status: RunStatus;
   output: AgentOutput | null;
-  cost_usd: number;
   duration_s: number | null;
   updated_at: string;
 };
@@ -58,12 +55,9 @@ export function toJob(row: Record<string, unknown>): JobSnapshot {
     id: String(row.id),
     type: row.type === "deep" ? "deep" : "scan",
     status: row.status as JobStatus,
-    budget_usd: num(row.budget_usd),
-    spent_usd: num(row.spent_usd),
     created_at: String(row.created_at),
     started_at: (row.started_at as string | null) ?? null,
     finished_at: (row.finished_at as string | null) ?? null,
-    error: (row.error as string | null) ?? null,
   };
 }
 
@@ -76,7 +70,6 @@ export function toRun(row: Record<string, unknown>): RunSnapshot | null {
     agent,
     status: row.status as RunStatus,
     output: parsed?.success ? parsed.data : null,
-    cost_usd: num(row.cost_usd),
     duration_s: row.duration_s == null ? null : num(row.duration_s),
     updated_at: String(row.updated_at),
   };
@@ -99,12 +92,6 @@ export function mergeRuns(current: Runs, rows: (RunSnapshot | null)[]): Runs {
     result[row.agent] = row;
   }
   return result;
-}
-
-/** spent / budget, 0..1 */
-export function budgetRatio(job: Pick<JobSnapshot, "spent_usd" | "budget_usd">): number {
-  if (job.budget_usd <= 0) return 0;
-  return Math.min(1, Math.max(0, job.spent_usd / job.budget_usd));
 }
 
 /** started -> finished (ya da şimdi) arası saniye; başlamamışsa null */

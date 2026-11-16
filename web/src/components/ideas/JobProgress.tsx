@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -25,7 +25,6 @@ import {
   JOB_COLUMNS,
   REPORT_COLUMNS,
   RUN_COLUMNS,
-  budgetRatio,
   elapsedSeconds,
   isReportPending,
   isTerminal,
@@ -86,7 +85,6 @@ export default function JobProgress({
 }) {
   const page = useTranslations("IdeaDetailPage");
   const t = useTranslations("IdeaDetailPage.progress");
-  const format = useFormatter();
   const [job, setJob] = useState(initialJob);
   const [runs, setRuns] = useState(initialRuns);
   const [report, setReport] = useState(initialReport);
@@ -186,10 +184,6 @@ export default function JobProgress({
     const parts = splitDuration(seconds);
     return parts.minutes ? t("durationMinutes", parts) : t("durationSeconds", parts);
   };
-  const usd = (value: number) =>
-    format.number(value, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
-
-  const ratio = budgetRatio(job);
   const jobElapsed = job.started_at ? elapsedSeconds(job.started_at, job.finished_at, now ?? Date.parse(job.started_at)) : null;
 
   return (
@@ -209,32 +203,8 @@ export default function JobProgress({
         )}
       </div>
 
-      <div className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="min-w-48 flex-1">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span id="budget-label" className="text-muted-foreground">
-                {t("budget")}
-              </span>
-              <span className="font-mono tabular-nums text-foreground">
-                {t("budgetValue", { spent: usd(job.spent_usd), budget: usd(job.budget_usd) })}
-              </span>
-            </div>
-            <div
-              role="meter"
-              aria-labelledby="budget-label"
-              aria-valuemin={0}
-              aria-valuemax={job.budget_usd}
-              aria-valuenow={Math.min(job.spent_usd, job.budget_usd)}
-              aria-valuetext={t("budgetValue", { spent: usd(job.spent_usd), budget: usd(job.budget_usd) })}
-              className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"
-            >
-              <div
-                className="h-full rounded-full bg-brand transition-[width] duration-500"
-                style={{ width: `${(ratio * 100).toFixed(1)}%` }}
-              />
-            </div>
-          </div>
+      <div className="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="text-sm">
             <span className="text-muted-foreground">{t("elapsed")}: </span>
             <span className="font-mono tabular-nums text-foreground">
@@ -261,7 +231,7 @@ export default function JobProgress({
           {t("reportPending")}
         </p>
       )}
-      {terminal && job.status !== "failed" && !report && (
+      {job.status === "done" && !report && (
         <p className="text-sm text-muted-foreground">{t("reportMissing")}</p>
       )}
 
@@ -274,7 +244,8 @@ export default function JobProgress({
       {job.status === "partial" && (
         <Alert>
           <CircleAlertIcon />
-          <AlertDescription>{t("jobPartial")}</AlertDescription>
+          {/* Nedeni (ör. iş sınırı) kullanıcıya yazılmaz; nötr not */}
+          <AlertDescription>{report ? t("jobPartial") : t("jobPartialNoReport")}</AlertDescription>
         </Alert>
       )}
 
@@ -293,7 +264,6 @@ export default function JobProgress({
             run={runs[agent]}
             jobFinished={terminal}
             durationLabel={duration(runSeconds(runs[agent], now))}
-            costLabel={runs[agent] && runs[agent].status !== "waiting" ? usd(runs[agent].cost_usd) : t("noValue")}
           />
         ))}
       </ul>
@@ -323,13 +293,11 @@ function AgentCard({
   run,
   jobFinished,
   durationLabel,
-  costLabel,
 }: {
   agent: AgentName;
   run: RunSnapshot | undefined;
   jobFinished: boolean;
   durationLabel: string;
-  costLabel: string;
 }) {
   const t = useTranslations("IdeaDetailPage.progress");
   const Icon = AGENT_ICONS[agent];
@@ -351,14 +319,10 @@ function AgentCard({
         <StatusBadge status={status} />
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-sm">
+      <dl className="grid grid-cols-2 gap-2 text-sm">
         <div>
           <dt className="text-xs text-muted-foreground">{t("duration")}</dt>
           <dd className="font-mono tabular-nums text-foreground">{durationLabel}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("cost")}</dt>
-          <dd className="font-mono tabular-nums text-foreground">{costLabel}</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">{t("findings")}</dt>

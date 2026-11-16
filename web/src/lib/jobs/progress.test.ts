@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AgentOutput } from "@sra/shared";
 import {
-  budgetRatio,
   elapsedSeconds,
   mergeJob,
   mergeRuns,
@@ -45,21 +44,17 @@ const jobRow = (status: string) => ({
   id: "j1",
   type: "scan",
   status,
-  budget_usd: "0.2500",
-  spent_usd: "0.0786",
   created_at: "2026-11-15T10:00:00Z",
   started_at: "2026-11-15T10:00:02Z",
   finished_at: null,
-  error: null,
 });
 
-test("numeric sütunlar sayıya çevrilir; bütçe oranı 0..1", () => {
-  const job = toJob(jobRow("running"));
-  assert.equal(job.budget_usd, 0.25);
-  assert.equal(job.spent_usd, 0.0786);
-  assert.ok(Math.abs(budgetRatio(job) - 0.3144) < 1e-9);
-  assert.equal(budgetRatio({ spent_usd: 1, budget_usd: 0.25 }), 1);
-  assert.equal(budgetRatio({ spent_usd: 0, budget_usd: 0 }), 0);
+test("iş satırı: arayüze bütçe ve maliyet taşınmaz", () => {
+  const job = toJob({ ...jobRow("running"), budget_usd: "0.2500", spent_usd: "0.0786", error: "örnek" });
+  assert.deepEqual(Object.keys(job).sort(), ["created_at", "finished_at", "id", "started_at", "status", "type"]);
+  const run = toRun({ agent: "market", status: "done", output: null, cost_usd: "0.0166", duration_s: "4.78", updated_at: "z" });
+  assert.equal(run && "cost_usd" in run, false);
+  assert.equal(run?.duration_s, 4.78);
 });
 
 test("bitmiş iş, gecikmiş eski okumayla geri çalışıyor olmaz", () => {
@@ -73,7 +68,7 @@ test("ajan satırları: eski güncelleme yok sayılır, bozuk çıktı gösteril
   const older = toRun({ agent: "market", status: "running", output: null, cost_usd: 0, duration_s: null, updated_at: "2026-11-15T10:00:03Z" });
   const runs = mergeRuns(mergeRuns({}, [newer]), [older, toRun({ agent: "x", status: "done", updated_at: "z" })]);
   assert.equal(runs.market?.status, "done");
-  assert.equal(runs.market?.cost_usd, 0.0166);
+  assert.equal(runs.market?.duration_s, 4.78);
   assert.equal(Object.keys(runs).length, 1);
 
   const broken = toRun({ agent: "grants", status: "done", output: { findings: "yok" }, cost_usd: 0, duration_s: 1, updated_at: "2026-11-15T10:00:00Z" });
