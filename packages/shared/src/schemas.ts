@@ -251,6 +251,75 @@ export const FullPatentSchema = z.object({
   source_id: text(),
 });
 
+// ---------- Uygulama planı ve iletişim (detaylı rapor, ek bölümler) ----------
+// Ana ajandan sonra ayrı çağrılarla üretilir. Metinler cümle cümle saklanır
+// (kaynak id'leri + kaynak kontrolü işareti). Eski raporlarda bu alanlar yok.
+
+export const PlanPhaseIdSchema = z.enum(["mvp", "pilot", "growth"]);
+
+export const RoadmapPhaseSchema = z.object({
+  id: PlanPhaseIdSchema,
+  goal: z.array(ReportSentenceSchema),
+  tasks: z.array(ReportSentenceSchema).max(7),
+  /** Hedefler (ör. "20 kafe ile görüşme"): sayılar hedeftir, bulgu değil */
+  success_metrics: z.array(ReportSentenceSchema).max(5),
+  team: z.array(text()).max(6),
+  risks: z.array(ReportSentenceSchema).max(5),
+  /** Sadece kaynaklı maliyet bilgisi; boşsa arayüz "tahmin için veri yok" yazar */
+  budget: z.array(ReportSentenceSchema).max(3),
+  /** Bu aşamaya uyan hibe programları (FullReport.grants[].program ile aynı ad) */
+  grants: z.array(text()),
+});
+
+export const RoadmapSchema = z.object({
+  phases: z.array(RoadmapPhaseSchema).length(PlanPhaseIdSchema.options.length),
+  /** MVP'nin olmazsa olmaz özellikleri */
+  mvp_features: z.array(ReportSentenceSchema).max(5),
+  /** Bilerek ertelenen özellikler */
+  deferred: z.array(ReportSentenceSchema).max(6),
+});
+
+export const InstitutionTypeSchema = z.enum([
+  "technopark",
+  "tto",
+  "incubator",
+  "kosgeb",
+  "angel_network",
+  "association",
+  "public_body",
+  "other",
+]);
+
+export const LINKEDIN_PEOPLE_SEARCH = "https://www.linkedin.com/search/results/people/?keywords=";
+
+export const ContactInstitutionSchema = z.object({
+  name: text(),
+  type: InstitutionTypeSchema,
+  /** Kurumun resmi sitesi (kaynağın alan adında) */
+  url: z.url({ protocol: /^https?$/ }),
+  why: z.array(ReportSentenceSchema).min(1),
+  phase: PlanPhaseIdSchema,
+  source_id: text(),
+});
+
+// Kişi adı ya da profil yok: sadece hedef rol ve kullanıcının kendisinin
+// açacağı bir LinkedIn arama bağlantısı (kod üretir, çağrılmaz)
+export const ContactRoleSchema = z.object({
+  role: text(),
+  why: text(),
+  phase: PlanPhaseIdSchema,
+  search_keywords: text(),
+  linkedin_url: z.url().refine((url) => url.startsWith(LINKEDIN_PEOPLE_SEARCH), "LinkedIn arama bağlantısı olmalı"),
+});
+
+export const ContactsSchema = z.object({
+  institutions: z.array(ContactInstitutionSchema).max(8),
+  roles: z.array(ContactRoleSchema).max(10),
+  interview_questions: z.array(text()).max(5),
+  /** İlk mesaj şablonu; kişiselleştirilecek yerler [köşeli parantez] içinde */
+  first_message: text(),
+});
+
 export const SourceCheckSummarySchema = z.object({
   sentences: z.int().nonnegative(),
   flagged: z.int().nonnegative(),
@@ -270,6 +339,10 @@ export const FullReportSchema = z
     missing_agents: z.array(AgentNameSchema),
     sources: z.array(SourceSchema),
     errors: z.array(z.string()),
+    /** Uygulama planı / yol haritası (eski raporlarda yok) */
+    roadmap: RoadmapSchema.optional(),
+    /** Kimlerle iletişime geçmeli (eski raporlarda yok) */
+    contacts: ContactsSchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
@@ -279,6 +352,30 @@ export const FullReportSchema = z
     const check = (id: string, path: (string | number)[]) => {
       if (!ids.has(id)) ctx.addIssue({ code: "custom", message: `Bilinmeyen kaynak: ${id}`, path });
     };
+    const checkSentences = (sentences: { source_ids: string[] }[], path: (string | number)[]) =>
+      sentences.forEach((s, i) => s.source_ids.forEach((id, j) => check(id, [...path, i, "source_ids", j])));
+    if (report.roadmap) {
+      const programs = new Set(report.grants.map((g) => g.program));
+      report.roadmap.phases.forEach((phase, i) => {
+        if (phase.id !== PlanPhaseIdSchema.options[i]) {
+          ctx.addIssue({ code: "custom", message: `Aşama sırası yanlış: ${phase.id}`, path: ["roadmap", "phases", i, "id"] });
+        }
+        for (const key of ["goal", "tasks", "success_metrics", "risks", "budget"] as const) {
+          checkSentences(phase[key], ["roadmap", "phases", i, key]);
+        }
+        phase.grants.forEach((program, j) => {
+          if (!programs.has(program)) {
+            ctx.addIssue({ code: "custom", message: `Bilinmeyen hibe: ${program}`, path: ["roadmap", "phases", i, "grants", j] });
+          }
+        });
+      });
+      checkSentences(report.roadmap.mvp_features, ["roadmap", "mvp_features"]);
+      checkSentences(report.roadmap.deferred, ["roadmap", "deferred"]);
+    }
+    report.contacts?.institutions.forEach((inst, i) => {
+      check(inst.source_id, ["contacts", "institutions", i, "source_id"]);
+      checkSentences(inst.why, ["contacts", "institutions", i, "why"]);
+    });
     report.sections.forEach((section, i) =>
       section.paragraphs.forEach((paragraph, j) =>
         paragraph.forEach((sentence, k) =>
@@ -319,3 +416,10 @@ export type FullGrant = z.infer<typeof FullGrantSchema>;
 export type FullPatent = z.infer<typeof FullPatentSchema>;
 export type SourceCheckSummary = z.infer<typeof SourceCheckSummarySchema>;
 export type FullReport = z.infer<typeof FullReportSchema>;
+export type PlanPhaseId = z.infer<typeof PlanPhaseIdSchema>;
+export type RoadmapPhase = z.infer<typeof RoadmapPhaseSchema>;
+export type Roadmap = z.infer<typeof RoadmapSchema>;
+export type InstitutionType = z.infer<typeof InstitutionTypeSchema>;
+export type ContactInstitution = z.infer<typeof ContactInstitutionSchema>;
+export type ContactRole = z.infer<typeof ContactRoleSchema>;
+export type Contacts = z.infer<typeof ContactsSchema>;

@@ -130,3 +130,70 @@ test("translateFullReport: metinler çevrilir; ad, adres, kaynak ve id'ler aynen
   assert.equal(original.language, "en");
   assert.doesNotMatch(prompts.join(" "), /example\.com|Örnek Rakip/);
 });
+
+test("translateFullReport: yol haritası ve iletişim metinleri çevrilir; adlar, adresler ve arama kelimeleri kalır", async () => {
+  const s = (text: string) => ({ text, source_ids: ["s1"], flag: null });
+  const phase = (id: "mvp" | "pilot" | "growth") => ({
+    id,
+    goal: [s("Validate demand.")],
+    tasks: [s("Interview cafés.")],
+    success_metrics: [s("20 interviews")],
+    team: ["Founder"],
+    risks: [s("Low demand.")],
+    budget: [],
+    grants: [],
+  });
+  const original = {
+    language: "en",
+    sections: [{ id: "executive_summary", paragraphs: [[s("Summary.")]] }],
+    competitors: [],
+    grants: [],
+    patents: [],
+    scores: [],
+    source_check: { sentences: 1, flagged: 0, unsourced_number: 0, unknown_source: 0 },
+    missing_agents: [],
+    sources: [],
+    errors: [],
+    roadmap: { phases: [phase("mvp"), phase("pilot"), phase("growth")], mvp_features: [s("Listing.")], deferred: [] },
+    contacts: {
+      institutions: [
+        { name: "Example Technopark", type: "technopark", url: "https://example.com", why: [s("Offers offices.")], phase: "pilot", source_id: "s1" },
+      ],
+      roles: [
+        {
+          role: "Café owner",
+          why: "Main customer.",
+          phase: "mvp",
+          search_keywords: "kafe sahibi",
+          linkedin_url: "https://www.linkedin.com/search/results/people/?keywords=kafe%20sahibi",
+        },
+      ],
+      interview_questions: ["How do you handle leftovers?"],
+      first_message: "Hello [Name], could we talk?",
+    },
+  } as unknown as FullReport;
+  const { model } = fakeTranslator({
+    "Validate demand.": "Talebi doğrula.",
+    "20 interviews": "20 görüşme",
+    Founder: "Kurucu",
+    "Offers offices.": "Ofis sağlıyor.",
+    "Café owner": "Kafe sahibi",
+    "How do you handle leftovers?": "Artan ürünleri ne yapıyorsunuz?",
+    "Hello [Name], could we talk?": "Merhaba [Ad], görüşebilir miyiz?",
+  });
+  const { report } = await translateFullReport(original, "tr", { model });
+  const mvp = report.roadmap!.phases[0];
+  assert.equal(mvp.goal[0].text, "Talebi doğrula.");
+  assert.equal(mvp.success_metrics[0].text, "20 görüşme");
+  assert.deepEqual(mvp.team, ["Kurucu"]);
+  const contacts = report.contacts!;
+  assert.equal(contacts.institutions[0].name, "Example Technopark");
+  assert.equal(contacts.institutions[0].why[0].text, "Ofis sağlıyor.");
+  assert.equal(contacts.roles[0].role, "Kafe sahibi");
+  assert.equal(contacts.roles[0].search_keywords, "kafe sahibi");
+  assert.equal(contacts.roles[0].linkedin_url, original.contacts!.roles[0].linkedin_url);
+  assert.equal(contacts.interview_questions[0], "Artan ürünleri ne yapıyorsunuz?");
+  assert.equal(contacts.first_message, "Merhaba [Ad], görüşebilir miyiz?");
+  // Orijinal değişmez
+  assert.equal(original.roadmap!.phases[0].goal[0].text, "Validate demand.");
+});

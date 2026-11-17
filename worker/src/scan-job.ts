@@ -6,6 +6,9 @@ import {
   type FullReportDeps,
   type FullReportInput,
   type FullReportResult,
+  type PlanDeps,
+  type PlanInput,
+  type PlanResult,
   type PreliminaryDeps,
   type PreliminaryInput,
   type PreliminaryResult,
@@ -65,6 +68,8 @@ export type ScanJobDeps = {
   makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener, onRetry?: RetryListener) => AgentModel;
   /** Derin araştırmanın ana ajanı (detaylı rapor) */
   runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
+  /** Detaylı rapora yol haritası ve iletişim bölümleri (ana ajandan sonra; yoksa atlanır) */
+  runPlan?: (input: PlanInput, deps: PlanDeps) => Promise<PlanResult>;
   agentTimeoutMs?: number;
   /** Detaylı rapor yeniden denenmeden önce bekleme (varsayılan FULL_RETRY_DELAY_MS) */
   retryDelayMs?: number;
@@ -438,6 +443,8 @@ async function saveAgentSources(store: JobStore, jobId: string, outputs: AgentOu
 }
 
 export const FULL_TIMEOUT_MS = 900_000;
+/** Yol haritası + iletişim (2 model çağrısı, 6 arama) */
+export const PLAN_TIMEOUT_MS = 480_000;
 /** Detaylı rapor yeniden denenmeden önce beklenir (Gemini 503 "high demand" geçici) */
 export const FULL_RETRY_DELAY_MS = 30_000;
 
@@ -453,14 +460,18 @@ export type FullStepInput = Omit<PreliminaryStepInput, "outputs" | "missing"> & 
  */
 export async function runFullStep(
   input: FullStepInput,
-  deps: Pick<ScanJobDeps, "store" | "log" | "runFull" | "makeMainModel" | "retries" | "retryDelayMs">,
+  deps: Pick<
+    ScanJobDeps,
+    "store" | "log" | "runFull" | "runPlan" | "search" | "makeMainModel" | "retries" | "retryDelayMs"
+  >,
 ): Promise<{ ok: boolean; cost_usd: number; result?: FullReportResult }> {
   const { store, log, runFull } = deps;
   const { job } = input;
   const retries = deps.retries ?? AGENT_RETRIES;
   const started = Date.now();
   const usage: UsageRecord[] = [];
-  const cost = () => estimateCostUsd(0, usage);
+  let credits = 0;
+  const cost = () => estimateCostUsd(credits, usage);
   if (!runFull) throw new Error("runFull tanımlı değil");
   const model = mainModel(deps, job.id, "detaylı rapor", usage);
 
@@ -488,6 +499,29 @@ export async function runFullStep(
         break;
       } catch (error) {
         log.error("detaylı rapor denemesi başarısız", error, { job: job.id, attempt, of: 1 + retries });
+      }
+    }
+  }
+
+  // Ek bölümler: yol haritası ve iletişim. Başarısız olursa rapor onlarsız yazılır.
+  let plan: PlanResult | undefined;
+  if (result && deps.runPlan) {
+    const runPlan = deps.runPlan;
+    const search: SearchFn = (query, options) => {
+      credits++;
+      return deps.search(query, options);
+    };
+    if (input.spent + cost() >= input.budget) {
+      log.warn("bütçe doldu, yol haritası ve iletişim bölümleri üretilmedi", { job: job.id });
+    } else {
+      const report = result.report;
+      try {
+        plan = await withTimeout(PLAN_TIMEOUT_MS, (signal) =>
+          runPlan({ definition: input.definition, outputs: input.outputs, report, locale: input.locale }, { model, search, signal }),
+        );
+        result = { ...result, report: plan.report, errors: [...result.errors, ...plan.errors] };
+      } catch (error) {
+        log.error("yol haritası ve iletişim bölümleri üretilemedi", error, { job: job.id });
       }
     }
   }
@@ -521,6 +555,10 @@ export async function runFullStep(
     sections: result?.report.sections.length,
     sources: result?.report.sources.length,
     flagged: result?.report.source_check.flagged,
+    roadmap: result ? Boolean(result.report.roadmap) : undefined,
+    institutions: result?.report.contacts?.institutions.length,
+    roles: result?.report.contacts?.roles.length,
+    searches: plan?.searches,
     notes: result?.errors.length ? result.errors : undefined,
   });
   return { ok: Boolean(result), cost_usd: cost(), result };

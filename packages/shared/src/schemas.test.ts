@@ -173,3 +173,115 @@ test("ön rapor: 6 kriter tam bir kez, kaynaklar listede", async () => {
 
   assert.equal(PreliminaryReportSchema.safeParse({ ...report(), flags: ["bilinmeyen"] }).success, false);
 });
+
+// ---------- Detaylı rapor: uygulama planı ve iletişim (ÖRNEK VERİ) ----------
+
+const sentence = (text: string, source_ids: string[] = []) => ({ text, source_ids, flag: null });
+
+const fullReport = () => ({
+  language: "tr",
+  sections: [{ id: "executive_summary", paragraphs: [[sentence("Örnek özet.", ["s1"])]] }],
+  competitors: [],
+  grants: [
+    {
+      program: "Örnek Destek Programı",
+      url: "https://example.org/destek",
+      amount: null,
+      deadline: "31.12.2026",
+      deadline_verified: true,
+      source_id: "s1",
+    },
+  ],
+  patents: [],
+  scores: criteria.map((criterion) => ({ criterion, value: 3, rationale: "Örnek gerekçe.", source_ids: ["s1"] })),
+  source_check: { sentences: 1, flagged: 0, unsourced_number: 0, unknown_source: 0 },
+  missing_agents: [],
+  sources: [source],
+  errors: [],
+});
+
+const phase = (id: string) => ({
+  id,
+  goal: [sentence("Örnek hedef.")],
+  tasks: [sentence("Örnek görev.")],
+  success_metrics: [sentence("20 örnek görüşme.")],
+  team: ["Kurucu"],
+  risks: [sentence("Örnek risk.", ["s1"])],
+  budget: [],
+  grants: id === "mvp" ? ["Örnek Destek Programı"] : [],
+});
+
+const roadmap = () => ({
+  phases: ["mvp", "pilot", "growth"].map(phase),
+  mvp_features: [sentence("Örnek özellik.")],
+  deferred: [sentence("Ertelenen örnek özellik.")],
+});
+
+const contacts = () => ({
+  institutions: [
+    {
+      name: "Örnek Teknopark",
+      type: "technopark",
+      url: "https://example.org/teknopark",
+      why: [sentence("Örnek gerekçe.", ["s1"])],
+      phase: "pilot",
+      source_id: "s1",
+    },
+  ],
+  roles: [
+    {
+      role: "Örnek rol",
+      why: "Örnek gerekçe.",
+      phase: "mvp",
+      search_keywords: "örnek rol",
+      linkedin_url: "https://www.linkedin.com/search/results/people/?keywords=%C3%B6rnek%20rol",
+    },
+  ],
+  interview_questions: ["Örnek soru?"],
+  first_message: "Merhaba [Ad], örnek mesaj.",
+});
+
+test("detaylı rapor: yol haritası ve iletişim olmadan da geçerli (eski raporlar)", async () => {
+  const { FullReportSchema } = await import("./index.ts");
+  assert.equal(FullReportSchema.safeParse(fullReport()).success, true);
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), roadmap: roadmap(), contacts: contacts() }).success, true);
+});
+
+test("yol haritası: 3 aşama sırayla, kaynaklar ve hibe adları raporda", async () => {
+  const { FullReportSchema } = await import("./index.ts");
+  const parse = (r: ReturnType<typeof roadmap>) => FullReportSchema.safeParse({ ...fullReport(), roadmap: r }).success;
+
+  assert.equal(parse({ ...roadmap(), phases: roadmap().phases.slice(0, 2) }), false);
+  assert.equal(parse({ ...roadmap(), phases: [...roadmap().phases].reverse() }), false);
+
+  const unknownSource = roadmap();
+  unknownSource.phases[1].risks[0].source_ids = ["s9"];
+  assert.equal(parse(unknownSource), false);
+
+  const unknownGrant = roadmap();
+  unknownGrant.phases[0].grants = ["Raporda olmayan program"];
+  assert.equal(parse(unknownGrant), false);
+
+  const tooMany = roadmap();
+  tooMany.mvp_features = Array.from({ length: 6 }, () => sentence("Örnek özellik."));
+  assert.equal(parse(tooMany), false);
+});
+
+test("iletişim: kurum kaynağı listede, rol bağlantısı sadece LinkedIn araması", async () => {
+  const { FullReportSchema, ContactsSchema } = await import("./index.ts");
+  const parse = (c: ReturnType<typeof contacts>) => FullReportSchema.safeParse({ ...fullReport(), contacts: c }).success;
+
+  const unknownSource = contacts();
+  unknownSource.institutions[0].source_id = "s9";
+  assert.equal(parse(unknownSource), false);
+
+  const profile = contacts();
+  profile.roles[0].linkedin_url = "https://www.linkedin.com/in/ornek-kisi";
+  assert.equal(parse(profile), false);
+
+  const badType = contacts();
+  badType.institutions[0].type = "bank";
+  assert.equal(parse(badType), false);
+
+  assert.equal(ContactsSchema.safeParse({ ...contacts(), interview_questions: Array(6).fill("Soru?") }).success, false);
+});

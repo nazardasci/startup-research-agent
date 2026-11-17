@@ -367,7 +367,9 @@
       "grants": "Hibe ve finansman olanakları",
       "score": "Fizibilite puanı",
       "risks": "Riskler",
-      "recommendations": "Öneriler ve sonraki adımlar"
+      "recommendations": "Öneriler ve sonraki adımlar",
+      "roadmap": "Uygulama planı / yol haritası",
+      "contacts": "Kimlerle iletişime geçmeli"
     },
     "bibliography": "Kaynakça",
     "noText": "Bu bölüm için kaynaklı metin üretilemedi.",
@@ -435,6 +437,59 @@
       "score": "Fizibilite puanı: {score}/100 ({band})",
       "flaggedLegend": "[!] ile başlayan gri cümleler kaynak kontrolünde işaretlendi.",
       "formula": "Puan = her kriter için ağırlık × (kriter puanı − 1) / 4 × 100 değerlerinin toplamı"
+    },
+    "plan": {
+      "phase": {
+        "mvp": "MVP doğrulama",
+        "pilot": "Pilot",
+        "growth": "Büyüme"
+      },
+      "period": {
+        "mvp": "0-3 ay",
+        "pilot": "3-6 ay",
+        "growth": "6-12 ay"
+      },
+      "goal": "Hedef",
+      "tasks": "Görevler",
+      "metrics": "Başarı ölçütleri",
+      "metricsNote": "Sayılar hedeftir, araştırma bulgusu değil.",
+      "team": "Ekip / roller",
+      "risks": "Riskler",
+      "budget": "Bütçe",
+      "noBudget": "Tahmin için veri yok",
+      "grants": "Uygun destekler",
+      "deadline": "Son başvuru: {date}",
+      "noDeadline": "Son başvuru belirtilmemiş",
+      "mvpFeatures": "MVP'nin olmazsa olmaz özellikleri",
+      "deferred": "Bilerek ertelenenler",
+      "institutions": "Kurumlar",
+      "institutionsNote": "Kurumlar web aramasıyla bulundu; başvurmadan önce sitelerinden güncel bilgiyi kontrol et.",
+      "noInstitutions": "Kaynaklı kurum bulunamadı.",
+      "institutionType": {
+        "technopark": "Teknopark",
+        "tto": "Teknoloji transfer ofisi",
+        "incubator": "Kuluçka merkezi",
+        "kosgeb": "KOSGEB",
+        "angel_network": "Melek yatırımcı ağı",
+        "association": "Sektör derneği",
+        "public_body": "Belediye / kamu",
+        "other": "Diğer"
+      },
+      "table": {
+        "name": "Kurum",
+        "type": "Tür",
+        "why": "Neden önemli",
+        "phase": "Aşama"
+      },
+      "roles": "Görüşülecek roller",
+      "rolesNote": "İlk 10 müşteri ve uzman görüşmesi için hedef roller. Kişi bilgisi toplanmaz; LinkedIn araması senin hesabınla açılır.",
+      "linkedin": "LinkedIn'de \"{role}\" ara",
+      "questions": "Görüşmede sorulacak 5 soru",
+      "message": "İlk mesaj şablonu",
+      "messageNote": "[Köşeli parantez] içindeki yerleri kişiselleştir.",
+      "copy": "Kopyala",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı"
     }
   },
   "ReportsPage": {

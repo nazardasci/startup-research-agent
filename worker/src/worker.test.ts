@@ -4,6 +4,7 @@ import type {
   AgentModel,
   FullReportInput,
   FullReportResult,
+  PlanInput,
   PreliminaryResult,
   ScanAgentDeps,
   ScanAgentInput,
@@ -409,4 +410,55 @@ test("derin iş: detaylı rapor üretilemezse partial ve ajan kaynakları yazıl
   assert.match(finish.error ?? "", /Detaylı rapor/);
   assert.equal(store.sources.length, 4);
   assert.equal(store.fullReports.length, 0);
+});
+
+test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor onlarsız yazılır", async () => {
+  const reportSource: Source = { ...output("market").sources[0], id: "s1" };
+  const fullResult = (): FullReportResult => ({
+    report: { sources: [reportSource], sections: [], source_check: { flagged: 0 }, errors: [] } as unknown as FullReport,
+    score: { score: 70, band: "good", items: [] },
+    errors: [],
+  });
+  const contactSource: Source = { ...reportSource, id: "s2", url: "https://teknopark.example.com" };
+
+  // Başarılı: plan adımı aramaları sayar, genişletilmiş rapor ve yeni kaynak yazılır
+  const store = new FakeStore();
+  let planInput: PlanInput | undefined;
+  const deps = makeDeps(store, async (input) => ({ output: output(input.agent), errors: [] }), {
+    runFull: async () => fullResult(),
+    runPlan: async (input, d) => {
+      planInput = input;
+      await d.search!("örnek sorgu", { maxResults: 4 });
+      await d.search!("örnek sorgu 2", { maxResults: 4 });
+      const report = {
+        ...input.report,
+        sources: [...input.report.sources, contactSource],
+        roadmap: { phases: [], mvp_features: [], deferred: [] },
+      } as unknown as FullReport;
+      return { report, errors: ["örnek not"], searches: 2 };
+    },
+  });
+  const finish = await processJob(job({ type: "deep", budget_usd: 1 }), deps);
+  assert.equal(finish.status, "done");
+  assert.equal(planInput?.outputs.length, 4);
+  assert.equal(planInput?.locale, "tr");
+  const saved = store.fullReports[0].content as FullReport;
+  assert.ok(saved.roadmap);
+  assert.deepEqual(
+    store.sources.map((s) => s.id),
+    ["s1", "s2"],
+  );
+
+  // Hata: rapor yine yazılır, iş done
+  const failing = new FakeStore();
+  const failDeps = makeDeps(failing, async (input) => ({ output: output(input.agent), errors: [] }), {
+    runFull: async () => fullResult(),
+    runPlan: async () => {
+      throw new Error("örnek plan hatası");
+    },
+  });
+  const failFinish = await processJob(job({ type: "deep", budget_usd: 1 }), failDeps);
+  assert.equal(failFinish.status, "done");
+  assert.equal(failing.fullReports.length, 1);
+  assert.equal((failing.fullReports[0].content as FullReport).roadmap, undefined);
 });

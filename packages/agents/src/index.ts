@@ -11,3 +11,4 @@ export * from "./language.ts";
 export * from "./sourceCheck.ts";
 export * from "./full.ts";
 export * from "./translate.ts";
+export * from "./plan.ts";

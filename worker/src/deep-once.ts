@@ -1,5 +1,6 @@
+import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runFullReportAgent, runPreliminaryAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { FullReportSchema, IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
@@ -15,6 +16,9 @@ import { createSupabaseStore, loadAgentOutputs, round4, type JobFinish, type Job
 //   npm run deep-once --workspace=@sra/worker -- --job <deep_job_id>
 //     (ajanlar yeniden çalışmaz: kayıtlı ajan çıktılarından sadece detaylı
 //      raporu yeniden üretir; ör. Gemini geçici hata verdiyse)
+//   npm run deep-once --workspace=@sra/worker -- --plan <full_report_id> [--save]
+//     (var olan detaylı rapora yol haritası ve iletişim bölümlerini üretir; --out <dosya>: genişletilmiş rapor JSON;
+//      --save olmadan sadece dener ve özet yazar)
 //
 // Anahtar yazdırmaz. Bütçe sınırı normal işteki gibi uygulanır (1 USD).
 
@@ -46,6 +50,7 @@ const deps: ScanJobDeps = {
   runPreliminary: runPreliminaryAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   runFull: runFullReportAgent,
+  runPlan: runPlanAgent,
 };
 
 /** Yeni deep işi: "Kabul et"i taklit eder ve tüm derin araştırmayı çalıştırır */
@@ -139,6 +144,96 @@ async function reportOnly(jobId: string): Promise<{ job: JobRow; ideaId: string;
     .eq("id", job.id);
   if (updateError) throw new Error(`İş güncellenemedi: ${updateError.message}`);
   return { job, ideaId: job.idea_versions.idea_id, language: locale, finish };
+}
+
+/**
+ * Var olan detaylı rapora yol haritası ve iletişim bölümlerini üretir.
+ * Varsayılan: sadece dener ve özet yazar; --save ile rapora yazar (içerik
+ * değiştiği için önbellekteki çeviriler ve PDF yolları silinir).
+ */
+async function planOnly(reportId: string, save: boolean) {
+  const { data: row, error } = await db
+    .from("reports")
+    .select("id, kind, content, job_id, jobs ( * )")
+    .eq("id", reportId)
+    .eq("kind", "full")
+    .maybeSingle();
+  if (error || !row?.job_id) throw new Error(`Detaylı rapor bulunamadı: ${reportId}`);
+  const job = row.jobs as unknown as JobRow;
+  const report = FullReportSchema.parse(row.content);
+  const definition = IdeaDefinitionSchema.parse((await store.loadJobContext(job)).definition);
+  const { outputs } = await loadAgentOutputs(db, job.id);
+  const started = Date.now();
+  const usage: string[] = [];
+  let searches = 0;
+  const model = getModel(
+    "main",
+    process.env,
+    (e, from, to) => log.warn("plan modeli yedeğe geçti", { from: from.modelId, to: to.modelId }),
+    (u) => usage.push(`${u.provider.split(".")[0]}/${u.modelId}`),
+    (e, m, attempt, delayMs) => log.warn("plan modeli yeniden deneniyor", { model: m.modelId, attempt, wait_s: delayMs / 1000 }),
+  );
+  const result = await runPlanAgent(
+    { definition, outputs, report, locale: report.language },
+    {
+      model,
+      search: (q, o) => {
+        searches++;
+        return searchWeb(q, o);
+      },
+    },
+  );
+  const extended = result.report;
+  const roadmap = extended.roadmap;
+  const contacts = extended.contacts;
+  console.log(
+    JSON.stringify(
+      {
+        report: reportId,
+        saved: save,
+        duration_s: Math.round((Date.now() - started) / 1000),
+        models: [...new Set(usage)],
+        calls: usage.length,
+        searches,
+        errors: result.errors,
+        roadmap: roadmap?.phases.map((p) => ({
+          phase: p.id,
+          goal: p.goal.map((s) => s.text).join(" "),
+          tasks: p.tasks.length,
+          metrics: p.success_metrics.map((s) => s.text),
+          team: p.team,
+          risks: p.risks.length,
+          budget: p.budget.map((s) => `${s.text} [${s.source_ids.join(",")}]`),
+          grants: p.grants,
+        })),
+        mvp_features: roadmap?.mvp_features.map((s) => s.text),
+        deferred: roadmap?.deferred.map((s) => s.text),
+        institutions: contacts?.institutions.map((i) => `${i.name} | ${i.type} | ${i.phase} | ${i.url} | [${i.source_id}]`),
+        roles: contacts?.roles.map((r) => `${r.role} | ${r.phase} | ${r.linkedin_url}`),
+        questions: contacts?.interview_questions,
+        first_message: contacts?.first_message,
+        sources: `${report.sources.length} -> ${extended.sources.length}`,
+        source_check: extended.source_check,
+      },
+      null,
+      2,
+    ),
+  );
+  const out = arg("--out");
+  if (out) writeFileSync(out, JSON.stringify(extended, null, 2));
+  if (!save) return;
+  await store.saveSources(job.id, extended.sources);
+  const { error: updateError } = await db
+    .from("reports")
+    .update({ content: extended, translations: {}, pdf_paths: {} })
+    .eq("id", reportId);
+  if (updateError) throw new Error(`Rapor güncellenemedi: ${updateError.message}`);
+}
+
+const planArg = arg("--plan");
+if (planArg) {
+  await planOnly(planArg, process.argv.includes("--save"));
+  process.exit(0);
 }
 
 const started = Date.now();

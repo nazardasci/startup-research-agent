@@ -241,12 +241,199 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
   return null;
 }
 
+// ---------- Uygulama planı ve iletişim (yeni raporlarda) ----------
+
+const plan = StyleSheet.create({
+  phase: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 10, marginBottom: 10 },
+  period: { fontSize: 8, color: LINK, fontWeight: 700, marginBottom: 2 },
+  phaseTitle: { fontSize: 12, fontWeight: 700, marginBottom: 4 },
+  label: { fontSize: 8.5, color: MUTED, fontWeight: 700, marginTop: 6, marginBottom: 2 },
+  item: { flexDirection: "row", marginBottom: 2 },
+  bullet: { width: 12, color: MUTED },
+  h3: { fontSize: 11, fontWeight: 700, marginTop: 8, marginBottom: 4 },
+  message: { borderWidth: 1, borderColor: LINE, borderRadius: 4, padding: 8, backgroundColor: SOFT },
+});
+
+function Items({ items, ordered = false }: { items: (ReportSentence | string)[]; ordered?: boolean }) {
+  return (
+    <View>
+      {items.map((item, i) => (
+        <View key={i} style={plan.item} wrap={false}>
+          <Text style={plan.bullet}>{ordered ? `${i + 1}.` : "•"}</Text>
+          <Text style={{ flex: 1 }}>
+            {typeof item === "string" ? pdfText(item) : <Sentence sentence={item} />}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function RoadmapPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
+  const roadmap = report.roadmap!;
+  const grants = new Map(report.grants.map((g) => [g.program, g]));
+  return (
+    <View>
+      {roadmap.phases.map((phase) => (
+        <View key={phase.id} style={plan.phase} wrap={false}>
+          <Text style={plan.period}>{t(`plan.period.${phase.id}`).toUpperCase()}</Text>
+          <Text style={plan.phaseTitle}>{t(`plan.phase.${phase.id}`)}</Text>
+          {phase.goal.length > 0 && (
+            <Text>
+              {phase.goal.map((sentence, i) => (
+                <Sentence key={i} sentence={sentence} />
+              ))}
+            </Text>
+          )}
+          {phase.tasks.length > 0 && (
+            <>
+              <Text style={plan.label}>{t("plan.tasks")}</Text>
+              <Items items={phase.tasks} />
+            </>
+          )}
+          {phase.success_metrics.length > 0 && (
+            <>
+              <Text style={plan.label}>{`${t("plan.metrics")} (${t("plan.metricsNote")})`}</Text>
+              <Items items={phase.success_metrics} />
+            </>
+          )}
+          {phase.team.length > 0 && (
+            <>
+              <Text style={plan.label}>{t("plan.team")}</Text>
+              <Text>{pdfText(phase.team.join(" · "))}</Text>
+            </>
+          )}
+          {phase.risks.length > 0 && (
+            <>
+              <Text style={plan.label}>{t("plan.risks")}</Text>
+              <Items items={phase.risks} />
+            </>
+          )}
+          <Text style={plan.label}>{t("plan.budget")}</Text>
+          {phase.budget.length > 0 ? (
+            <Items items={phase.budget} />
+          ) : (
+            <Text style={{ color: MUTED }}>{t("plan.noBudget")}</Text>
+          )}
+          {phase.grants.length > 0 && (
+            <>
+              <Text style={plan.label}>{t("plan.grants")}</Text>
+              {phase.grants.map((name) => {
+                const grant = grants.get(name);
+                const deadline = grant?.deadline ? t("plan.deadline", { date: grant.deadline }) : t("plan.noDeadline");
+                return (
+                  <Text key={name} style={{ marginBottom: 2 }}>
+                    {grant ? named(name, grant.url, grant.source_id) : pdfText(name)}
+                    <Text style={{ color: MUTED }}>{` · ${pdfText(deadline)}`}</Text>
+                    {grant?.deadline && !grant.deadline_verified && (
+                      <Text style={s.badge}>{` [!] ${t("verifyDate")}`}</Text>
+                    )}
+                  </Text>
+                );
+              })}
+            </>
+          )}
+        </View>
+      ))}
+      {roadmap.mvp_features.length > 0 && (
+        <View wrap={false}>
+          <Text style={plan.h3}>{t("plan.mvpFeatures")}</Text>
+          <Items items={roadmap.mvp_features} ordered />
+        </View>
+      )}
+      {roadmap.deferred.length > 0 && (
+        <View wrap={false}>
+          <Text style={plan.h3}>{t("plan.deferred")}</Text>
+          <Items items={roadmap.deferred} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
+  const contacts = report.contacts!;
+  return (
+    <View>
+      <Text style={plan.h3}>{t("plan.institutions")}</Text>
+      <Text style={s.note}>{t("plan.institutionsNote")}</Text>
+      {contacts.institutions.length ? (
+        <Table
+          columns={[
+            { label: t("plan.table.name"), flex: 1.5 },
+            { label: t("plan.table.type"), flex: 1 },
+            { label: t("plan.table.why"), flex: 2.6 },
+            { label: t("plan.table.phase"), flex: 0.9 },
+          ]}
+          rows={contacts.institutions.map((inst) => [
+            <View key="n">
+              <Link src={inst.url} style={s.link}>
+                {pdfText(inst.name)}
+              </Link>
+              <Text style={s.badge}>{hostOf(inst.url)}</Text>
+            </View>,
+            <Text key="t">{t(`plan.institutionType.${inst.type}`)}</Text>,
+            <Text key="w">
+              {inst.why.map((sentence, i) => (
+                <Sentence key={i} sentence={sentence} />
+              ))}
+            </Text>,
+            <Text key="p">{`${t(`plan.phase.${inst.phase}`)}\n${t(`plan.period.${inst.phase}`)}`}</Text>,
+          ])}
+        />
+      ) : (
+        <Text style={s.note}>{t("plan.noInstitutions")}</Text>
+      )}
+
+      {contacts.roles.length > 0 && (
+        <View>
+          <Text style={plan.h3}>{t("plan.roles")}</Text>
+          <Text style={s.note}>{t("plan.rolesNote")}</Text>
+          {contacts.roles.map((role) => (
+            <View key={role.role} style={{ marginBottom: 5 }} wrap={false}>
+              <Text>
+                <Text style={{ fontWeight: 700 }}>{pdfText(role.role)}</Text>
+                <Text style={{ color: MUTED }}>{` · ${t(`plan.phase.${role.phase}`)}`}</Text>
+              </Text>
+              <Text style={{ color: MUTED }}>{pdfText(role.why)}</Text>
+              <Link src={role.linkedin_url} style={[s.link, { fontSize: 8.5 }]}>
+                {t("plan.linkedin", { role: role.search_keywords })}
+              </Link>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {contacts.interview_questions.length > 0 && (
+        <View wrap={false}>
+          <Text style={plan.h3}>{t("plan.questions")}</Text>
+          <Items items={contacts.interview_questions} ordered />
+        </View>
+      )}
+
+      <View wrap={false}>
+        <Text style={plan.h3}>{t("plan.message")}</Text>
+        <Text style={s.note}>{t("plan.messageNote")}</Text>
+        <Text style={plan.message}>{pdfText(contacts.first_message)}</Text>
+      </View>
+    </View>
+  );
+}
+
+type ExtraSection = { id: "roadmap" | "contacts"; render: (tr: T) => React.ReactNode };
+
 function ReportDocument({ report, locale }: { report: FullReportRecord; locale: Locale }) {
   const tr = translators(locale);
   const { t, score, format } = tr;
   const { content } = report;
   const date = format.dateTime(new Date(report.createdAt), { dateStyle: "long" });
   const band = score(`bands.${report.band}`);
+  // Eski raporlarda ek bölümler yok
+  const extras: ExtraSection[] = [
+    ...(content.roadmap ? [{ id: "roadmap" as const, render: (x: T) => <RoadmapPdf report={content} tr={x} /> }] : []),
+    ...(content.contacts ? [{ id: "contacts" as const, render: (x: T) => <ContactsPdf report={content} tr={x} /> }] : []),
+  ];
+  const bibliographyNumber = content.sections.length + extras.length + 1;
 
   return (
     <Document title={`${report.ideaTitle} - ${t("pdfDoc.cover")}`} author="Startup Research Agent" language={locale}>
@@ -268,8 +455,13 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
             {`${i + 1}. ${t(`sections.${section.id}`)}`}
           </Link>
         ))}
+        {extras.map((extra, i) => (
+          <Link key={extra.id} src={`#section-${extra.id}`} style={s.tocItem}>
+            {`${content.sections.length + i + 1}. ${t(`sections.${extra.id}`)}`}
+          </Link>
+        ))}
         <Link src="#bibliography" style={s.tocItem}>
-          {`${content.sections.length + 1}. ${t("bibliography")}`}
+          {`${bibliographyNumber}. ${t("bibliography")}`}
         </Link>
         <Text style={[s.note, { marginTop: 16 }]}>{t("flaggedNote", { count: content.source_check.flagged })}</Text>
         {content.source_check.flagged > 0 && <Text style={s.note}>{t("pdfDoc.flaggedLegend")}</Text>}
@@ -295,8 +487,17 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
           </View>
         ))}
 
+        {extras.map((extra, i) => (
+          <View key={extra.id} id={`section-${extra.id}`} style={{ marginBottom: 14 }} break={i === 0}>
+            <Text style={s.h2} minPresenceAhead={60}>
+              {`${content.sections.length + i + 1}. ${t(`sections.${extra.id}`)}`}
+            </Text>
+            {extra.render(tr)}
+          </View>
+        ))}
+
         <View id="bibliography" break>
-          <Text style={s.h2}>{`${content.sections.length + 1}. ${t("bibliography")}`}</Text>
+          <Text style={s.h2}>{`${bibliographyNumber}. ${t("bibliography")}`}</Text>
           {content.sources.map((source) => (
             <View key={source.id} id={`src-${source.id}`} style={s.source} wrap={false}>
               <Text style={s.sourceId}>{`[${source.id}]`}</Text>

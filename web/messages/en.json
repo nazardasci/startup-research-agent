@@ -367,7 +367,9 @@
       "grants": "Grants and funding options",
       "score": "Feasibility score",
       "risks": "Risks",
-      "recommendations": "Recommendations and next steps"
+      "recommendations": "Recommendations and next steps",
+      "roadmap": "Implementation plan / roadmap",
+      "contacts": "Whom to contact"
     },
     "bibliography": "References",
     "noText": "No sourced text could be produced for this section.",
@@ -435,6 +437,59 @@
       "score": "Feasibility score: {score}/100 ({band})",
       "flaggedLegend": "Grey sentences starting with [!] were flagged by the source check.",
       "formula": "Score = sum over criteria of weight × (criterion score − 1) / 4 × 100"
+    },
+    "plan": {
+      "phase": {
+        "mvp": "MVP validation",
+        "pilot": "Pilot",
+        "growth": "Growth"
+      },
+      "period": {
+        "mvp": "Months 0-3",
+        "pilot": "Months 3-6",
+        "growth": "Months 6-12"
+      },
+      "goal": "Goal",
+      "tasks": "Tasks",
+      "metrics": "Success metrics",
+      "metricsNote": "Numbers are targets, not research findings.",
+      "team": "Team / roles",
+      "risks": "Risks",
+      "budget": "Budget",
+      "noBudget": "No data for an estimate",
+      "grants": "Fitting support programs",
+      "deadline": "Deadline: {date}",
+      "noDeadline": "Deadline not stated",
+      "mvpFeatures": "Must-have MVP features",
+      "deferred": "Deliberately postponed",
+      "institutions": "Institutions",
+      "institutionsNote": "Institutions were found by web search; check their websites for current information before applying.",
+      "noInstitutions": "No sourced institutions were found.",
+      "institutionType": {
+        "technopark": "Technology park",
+        "tto": "Technology transfer office",
+        "incubator": "Incubator",
+        "kosgeb": "KOSGEB",
+        "angel_network": "Angel investor network",
+        "association": "Industry association",
+        "public_body": "Municipality / public body",
+        "other": "Other"
+      },
+      "table": {
+        "name": "Institution",
+        "type": "Type",
+        "why": "Why it matters",
+        "phase": "Phase"
+      },
+      "roles": "Roles to interview",
+      "rolesNote": "Target roles for the first 10 customer and expert interviews. No personal data is collected; the LinkedIn search opens with your own account.",
+      "linkedin": "Search \"{role}\" on LinkedIn",
+      "questions": "5 interview questions",
+      "message": "First message template",
+      "messageNote": "Personalize the parts in [square brackets].",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy"
     }
   },
   "ReportsPage": {

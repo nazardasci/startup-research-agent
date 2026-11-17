@@ -103,6 +103,25 @@ const { output, errors } = await runScanAgent({ agent: "market", definition, loc
   Atılanlar `errors`'a yazılır. Çıktıda sadece atıf yapılan kaynaklar kalır.
 - Zaman aşımı, yeniden deneme ve maliyet worker'dadır (`worker/README.md`).
 
+## `runPlanAgent(input)`: uygulama planı ve iletişim
+
+Detaylı rapordan sonra (worker'da, aynı `getModel("main")` zinciriyle) iki ek bölüm üretir;
+ikisi de `FullReport`'ta isteğe bağlıdır (eski raporlarda yoktur):
+
+- **Yol haritası** (`roadmap`): 0-3 ay MVP doğrulama, 3-6 ay pilot, 6-12 ay büyüme; her aşamada
+  hedef, görevler, başarı ölçütleri, ekip, riskler, bütçe ve uygun hibe programları; MVP'nin 5
+  özelliği ve ertelenenler. Kurallar ana ajanla aynı (`[sN]`, kaynak kontrolü, bulgularda olmayan
+  sayı atılır). Başarı ölçütlerindeki sayılar hedeftir (para birimi yazılamaz). Bütçe sadece
+  kaynaklı ve sayısı bulgulardaysa kalır; yoksa boş ("tahmin için veri yok").
+- **İletişim** (`contacts`): 6 Tavily aramasıyla (teknopark, TTO, KOSGEB il müdürlüğü, melek
+  yatırımcı ağı, sektör derneği, belediye) bulunan kurumlar; sadece kurumun kendi sitesi, kaynaklı.
+  Hedef roller için LinkedIn **arama** bağlantısını kod üretir (çağrılmaz); kişi adı/profili
+  toplanmaz. 5 görüşme sorusu ve `[köşeli parantez]`li ilk mesaj şablonu.
+
+Bölümlerden biri üretilemezse rapor onsuz yazılır ve `errors`'a not düşülür. Var olan bir
+detaylı rapora denemek için: `npm run deep-once --workspace=@sra/worker -- --plan <rapor_id>`
+(`--save` olmadan veritabanına yazmaz).
+
 ## Maliyet tahmini: `estimateCostUsd(credits, usage)`
 
 `getModel(role, env, onFallback, onUsage)`: `onUsage` her başarılı çağrının token

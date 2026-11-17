@@ -187,6 +187,26 @@ export function translateFullReport(
     textField(row, "deadline", fields);
   }
   for (const row of report.patents) textField(row, "relevance", fields);
+  // Yol haritası ve iletişim: hibe ve kurum adları, adresler ve LinkedIn
+  // arama kelimeleri (Türkiye'deki unvanlar) aynen kalır
+  const sentences = (list: { text: string }[]) => list.forEach((s) => textField(s, "text", fields));
+  if (report.roadmap) {
+    for (const phase of report.roadmap.phases) {
+      for (const list of [phase.goal, phase.tasks, phase.success_metrics, phase.risks, phase.budget]) sentences(list);
+      phase.team.forEach((_, i) => textField(phase.team, i, fields));
+    }
+    sentences(report.roadmap.mvp_features);
+    sentences(report.roadmap.deferred);
+  }
+  if (report.contacts) {
+    for (const inst of report.contacts.institutions) sentences(inst.why);
+    for (const role of report.contacts.roles) {
+      textField(role, "role", fields);
+      textField(role, "why", fields);
+    }
+    report.contacts.interview_questions.forEach((_, i) => textField(report.contacts!.interview_questions, i, fields));
+    textField(report.contacts, "first_message", fields);
+  }
   report.errors.forEach((_, i) => textField(report.errors, i, fields));
   return translateFields(report, fields, locale, deps);
 }

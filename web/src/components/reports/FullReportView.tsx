@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ArrowLeftIcon, ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
 import { computeScore } from "@sra/agents/score";
-import type { FullReport, FullReportSection, ReportSentence } from "@sra/shared";
+import type { Contacts, FullReport, FullReportSection, ReportSentence, Roadmap } from "@sra/shared";
 import ScoreRing from "@/components/ScoreRing";
+import CopyButton from "@/components/reports/CopyButton";
 import PdfDownloadButton from "@/components/reports/PdfDownloadButton";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -14,6 +15,8 @@ import { cn } from "@/lib/utils";
 // patent ve hibe tabloları; puan dökümü (formülle); sonda kaynakça.
 // [s3] etiketleri kaynakçadaki satıra gider. Kaynak kontrolünde işaretlenen
 // cümleler gri, küçük ve uyarı simgesiyle gösterilir.
+// Ek bölümler (yeni raporlarda): uygulama planı / yol haritası ve kimlerle
+// iletişime geçmeli. Eski raporlarda yoklar; sayfa onlarsız açılır.
 // Metinler ajan çıktılarından; toplam puanı kod hesapladı (reports.score).
 
 const sectionAnchor = (id: string) => `section-${id}`;
@@ -26,6 +29,8 @@ export default function FullReportView({ report }: { report: FullReportRecord })
   const { content } = report;
   const anchors = [
     ...content.sections.map((s) => ({ id: sectionAnchor(s.id), label: t(`sections.${s.id}`) })),
+    ...(content.roadmap ? [{ id: sectionAnchor("roadmap"), label: t("sections.roadmap") }] : []),
+    ...(content.contacts ? [{ id: sectionAnchor("contacts"), label: t("sections.contacts") }] : []),
     { id: BIBLIOGRAPHY, label: t("bibliography") },
   ];
 
@@ -88,6 +93,17 @@ export default function FullReportView({ report }: { report: FullReportRecord })
             {section.id === "score" && <ScoreBreakdown report={content} />}
           </Section>
         ))}
+
+        {content.roadmap && (
+          <Section id={sectionAnchor("roadmap")} title={t("sections.roadmap")}>
+            <RoadmapView roadmap={content.roadmap} report={content} />
+          </Section>
+        )}
+        {content.contacts && (
+          <Section id={sectionAnchor("contacts")} title={t("sections.contacts")}>
+            <ContactsView contacts={content.contacts} />
+          </Section>
+        )}
 
         <Section id={BIBLIOGRAPHY} title={t("bibliography")}>
           <ol className="flex flex-col gap-3 text-sm">
@@ -345,6 +361,244 @@ function ScoreBreakdown({ report }: { report: FullReport }) {
       </Table>
       <p className="font-mono text-sm text-foreground">{t("formula")}</p>
       <p className="max-w-prose text-sm text-muted-foreground">{t("formulaNote")}</p>
+    </div>
+  );
+}
+
+// ---------- Uygulama planı ve iletişim ----------
+
+function Block({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <h4 className="text-sm font-medium text-muted-foreground">{title}</h4>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {children}
+    </div>
+  );
+}
+
+function SentenceList({ items, ordered = false }: { items: ReportSentence[]; ordered?: boolean }) {
+  const List = ordered ? "ol" : "ul";
+  return (
+    <List
+      className={cn(
+        "flex flex-col gap-1 pl-5 text-sm leading-relaxed text-foreground",
+        ordered ? "list-decimal" : "list-disc",
+      )}
+    >
+      {items.map((item, i) => (
+        <li key={i}>
+          <Sentence sentence={item} />
+        </li>
+      ))}
+    </List>
+  );
+}
+
+function RoadmapView({ roadmap, report }: { roadmap: Roadmap; report: FullReport }) {
+  const t = useTranslations("ReportPage");
+  const grants = new Map(report.grants.map((g) => [g.program, g]));
+  return (
+    <div className="flex flex-col gap-6">
+      <ol className="flex flex-col gap-4 border-l-2 border-border pl-5 sm:pl-6">
+        {roadmap.phases.map((phase, i) => (
+          <li key={phase.id} className="relative">
+            <span
+              aria-hidden="true"
+              className="absolute top-5 -left-[2.05rem] flex size-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-background sm:-left-[2.3rem]"
+            >
+              {i + 1}
+            </span>
+            <article className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
+              <header>
+                <p className="text-xs font-medium tracking-wide text-brand uppercase">{t(`plan.period.${phase.id}`)}</p>
+                <h3 className="font-heading text-lg font-semibold text-foreground">{t(`plan.phase.${phase.id}`)}</h3>
+                {phase.goal.length > 0 && (
+                  <p className="mt-1 leading-relaxed text-foreground">
+                    <span className="sr-only">{t("plan.goal")}: </span>
+                    {phase.goal.map((s, j) => (
+                      <Sentence key={j} sentence={s} />
+                    ))}
+                  </p>
+                )}
+              </header>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {phase.tasks.length > 0 && (
+                  <Block title={t("plan.tasks")}>
+                    <SentenceList items={phase.tasks} />
+                  </Block>
+                )}
+                <div className="flex flex-col gap-4">
+                  {phase.success_metrics.length > 0 && (
+                    <Block title={t("plan.metrics")} note={t("plan.metricsNote")}>
+                      <SentenceList items={phase.success_metrics} />
+                    </Block>
+                  )}
+                  {phase.team.length > 0 && (
+                    <Block title={t("plan.team")}>
+                      <p className="text-sm text-foreground">{phase.team.join(" · ")}</p>
+                    </Block>
+                  )}
+                </div>
+                {phase.risks.length > 0 && (
+                  <Block title={t("plan.risks")}>
+                    <SentenceList items={phase.risks} />
+                  </Block>
+                )}
+                <Block title={t("plan.budget")}>
+                  {phase.budget.length > 0 ? (
+                    <SentenceList items={phase.budget} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">{t("plan.noBudget")}</p>
+                  )}
+                </Block>
+              </div>
+              {phase.grants.length > 0 && (
+                <Block title={t("plan.grants")}>
+                  <ul className="flex flex-col gap-1.5 text-sm">
+                    {phase.grants.map((name) => {
+                      const grant = grants.get(name);
+                      return (
+                        <li key={name} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span>
+                            <NameLink url={grant?.url ?? null}>{name}</NameLink>
+                            {grant && <Citations ids={[grant.source_id]} />}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {grant?.deadline ? t("plan.deadline", { date: grant.deadline }) : t("plan.noDeadline")}
+                          </span>
+                          {grant?.deadline && !grant.deadline_verified && (
+                            <span className="inline-flex items-center gap-1 rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs text-muted-foreground">
+                              <TriangleAlertIcon className="size-3" aria-hidden="true" />
+                              {t("verifyDate")}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Block>
+              )}
+            </article>
+          </li>
+        ))}
+      </ol>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {roadmap.mvp_features.length > 0 && (
+          <Block title={t("plan.mvpFeatures")}>
+            <SentenceList items={roadmap.mvp_features} ordered />
+          </Block>
+        )}
+        {roadmap.deferred.length > 0 && (
+          <Block title={t("plan.deferred")}>
+            <SentenceList items={roadmap.deferred} />
+          </Block>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** LinkedIn rozeti (lucide'da marka ikonu yok) */
+function LinkedInBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex size-5 items-center justify-center rounded-[4px] bg-[#0a66c2] text-[0.7rem] leading-none font-bold text-white"
+    >
+      in
+    </span>
+  );
+}
+
+function ContactsView({ contacts }: { contacts: Contacts }) {
+  const t = useTranslations("ReportPage");
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.institutions")}</h3>
+        <p className="max-w-prose text-sm text-muted-foreground">{t("plan.institutionsNote")}</p>
+        {contacts.institutions.length ? (
+          <Table
+            caption={t("plan.institutions")}
+            head={[t("plan.table.name"), t("plan.table.type"), t("plan.table.why"), t("plan.table.phase")]}
+          >
+            {contacts.institutions.map((inst) => (
+              <tr key={inst.name}>
+                <td className={cellClass}>
+                  <NameLink url={inst.url}>{inst.name}</NameLink>
+                  <span className="block text-xs text-muted-foreground">{hostOf(inst.url)}</span>
+                </td>
+                <td className={cellClass}>{t(`plan.institutionType.${inst.type}`)}</td>
+                <td className={cellClass}>
+                  {inst.why.map((s, i) => (
+                    <Sentence key={i} sentence={s} />
+                  ))}
+                </td>
+                <td className={cn(cellClass, "whitespace-nowrap")}>
+                  {t(`plan.phase.${inst.phase}`)}
+                  <span className="block text-xs text-muted-foreground">{t(`plan.period.${inst.phase}`)}</span>
+                </td>
+              </tr>
+            ))}
+          </Table>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("plan.noInstitutions")}</p>
+        )}
+      </div>
+
+      {contacts.roles.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.roles")}</h3>
+          <p className="max-w-prose text-sm text-muted-foreground">{t("plan.rolesNote")}</p>
+          <ul className="divide-y divide-border border-y border-border">
+            {contacts.roles.map((role) => (
+              <li key={role.role} className="flex items-start justify-between gap-4 py-3">
+                <span className="min-w-0">
+                  <span className="font-medium text-foreground">{role.role}</span>
+                  <span className="ml-2 rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
+                    {t(`plan.phase.${role.phase}`)}
+                  </span>
+                  <span className="mt-0.5 block text-sm text-muted-foreground">{role.why}</span>
+                </span>
+                <a
+                  href={role.linkedin_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${t("plan.linkedin", { role: role.search_keywords })} ${t("opensInNewTab")}`}
+                  title={t("plan.linkedin", { role: role.search_keywords })}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md p-1.5 text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <LinkedInBadge />
+                  <ExternalLinkIcon className="size-3" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {contacts.interview_questions.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.questions")}</h3>
+          <ol className="flex max-w-prose list-decimal flex-col gap-1.5 pl-5 text-foreground">
+            {contacts.interview_questions.map((q, i) => (
+              <li key={i}>{q}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.message")}</h3>
+          <CopyButton text={contacts.first_message} />
+        </div>
+        <p className="text-sm text-muted-foreground">{t("plan.messageNote")}</p>
+        <p className="max-w-prose rounded-lg bg-card p-4 leading-relaxed whitespace-pre-line text-foreground ring-1 ring-foreground/10">
+          {contacts.first_message}
+        </p>
+      </div>
     </div>
   );
 }
