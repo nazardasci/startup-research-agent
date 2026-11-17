@@ -128,7 +128,9 @@ Yol haritasından sonra (worker'da, aynı model zinciriyle) tek çağrıyla iki 
 ikisi de `FullReport`'ta isteğe bağlıdır (`canvas`, `swot`):
 
 - **Lean Canvas**: 9 kutu (problem, müşteri segmentleri, benzersiz değer önerisi, çözüm, kanallar,
-  gelir akışları, maliyet yapısı, temel metrikler, haksız avantaj), kutu başına en fazla 4 madde.
+  gelir akışları, maliyet yapısı, temel metrikler, haksız avantaj), kutu başına 3-4 madde. Kaynak
+  yoksa somut, rakamsız "varsayım" maddeleri yazılır; kod kontrolünden sonra 3'ten az maddeli kutu
+  kalırsa eksik kutular için bir ek çağrı yapılır (yine eksikse hata notu).
 - **SWOT**: güçlü/zayıf yönler, fırsatlar, tehditler; her biri en fazla 5 madde. Fırsat ve
   tehditler mümkünse pazar, rakip, patent ve hibe bulgularına dayanır.
 - Kod kuralları: maddeler kaynak kontrolünden geçer; kaynaksız rakamlı ya da sayısı bulgularda

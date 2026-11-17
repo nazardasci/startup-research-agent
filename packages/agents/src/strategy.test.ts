@@ -54,6 +54,10 @@ const criteria = ["market", "competition", "differentiation", "patent_risk", "fu
 const sentence = (text: string, ids: string[] = ["s1"]) => ({ text, source_ids: ids, flag: null });
 
 function report(): FullReport {
+  return report0();
+}
+
+function report0(): FullReport {
   return FullReportSchema.parse({
     language: "tr",
     sections: [
@@ -170,4 +174,52 @@ test("runStrategyAgent: üretilemezse rapor onsuz ve geçerli döner, eski böl�
   const withOld = (await runStrategyAgent({ definition, outputs, report: report(), locale: "tr" }, { model: mockModel(strategyOutput).model })).report;
   const kept = await runStrategyAgent({ definition, outputs, report: withOld, locale: "tr" }, { model });
   assert.deepEqual(kept.report.canvas, withOld.canvas);
+});
+
+test("runStrategyAgent: 3'ten az maddeli kutu için bir ek çağrı yapar ve maddeleri ekler", async () => {
+  let call = 0;
+  const { model, prompts } = mockModel(() => {
+    call++;
+    const output = strategyOutput();
+    if (call === 1) {
+      // Kaynaksız rakamlı madde atılır: problem kutusunda 1 madde kalır
+      output.canvas.problem = [
+        { text: "Örnek problem bir [s1].", assumption: false },
+        { text: "Kafelerin 40'ı ilgileniyor.", assumption: true },
+      ];
+      return output;
+    }
+    output.canvas.problem = [
+      { text: "Örnek problem bir.", assumption: true },
+      { text: "Bağımsız kafeler gün sonu ürünlerini satamıyor.", assumption: true },
+      { text: "Kafeler israf maliyetini takip etmiyor.", assumption: true },
+    ];
+    return output;
+  });
+  const { report, errors } = await runStrategyAgent({ definition, outputs, report: report0(), locale: "tr" }, { model });
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /<too_few_items>/);
+  assert.match(prompts[1], /problem \(needs 2 more\)/);
+  assert.deepEqual(
+    report.canvas?.problem.map((i) => [i.text, i.assumption]),
+    [
+      ["Örnek problem bir.", false],
+      ["Bağımsız kafeler gün sonu ürünlerini satamıyor.", true],
+      ["Kafeler israf maliyetini takip etmiyor.", true],
+    ],
+  );
+  // Diğer kutular ve SWOT ilk yanıttan kalır
+  assert.equal(report.canvas?.solution.length, 3);
+  assert.ok(errors.every((e) => !/3'ten az/.test(e)));
+});
+
+test("ek çağrıdan sonra da eksik kutu varsa not yazılır", async () => {
+  const { model } = mockModel(() => {
+    const output = strategyOutput();
+    output.canvas.channels = [{ text: "Örnek kanal.", assumption: true }];
+    return output;
+  });
+  const { report, errors } = await runStrategyAgent({ definition, outputs, report: report0(), locale: "tr" }, { model });
+  assert.equal(report.canvas?.channels.length, 1);
+  assert.ok(errors.includes("Kanvasın 1 kutusunda 3'ten az madde var."));
 });

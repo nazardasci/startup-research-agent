@@ -7,6 +7,7 @@ import {
   type FullReport,
   type IdeaDefinition,
   type LeanCanvas,
+  type LeanCanvasBoxId,
   type StrategyItem,
   type Swot,
 } from "@sra/shared";
@@ -31,6 +32,8 @@ export const STRATEGY_MAX_OUTPUT_TOKENS = 4_000;
 export const CANVAS_BOXES = LeanCanvasBoxIdSchema.options;
 export const SWOT_QUADRANTS = SwotQuadrantIdSchema.options;
 const CANVAS_MAX = 4;
+/** Kanvas kutusu başına en az madde (kaynak yoksa somut varsayımlarla) */
+export const CANVAS_MIN = 3;
 const SWOT_MAX = 5;
 const FINDINGS_PER_AGENT = 8;
 const SECTION_SENTENCES = 4;
@@ -56,12 +59,14 @@ const MESSAGES = {
     canvasEmpty: "İş modeli kanvası üretilemedi.",
     swotEmpty: "SWOT analizi üretilemedi.",
     dropped: (n: number) => `Kanvas ve SWOT'ta kaynaksız rakam içeren ${n} madde atıldı.`,
+    thin: (n: number) => `Kanvasın ${n} kutusunda 3'ten az madde var.`,
   },
   en: {
     failed: "The business model canvas and SWOT could not be produced.",
     canvasEmpty: "The business model canvas could not be produced.",
     swotEmpty: "The SWOT analysis could not be produced.",
     dropped: (n: number) => `${n} canvas/SWOT item(s) with unsourced numbers were dropped.`,
+    thin: (n: number) => `${n} canvas box(es) have fewer than 3 items.`,
   },
 } as const;
 
@@ -93,8 +98,10 @@ function strategyInstructions(locale: DefineLocale): string {
     "You are the lead analyst of a startup feasibility tool. Write a Lean Canvas and a SWOT analysis for the idea, based ONLY on the idea, the report summary and the findings given.",
     "",
     "Rules:",
-    "- canvas: these 9 boxes, each with 2-4 short items (one sentence or phrase each):",
+    "- canvas: these 9 boxes, each with 3-4 short items (one sentence or phrase each). EVERY box must have at least 3 items:",
     ...CANVAS_BOXES.map((id) => `  - ${id}: ${BOX_GUIDE[id]}`),
+    "  - Use findings first (with source ids). If the findings support fewer than 3 items for a box, add CONCRETE assumptions specific to this idea (assumption: true): name the exact customer group, channel, cost item, price model, metric or advantage (e.g. \"student clubs at partner universities as the first channel\"), not generic phrases like \"marketing\" or \"users\".",
+    "  - Assumption items must not contain numbers.",
     "- swot: strengths and weaknesses (internal: the idea, the team stage, the solution), opportunities and threats (external: market, competitors, patents, grants); each with 3-5 short items.",
     "  - Opportunities and threats should be based on findings whenever possible, with source ids.",
     "- When an item is based on a finding or the report, end it with the source ids in square brackets, e.g. [s3]. Use only ids that appear in the input.",
@@ -174,6 +181,7 @@ export function strategyItems(raw: ModelItem[] | undefined, checker: Checker, ma
 export function interpretStrategy(
   output: StrategyModelOutput,
   checker: Checker,
+  options: { keepSparse?: boolean } = {},
 ): { canvas?: LeanCanvas; swot?: Swot } {
   const canvas = Object.fromEntries(
     CANVAS_BOXES.map((id) => [id, strategyItems(output.canvas?.[id], checker, CANVAS_MAX)]),
@@ -184,9 +192,44 @@ export function interpretStrategy(
   const filled = (lists: StrategyItem[][]) => lists.filter((l) => l.length).length;
   return {
     // Kutuların yarısından azı doluysa kanvas gösterilmez; SWOT'ta en az 2 çeyrek
-    canvas: filled(Object.values(canvas)) >= 5 ? canvas : undefined,
+    canvas: options.keepSparse || filled(Object.values(canvas)) >= 5 ? canvas : undefined,
     swot: filled(Object.values(swot)) >= 2 ? swot : undefined,
   };
+}
+
+/** CANVAS_MIN'den az maddesi olan kutular */
+export function thinBoxes(canvas: LeanCanvas): LeanCanvasBoxId[] {
+  return CANVAS_BOXES.filter((id) => canvas[id].length < CANVAS_MIN);
+}
+
+/** Ek çağrıda modele: hangi kutular eksik, mevcut maddeler neler (tekrar yazılmasın) */
+export function fillRequest(canvas: LeanCanvas, thin: LeanCanvasBoxId[]): string {
+  const lines = thin.map((id) => {
+    const items = canvas[id].map((i) => `    - ${i.text}`).join("\n") || "    (none)";
+    return `  - ${id} (needs ${CANVAS_MIN - canvas[id].length} more):\n${items}`;
+  });
+  return [
+    "<too_few_items>",
+    `These canvas boxes have fewer than ${CANVAS_MIN} valid items. Write NEW items for them (different from the existing ones below). Use findings with source ids where possible; otherwise concrete, idea-specific assumptions (assumption: true) without numbers. Other boxes and the SWOT may be left empty.`,
+    ...lines,
+    "</too_few_items>",
+  ].join("\n");
+}
+
+/** Eksik kutulara ek maddeleri ekler (tekrar etmeyen, en fazla CANVAS_MAX) */
+export function mergeCanvas(base: LeanCanvas, extra: LeanCanvas, boxes: LeanCanvasBoxId[]): LeanCanvas {
+  const merged = { ...base };
+  for (const id of boxes) {
+    const seen = new Set(base[id].map((i) => normalizeText(i.text)));
+    const added = extra[id].filter((i) => {
+      const key = normalizeText(i.text);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    merged[id] = [...base[id], ...added].slice(0, CANVAS_MAX);
+  }
+  return merged;
 }
 
 /**
@@ -216,6 +259,29 @@ export async function runStrategyAgent(input: StrategyInput, deps: StrategyDeps 
       abortSignal: deps.signal,
     });
     result = interpretStrategy(generated.output, checker);
+
+    // Kod kontrolünden sonra 3'ten az maddesi kalan kutular için bir ek çağrı
+    const thin = result.canvas ? thinBoxes(result.canvas) : [];
+    if (result.canvas && thin.length) {
+      try {
+        const fill = await generateObjectInLanguage<StrategyModelOutput>({
+          model,
+          schema: StrategyOutputSchema,
+          instructions: strategyInstructions(input.locale),
+          prompt: `${strategyPrompt(input, outputs)}\n\n${fillRequest(result.canvas, thin)}`,
+          locale: input.locale,
+          texts: strategyTexts,
+          maxOutputTokens: STRATEGY_MAX_OUTPUT_TOKENS,
+          abortSignal: deps.signal,
+        });
+        const extra = interpretStrategy(fill.output, checker, { keepSparse: true });
+        if (extra.canvas) result.canvas = mergeCanvas(result.canvas, extra.canvas, thin);
+      } catch (error) {
+        if (deps.signal?.aborted) throw error;
+      }
+      const still = thinBoxes(result.canvas);
+      if (still.length) errors.push(msg.thin(still.length));
+    }
     if (!result.canvas) errors.push(msg.canvasEmpty);
     if (!result.swot) errors.push(msg.swotEmpty);
   } catch (error) {
