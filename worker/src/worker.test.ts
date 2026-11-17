@@ -15,6 +15,7 @@ import type { Logger } from "./log.ts";
 import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
 import {
   pickReportLanguage,
+  scoreBreakdown,
   type AgentRunPatch,
   type JobFinish,
   type JobRow,
@@ -155,6 +156,7 @@ function makeDeps(store: FakeStore, agentImpl: FakeAgent, over: Partial<ScanJobD
     runPreliminary: async () => preliminaryResult,
     makeMainModel: (onUsage) => ({ onUsage }) as unknown as AgentModel,
     agentTimeoutMs: 50,
+    retryDelayMs: 0,
     ...over,
   };
 }
@@ -359,8 +361,15 @@ test("derin iş: tarama çıktısı ajana verilir, en fazla 2 ajan aynı anda, d
       return { output: { ...output(input.agent), mode: "deep" }, errors: [] };
     },
     {
-      runFull: async (input) => {
+      runFull: async (input, d) => {
         fullInput = input;
+        // Zincirin yedeği yanıtlamış gibi: kullanım yedek modelin adıyla bildirilir
+        (d.model as unknown as { onUsage: UsageListener }).onUsage({
+          provider: "google.generative-ai",
+          modelId: "gemini-3.1-flash-lite",
+          inputTokens: 100,
+          outputTokens: 100,
+        });
         return fullResult;
       },
     },
@@ -378,6 +387,8 @@ test("derin iş: tarama çıktısı ajana verilir, en fazla 2 ajan aynı anda, d
   assert.equal(fullInput?.outputs.length, 4);
   assert.equal(fullInput?.preliminary?.summary, "örnek ön rapor");
   assert.equal(store.fullReports.length, 1);
+  assert.deepEqual(store.fullReports[0].models, ["google/gemini-3.1-flash-lite"]);
+  assert.equal(scoreBreakdown(store.fullReports[0]).generated_by.models[0], "google/gemini-3.1-flash-lite");
   assert.equal(store.reports.length, 0, "ön rapor yazılmaz");
   assert.deepEqual(
     store.sources.map((s) => s.id),

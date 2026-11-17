@@ -30,7 +30,7 @@ const deps: ScanJobDeps = {
   makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runPreliminary: runPreliminaryAgent,
   runFull: runFullReportAgent,
-  makeMainModel: (onUsage, onFallback) => getModel("main", process.env, onFallback, onUsage),
+  makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
 };
 
 const controller = new AbortController();

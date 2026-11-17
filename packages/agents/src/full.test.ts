@@ -5,6 +5,7 @@ import type { AgentName, AgentOutput, Criterion, IdeaDefinition, PreliminaryRepo
 import {
   interpretFullOutput,
   renumberSources,
+  FULL_PARTS,
   runFullReportAgent,
   SECTION_IDS,
   type FullModelOutput,
@@ -204,8 +205,19 @@ test("runFullReportAgent modeli çağırır; prompt s-id'li kaynakları içerir"
     },
   });
   const result = await runFullReportAgent(input(), { model });
-  assert.equal(prompts.length, 1);
+  // Rapor 3 parçada üretilir; her parça sadece kendi bölümlerini ister
+  assert.equal(prompts.length, FULL_PARTS.length);
   assert.match(prompts[0], /\[s1\]/);
   assert.match(prompts[0], /EVERY sentence must end/);
+  assert.match(prompts[0], /executive_summary:/);
+  assert.doesNotMatch(prompts[0], /risks:/);
+  assert.doesNotMatch(prompts[0], /scores: exactly one entry/);
+  assert.match(prompts[1], /scores: exactly one entry/);
+  assert.match(prompts[2], /recommendations:/);
+  // Girdi kısaltılmış: tam adres yerine alan adı
+  assert.doesNotMatch(prompts[0], /https:\/\/example\.com\//);
+  assert.match(prompts[0], /\(example\.com\)/);
+  // Tüm bölümler ve puanlar parçalardan birleşti
+  assert.equal(result.report.sections.length, SECTION_IDS.length);
   assert.equal(result.report.language, "tr");
 });

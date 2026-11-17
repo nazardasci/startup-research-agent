@@ -90,7 +90,7 @@ const step = await runPreliminaryStep(
     store,
     log,
     runPreliminary: runPreliminaryAgent,
-    makeMainModel: (onUsage, onFallback) => getModel("main", process.env, onFallback, onUsage),
+    makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   },
 );
 await store.updateSpent(job.id, spent + step.cost_usd);

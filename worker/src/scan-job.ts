@@ -9,6 +9,7 @@ import {
   type PreliminaryDeps,
   type PreliminaryInput,
   type PreliminaryResult,
+  type RetryListener,
   type ScanAgentDeps,
   type ScanAgentInput,
   type ScanAgentResult,
@@ -60,10 +61,13 @@ export type ScanJobDeps = {
   makeModel: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
   /** Ana ajan (ön rapor) ve onun modeli (getModel("main")). */
   runPreliminary: (input: PreliminaryInput, deps: PreliminaryDeps) => Promise<PreliminaryResult>;
-  makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
+  /** onRetry: yedek zincirinde aynı modelle yeniden deneme (loglanır) */
+  makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener, onRetry?: RetryListener) => AgentModel;
   /** Derin araştırmanın ana ajanı (detaylı rapor) */
   runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
   agentTimeoutMs?: number;
+  /** Detaylı rapor yeniden denenmeden önce bekleme (varsayılan FULL_RETRY_DELAY_MS) */
+  retryDelayMs?: number;
   retries?: number;
   now?: () => Date;
 };
@@ -308,7 +312,41 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
   return { status: "done", error: null, spent_usd: spent };
 }
 
-export const PRELIMINARY_TIMEOUT_MS = 180_000;
+// Ana ajan yedek zinciriyle çalışır (flash -> flash-lite -> Groq, her birinde
+// yeniden deneme ve bekleme); süre sınırları bunu kapsayacak kadar uzun.
+export const PRELIMINARY_TIMEOUT_MS = 480_000;
+
+/** Raporu gerçekten yazan modeller (sırayla, tekrarsız): log ve reports kaydı için */
+export function modelsUsed(usage: UsageRecord[]): string[] {
+  return [...new Set(usage.map((u) => `${u.provider.split(".")[0]}/${u.modelId}`))];
+}
+
+/** Ana ajan modeli: yedeğe geçiş ve yeniden denemeler loglanır */
+function mainModel(
+  deps: Pick<ScanJobDeps, "makeMainModel" | "log">,
+  jobId: string,
+  label: string,
+  usage: UsageRecord[],
+): AgentModel {
+  return deps.makeMainModel(
+    (u) => usage.push(u),
+    (error, primary, fallback) =>
+      deps.log.warn(`${label} modeli yedeğe geçti`, {
+        job: jobId,
+        from: `${primary.provider}/${primary.modelId}`,
+        to: `${fallback.provider}/${fallback.modelId}`,
+        error: describeError(error),
+      }),
+    (error, model, attempt, delayMs) =>
+      deps.log.warn(`${label} modeli yeniden deneniyor`, {
+        job: jobId,
+        model: `${model.provider}/${model.modelId}`,
+        attempt,
+        wait_s: Math.round(delayMs / 1000),
+        error: describeError(error).message.slice(0, 160),
+      }),
+  );
+}
 
 export type PreliminaryStepInput = {
   job: Pick<JobRow, "id" | "idea_version_id">;
@@ -341,16 +379,7 @@ export async function runPreliminaryStep(
   const started = Date.now();
   const usage: UsageRecord[] = [];
   const cost = () => estimateCostUsd(0, usage);
-  const model = deps.makeMainModel(
-    (u) => usage.push(u),
-    (error, primary, fallback) =>
-      log.warn("ana ajan modeli yedeğe geçti", {
-        job: job.id,
-        from: `${primary.provider}/${primary.modelId}`,
-        to: `${fallback.provider}/${fallback.modelId}`,
-        error: describeError(error),
-      }),
-  );
+  const model = mainModel(deps, job.id, "ana ajan", usage);
 
   let result: PreliminaryResult | undefined;
   for (let attempt = 1; attempt <= 1 + retries; attempt++) {
@@ -378,6 +407,7 @@ export async function runPreliminaryStep(
         idea_version_id: job.idea_version_id,
         score: result.score,
         content: result.report,
+        models: modelsUsed(usage),
       });
     } catch (error) {
       log.error("ön rapor yazılamadı", error, { job: job.id });
@@ -390,7 +420,8 @@ export async function runPreliminaryStep(
     ok: Boolean(result),
     duration_s: Math.round((Date.now() - started) / 100) / 10,
     cost_usd: round4(cost()),
-    models: usage.map((u) => u.modelId),
+    models: modelsUsed(usage),
+    calls: usage.length,
     score: result?.score.score,
     band: result?.score.band,
     recommendation: result?.report.recommendation,
@@ -406,7 +437,9 @@ async function saveAgentSources(store: JobStore, jobId: string, outputs: AgentOu
   await store.saveSources(jobId, sources);
 }
 
-export const FULL_TIMEOUT_MS = 300_000;
+export const FULL_TIMEOUT_MS = 900_000;
+/** Detaylı rapor yeniden denenmeden önce beklenir (Gemini 503 "high demand" geçici) */
+export const FULL_RETRY_DELAY_MS = 30_000;
 
 export type FullStepInput = Omit<PreliminaryStepInput, "outputs" | "missing"> & {
   outputs: AgentOutput[];
@@ -420,7 +453,7 @@ export type FullStepInput = Omit<PreliminaryStepInput, "outputs" | "missing"> & 
  */
 export async function runFullStep(
   input: FullStepInput,
-  deps: Pick<ScanJobDeps, "store" | "log" | "runFull" | "makeMainModel" | "retries">,
+  deps: Pick<ScanJobDeps, "store" | "log" | "runFull" | "makeMainModel" | "retries" | "retryDelayMs">,
 ): Promise<{ ok: boolean; cost_usd: number; result?: FullReportResult }> {
   const { store, log, runFull } = deps;
   const { job } = input;
@@ -429,16 +462,7 @@ export async function runFullStep(
   const usage: UsageRecord[] = [];
   const cost = () => estimateCostUsd(0, usage);
   if (!runFull) throw new Error("runFull tanımlı değil");
-  const model = deps.makeMainModel(
-    (u) => usage.push(u),
-    (error, primary, fallback) =>
-      log.warn("detaylı rapor modeli yedeğe geçti", {
-        job: job.id,
-        from: `${primary.provider}/${primary.modelId}`,
-        to: `${fallback.provider}/${fallback.modelId}`,
-        error: describeError(error),
-      }),
-  );
+  const model = mainModel(deps, job.id, "detaylı rapor", usage);
 
   let result: FullReportResult | undefined;
   if (input.outputs.length) {
@@ -447,6 +471,7 @@ export async function runFullStep(
         log.warn("bütçe doldu, detaylı rapor yeniden denenmedi", { job: job.id, spent: round4(input.spent + cost()) });
         break;
       }
+      if (attempt > 1) await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? FULL_RETRY_DELAY_MS));
       try {
         result = await withTimeout(FULL_TIMEOUT_MS, (signal) =>
           runFull(
@@ -475,6 +500,7 @@ export async function runFullStep(
         idea_version_id: job.idea_version_id,
         score: result.score,
         content: result.report,
+        models: modelsUsed(usage),
       });
     } else {
       await saveAgentSources(store, job.id, input.outputs);
@@ -489,7 +515,8 @@ export async function runFullStep(
     ok: Boolean(result),
     duration_s: Math.round((Date.now() - started) / 100) / 10,
     cost_usd: round4(cost()),
-    models: usage.map((u) => u.modelId),
+    models: modelsUsed(usage),
+    calls: usage.length,
     score: result?.score.score,
     sections: result?.report.sections.length,
     sources: result?.report.sources.length,

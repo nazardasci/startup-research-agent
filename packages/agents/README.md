@@ -24,8 +24,16 @@ import { getModel } from "@sra/agents";
 const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
 ```
 
-- `getModel("main")`: varsayılan Gemini (`gemini-3.5-flash`). Ücretsiz katmanda hangi modellerin açık
-  olduğu değişebilir; model 404 veya zaman aşımı verirse `GEMINI_MODEL` ile değiştirin.
+- `getModel("main")`: varsayılan Gemini (`gemini-3.5-flash`), yedek zinciriyle:
+  503/429/zaman aşımında aynı model 2 kez kısa bekleyip (5 sn, 15 sn; 429'da
+  `retry-after` kadar) yeniden denenir; olmazsa `gemini-3.1-flash-lite`
+  (`GEMINI_LITE_MODEL`), o da olmazsa Groq (`GROQ_MODEL`). Zincir son başarılı
+  modeli hatırlar. `onUsage` hangi modelin yanıtladığını bildirir (worker bunu
+  loga ve `reports.score_breakdown.generated_by`'a yazar). Ücretsiz katmanda hangi
+  modellerin açık olduğu değişebilir; model 404 verirse ortam değişkeniyle değiştirin.
+- Ana ajanın girdisi kısa tutulur (Groq'un dakikalık 8000 token sınırı): bulgu
+  özetleri, kısaltılmış tablo hücreleri ve alan adıyla kaynak listesi
+  (`agentBlock`). Detaylı rapor 3 parçada sırayla üretilir (`FULL_PARTS`).
 - `getModel("fast")`: varsayılan Groq (`openai/gpt-oss-120b`). Groq herhangi bir API
   hatası verirse (429 hız sınırı, 400 `json_validate_failed`, 5xx...) aynı istek
   otomatik olarak Gemini ile tekrarlanır ve sunucu loguna kısa bir uyarı düşer.
@@ -35,7 +43,7 @@ const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
 - Hata logu: `describeError(error)` HTTP kodu, model adı ve kısaltılmış yanıt
   gövdesini verir; anahtarları ve istek gövdesini (kullanıcı metni) yazmaz.
 - Ortam değişkenleri (hepsi isteğe bağlı): `MODEL_MAIN_PROVIDER`,
-  `MODEL_FAST_PROVIDER` (`google` | `groq`), `GEMINI_MODEL`, `GROQ_MODEL`.
+  `MODEL_FAST_PROVIDER` (`google` | `groq`), `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
 
 ## `searchWeb(query, options)`
 

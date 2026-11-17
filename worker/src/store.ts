@@ -45,6 +45,8 @@ export type PreliminaryReportRow = {
   idea_version_id: string;
   score: ScoreResult;
   content: PreliminaryReport;
+  /** Raporu yazan modeller (iç kayıt; arayüzde gösterilmez) */
+  models?: string[];
 };
 
 /** Detaylı rapor kaydı (reports, kind "full"). Puanı kod hesaplar (score.ts). */
@@ -53,6 +55,8 @@ export type FullReportRow = {
   idea_version_id: string;
   score: ScoreResult;
   content: FullReport;
+  /** Raporu yazan modeller (iç kayıt; arayüzde gösterilmez) */
+  models?: string[];
 };
 
 /** Derin araştırmanın girdisi: aynı versiyonun son tarama işinin ajan çıktıları ve ön raporu */
@@ -60,6 +64,19 @@ export type ScanContext = { scanJobId: string | null; outputs: AgentOutput[]; pr
 
 /** Worker'ın çalıştırdığı iş türleri */
 export const SUPPORTED_JOB_TYPES = ["scan", "deep"] as const;
+
+/**
+ * reports.score_breakdown: puan dökümü + raporu yazan modeller (generated_by).
+ * Web bu alanı okumaz; model adı kullanıcıya gösterilmez.
+ */
+export function scoreBreakdown(row: { score: ScoreResult; models?: string[] }) {
+  return {
+    score: row.score.score,
+    band: row.score.band,
+    items: row.score.items,
+    generated_by: { models: row.models ?? [] },
+  };
+}
 
 export interface JobStore {
   /** Sıradaki işi alır ve running yapar (claim_next_job RPC'si). */
@@ -189,7 +206,7 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
         job_id: row.job_id,
         kind: "preliminary",
         score: row.score.score,
-        score_breakdown: { score: row.score.score, band: row.score.band, items: row.score.items },
+        score_breakdown: scoreBreakdown(row),
         content: row.content,
       });
       check(error, "ön rapor yazılamadı");
@@ -224,7 +241,7 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
         job_id: row.job_id,
         kind: "full",
         score: row.score.score,
-        score_breakdown: { score: row.score.score, band: row.score.band, items: row.score.items },
+        score_breakdown: scoreBreakdown(row),
         content: row.content,
       });
       check(error, "detaylı rapor yazılamadı");

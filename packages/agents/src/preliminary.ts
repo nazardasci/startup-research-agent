@@ -160,13 +160,29 @@ function cell(value: unknown): string | null {
   return null;
 }
 
+function host(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return oneLine(url, 60);
+  }
+}
+
+// Ana ajan girdisi kısa tutulur (Groq yedeğinin dakikalık token sınırı:
+// 8000): bulgu özetleri, kısaltılmış tablo hücreleri ve kaynak listesi
+// (tam adres yerine alan adı; model kaynağa sadece id ile atıf yapar).
+const CLAIM_CHARS = 240;
+const RATIONALE_CHARS = 200;
+const CELL_CHARS = 100;
+const SOURCE_TITLE_CHARS = 70;
+
 export function agentBlock(output: AgentOutput): string {
   const lines = [
     `## ${output.agent} (status: ${output.status}, confidence: ${output.confidence})`,
-    `Agent score (${output.score.criterion}): ${output.score.value}/5 - ${oneLine(output.score.rationale, 300)} [${output.score.source_ids.join(", ")}]`,
+    `Agent score (${output.score.criterion}): ${output.score.value}/5 - ${oneLine(output.score.rationale, RATIONALE_CHARS)} [${output.score.source_ids.join(", ")}]`,
     "Findings:",
     ...(output.findings.length
-      ? output.findings.map((f) => `- ${oneLine(f.claim, 300)} [${f.source_ids.join(", ")}]`)
+      ? output.findings.map((f) => `- ${oneLine(f.claim, CLAIM_CHARS)} [${f.source_ids.join(", ")}]`)
       : ["- (none)"]),
   ];
   if (output.table?.length) {
@@ -176,11 +192,14 @@ export function agentBlock(output: AgentOutput): string {
         .filter(([key]) => key !== "source_id" && key !== "url")
         .map(([key, value]) => [key, cell(value)] as const)
         .filter(([, value]) => value !== null)
-        .map(([key, value]) => `${key}: ${oneLine(value!, 150)}`);
+        .map(([key, value]) => `${key}: ${oneLine(value!, CELL_CHARS)}`);
       lines.push(`- ${parts.join("; ")} [${String(row.source_id)}]`);
     }
   }
-  lines.push("Sources:", ...output.sources.map((s) => `- [${s.id}] ${oneLine(s.title, 120)} (${s.url})`));
+  lines.push(
+    "Sources:",
+    ...output.sources.map((s) => `- [${s.id}] ${oneLine(s.title, SOURCE_TITLE_CHARS)} (${host(s.url)})`),
+  );
   return lines.join("\n");
 }
 
