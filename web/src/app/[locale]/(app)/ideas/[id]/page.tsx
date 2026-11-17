@@ -13,7 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 // Fikir detayı: başlık, son versiyonun tarama işinin canlı ilerlemesi, ön rapor
 // ve karar. İş, ajan, rapor ve karar satırları burada veritabanından okunur
 // (yenilemede doğru durum); sonraki değişiklikleri JobProgress Realtime ile izler.
-// Derin araştırma işi (Kabul et) henüz çalışmıyor; ön rapor kartında "hazırlanıyor" yazar.
+// Derin araştırma işi (Kabul et) varsa en üstte onun ilerlemesi ve bitince
+// "Detaylı raporu aç" butonu; altında taramanın ön raporu ve kararı.
 // id ve veri istek anında okunur; bu yüzden <Suspense> içinde (cacheComponents).
 
 type IdeaRow = {
@@ -52,11 +53,10 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const idea = data as unknown as IdeaRow;
   const latest = [...idea.idea_versions].sort((a, b) => b.version_no - a.version_no)[0];
-  // Son versiyonun en yeni tarama işi
-  const job = (latest?.jobs ?? [])
-    .map(toJob)
-    .filter((j) => j.type === "scan")
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  // Son versiyonun en yeni tarama ve derin araştırma işleri
+  const jobs = (latest?.jobs ?? []).map(toJob).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const job = jobs.find((j) => j.type === "scan");
+  const deepJob = jobs.find((j) => j.type === "deep");
 
   const [{ data: runRows, error: runsError }, { data: reportRow, error: reportError }] = job
     ? await Promise.all([
@@ -68,6 +68,18 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
         { data: null, error: null },
       ];
   if (runsError || reportError) throw new Error("Ajan durumları yüklenemedi");
+
+  const [{ data: deepRunRows, error: deepRunsError }, { data: fullRow, error: fullError }] = deepJob
+    ? await Promise.all([
+        supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", deepJob.id),
+        supabase.from("reports").select("id").eq("job_id", deepJob.id).eq("kind", "full").maybeSingle(),
+      ])
+    : [
+        { data: [], error: null },
+        { data: null, error: null },
+      ];
+  if (deepRunsError || fullError) throw new Error("Derin araştırma durumu yüklenemedi");
+  const fullReportId = fullRow ? String(fullRow.id) : null;
   const runs = mergeRuns({}, (runRows ?? []).map(toRun));
   const report = toReport(reportRow);
 
@@ -82,8 +94,20 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
         description={t("createdAt", { date: format.dateTime(new Date(idea.created_at), { dateStyle: "long" }) })}
       />
 
+      {deepJob && (
+        <section aria-labelledby="job-status-deep" className="border-t border-border py-6">
+          <JobProgress
+            key={deepJob.id}
+            initialJob={deepJob}
+            initialRuns={mergeRuns({}, (deepRunRows ?? []).map(toRun))}
+            initialFullReportId={fullReportId}
+            versionNo={latest?.version_no ?? null}
+          />
+        </section>
+      )}
+
       {job ? (
-        <section aria-labelledby="job-status" className="border-y border-border py-6">
+        <section aria-labelledby="job-status-scan" className="border-y border-border py-6">
           {/* key: başka bir işe geçilirse durum sıfırlansın */}
           <JobProgress
             key={job.id}
@@ -95,6 +119,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
               ideaStatus: idea.status,
               decided: Boolean(decisionRow),
               roundsLeft: improveRoundsLeft(idea.improve_rounds),
+              fullReportReady: Boolean(fullReportId),
             }}
             versionNo={latest?.version_no ?? null}
           />

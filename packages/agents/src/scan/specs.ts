@@ -18,10 +18,20 @@ export type AgentSpec = {
   scoreGuide: string;
   /** Tablo sütunları: ad -> modelin göreceği açıklama. source_id her satıra eklenir. */
   rowFields?: Record<string, string>;
+  /** Derin araştırma (deep): 4 sorgu, daha ayrıntılı görev ve tablo */
+  deep: {
+    queries: (definition: IdeaDefinition) => string[];
+    task: string;
+    rowFields?: Record<string, string>;
+  };
 };
+
+export type AgentModeName = "scan" | "deep";
 
 export const SCAN_SEARCHES_PER_AGENT = 2;
 export const SCAN_MAX_RESULTS = 5;
+export const DEEP_SEARCHES_PER_AGENT = 4;
+export const DEEP_MAX_RESULTS = 5;
 const MAX_QUERY_LENGTH = 200;
 
 const notSpecified = new Set(Object.values(NOT_SPECIFIED).map((v) => v.toLocaleLowerCase("tr")));
@@ -58,6 +68,18 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       "Extract findings about the market: market size, growth rate, and the target audience (who they are, how many). " +
       "Prefer concrete figures with their year and region.",
     scoreGuide: "5 = large and growing market with clear demand from the target customer; 1 = tiny or shrinking market, no evidence of demand.",
+    deep: {
+      queries: (d) => [
+        query("Türkiye", tr(d, 0, 2), "pazar büyüklüğü istatistik"),
+        query(en(d, 0, 2), "market size growth rate CAGR", d.geography),
+        query("Türkiye", tr(d, 0, 1), d.target_customer, "sayısı TÜİK"),
+        query(en(d, 0, 2), "target audience demographics demand"),
+      ],
+      task:
+        "Extract detailed findings about the market: market size (value and year), growth rate, the target audience " +
+        "(who they are, how many) and demand signals. Prefer data about Türkiye first, then the wider region and the global market. " +
+        "Give each figure with its year and region exactly as in the source.",
+    },
   },
   competitors: {
     agent: "competitors",
@@ -79,6 +101,26 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       pricing_model: "subscription, commission, one-time, freemium... or null",
       difference: "how the idea differs from this competitor",
     },
+    deep: {
+      queries: (d) => [
+        query(en(d, 0, 2), "competitors alternatives pricing"),
+        query(tr(d, 0, 2), "rakip firmalar fiyat", d.geography),
+        query(tr(d, 0, 2), "uygulama platform alternatifleri"),
+        query(en(d, 0, 2), "app pricing plans subscription"),
+      ],
+      task:
+        "Identify 6 to 8 existing competitors or close alternatives (fewer only if the sources do not show more). For each, give " +
+        "the product, the price and the pricing model exactly as written in the source (null if the source does not state it) " +
+        "and how the idea differs from it. Also add findings about the competitive landscape.",
+      rowFields: {
+      name: "competitor name",
+      url: "competitor website, only if it appears in the sources",
+      product: "what they offer",
+      price: "price exactly as written in the source, or null",
+      pricing_model: "subscription, commission, one-time, freemium... or null",
+      difference: "how the idea differs from this competitor",
+    },
+    },
   },
   patents: {
     agent: "patents",
@@ -96,6 +138,25 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       url: "patent page url",
       owner: "assignee or inventor, or null",
       relevance: "how it relates to the idea",
+    },
+    deep: {
+      queries: (d) => [
+        query(en(d, 0, 3)),
+        query(en(d, 2, 2) || en(d, 0, 1), "system method"),
+        query(en(d, 0, 2), d.technology, "platform"),
+        query(en(d, 1, 2) || en(d, 0, 2), "apparatus marketplace"),
+      ],
+      task:
+        "List patents that look related to the idea's solution and explain the overlap. Add findings about how crowded the " +
+        "patent space is, which owners hold related patents and what the idea should avoid. " +
+        "Do not give legal advice; describe only what the sources show.",
+      rowFields: {
+        title: "patent title",
+        patent_number: "publication number as written in the source (e.g. US1234567B2), or null",
+        url: "patent page url",
+        owner: "assignee or inventor, or null",
+        relevance: "how it relates to the idea",
+      },
     },
   },
   grants: {
@@ -117,13 +178,41 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       url: "program page url",
       deadline: "application deadline exactly as written in the source, or null",
     },
+    deep: {
+      queries: (d) => [
+        query(d.sector, "girişimci destek programı"),
+        query(tr(d, 0, 1), "Ar-Ge hibe destek programı başvuru"),
+        query("BiGG bireysel genç girişim destek tutarı"),
+        query("KOSGEB girişimcilik destek programı destek üst limiti"),
+      ],
+      task:
+        "List public support programs (grants, funds) from TÜBİTAK and KOSGEB that could fit this startup. " +
+        "Give the program name, its page, the support amount and the application deadline exactly as written in the source " +
+        "(null if not stated). Add findings about eligibility, support amounts and application steps.",
+      rowFields: {
+        program: "program name",
+        url: "program page url",
+        amount: "support amount or upper limit exactly as written in the source, or null",
+        deadline: "application deadline exactly as written in the source, or null",
+      },
+    },
   },
 };
 
 /** Ajanın arama sorguları: boş ve tekrar edenler atılır. */
-export function agentQueries(agent: AgentName, definition: IdeaDefinition): string[] {
-  const queries = AGENT_SPECS[agent].queries(definition).filter(Boolean);
+export function agentQueries(agent: AgentName, definition: IdeaDefinition, mode: AgentModeName = "scan"): string[] {
+  const spec = AGENT_SPECS[agent];
+  const queries = (mode === "deep" ? spec.deep.queries : spec.queries)(definition).filter(Boolean);
   const unique = [...new Set(queries)];
   // Hiç sorgu çıkmazsa başlıkla ara
-  return (unique.length ? unique : [definition.title]).slice(0, SCAN_SEARCHES_PER_AGENT);
+  return (unique.length ? unique : [definition.title]).slice(
+    0,
+    mode === "deep" ? DEEP_SEARCHES_PER_AGENT : SCAN_SEARCHES_PER_AGENT,
+  );
+}
+
+/** Moda göre görev ve tablo sütunları */
+export function agentTask(agent: AgentName, mode: AgentModeName): { task: string; rowFields?: Record<string, string> } {
+  const spec = AGENT_SPECS[agent];
+  return mode === "deep" ? { task: spec.deep.task, rowFields: spec.deep.rowFields } : { task: spec.task, rowFields: spec.rowFields };
 }

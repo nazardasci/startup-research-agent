@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ScoreResult } from "@sra/agents";
-import { AgentOutputSchema, type AgentName, type AgentOutput, type PreliminaryReport, type Source } from "@sra/shared";
+import {
+  AgentOutputSchema,
+  PreliminaryReportSchema,
+  type AgentName,
+  type AgentOutput,
+  type FullReport,
+  type PreliminaryReport,
+  type Source,
+} from "@sra/shared";
 
 // Veritabanı işlemleri. Worker secret key (service role) kullanır, RLS'i atlar;
 // bu yüzden sadece worker'ın işleri burada: iş almak ve sonuç yazmak.
@@ -39,8 +47,19 @@ export type PreliminaryReportRow = {
   content: PreliminaryReport;
 };
 
-/** Worker'ın çalıştırdığı iş türleri (deep henüz yok: kuyrukta bekler) */
-export const SUPPORTED_JOB_TYPES = ["scan"] as const;
+/** Detaylı rapor kaydı (reports, kind "full"). Puanı kod hesaplar (score.ts). */
+export type FullReportRow = {
+  job_id: string;
+  idea_version_id: string;
+  score: ScoreResult;
+  content: FullReport;
+};
+
+/** Derin araştırmanın girdisi: aynı versiyonun son tarama işinin ajan çıktıları ve ön raporu */
+export type ScanContext = { scanJobId: string | null; outputs: AgentOutput[]; preliminary: PreliminaryReport | null };
+
+/** Worker'ın çalıştırdığı iş türleri */
+export const SUPPORTED_JOB_TYPES = ["scan", "deep"] as const;
 
 export interface JobStore {
   /** Sıradaki işi alır ve running yapar (claim_next_job RPC'si). */
@@ -52,6 +71,10 @@ export interface JobStore {
   updateSpent(jobId: string, spentUsd: number): Promise<void>;
   /** İşin ön raporunu yazar (varsa öncekinin yerine). */
   saveReport(row: PreliminaryReportRow): Promise<void>;
+  /** Derin araştırma için aynı versiyonun son bitmiş tarama işinin çıktıları ve ön raporu */
+  loadScanContext(ideaVersionId: string): Promise<ScanContext>;
+  /** İşin detaylı raporunu yazar (varsa öncekinin yerine). */
+  saveFullReport(row: FullReportRow): Promise<void>;
   /** İşi bitirir; hâlâ bekleyen/çalışan ajan satırları failed olur. */
   finishJob(jobId: string, finish: JobFinish): Promise<void>;
   /** startedBefore'dan önce başlayıp hâlâ running olan işleri failed yapar; id'lerini döndürür. */
@@ -170,6 +193,41 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
         content: row.content,
       });
       check(error, "ön rapor yazılamadı");
+    },
+
+    async loadScanContext(ideaVersionId) {
+      const { data: scan, error } = await db
+        .from("jobs")
+        .select("id")
+        .eq("idea_version_id", ideaVersionId)
+        .eq("type", "scan")
+        .in("status", ["done", "partial"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      check(error, "tarama işi okunamadı");
+      if (!scan) return { scanJobId: null, outputs: [], preliminary: null };
+      const [{ outputs }, { data: report, error: reportError }] = await Promise.all([
+        loadAgentOutputs(db, scan.id as string),
+        db.from("reports").select("content").eq("job_id", scan.id).eq("kind", "preliminary").maybeSingle(),
+      ]);
+      check(reportError, "ön rapor okunamadı");
+      const parsed = report ? PreliminaryReportSchema.safeParse(report.content) : null;
+      return { scanJobId: scan.id as string, outputs, preliminary: parsed?.success ? parsed.data : null };
+    },
+
+    async saveFullReport(row) {
+      const { error: deleteError } = await db.from("reports").delete().eq("job_id", row.job_id).eq("kind", "full");
+      check(deleteError, "eski detaylı rapor silinemedi");
+      const { error } = await db.from("reports").insert({
+        idea_version_id: row.idea_version_id,
+        job_id: row.job_id,
+        kind: "full",
+        score: row.score.score,
+        score_breakdown: { score: row.score.score, band: row.score.band, items: row.score.items },
+        content: row.content,
+      });
+      check(error, "detaylı rapor yazılamadı");
     },
 
     async finishJob(jobId, finish) {

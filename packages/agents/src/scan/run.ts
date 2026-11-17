@@ -14,8 +14,17 @@ import { generateObjectInLanguage, languageInstruction } from "../language.ts";
 import { getModel, type AgentModel } from "../models.ts";
 import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
-import { AGENT_SPECS, agentQueries, SCAN_MAX_RESULTS, type AgentSpec } from "./specs.ts";
+import {
+  agentQueries,
+  agentTask,
+  DEEP_MAX_RESULTS,
+  SCAN_MAX_RESULTS,
+  AGENT_SPECS,
+  type AgentModeName,
+  type AgentSpec,
+} from "./specs.ts";
 
+// Araştırma ajanı. scan: 2 arama; deep: 4 arama + aynı ajanın tarama çıktısı girdi olarak.
 // Hızlı tarama ajanı: 2 web araması -> kaynakların kısa içeriği modele ->
 // model bulgu/tablo/puan önerir -> kod kaynaksız ve kaynağa dayanmayan her
 // şeyi atar -> AgentOutput şemasıyla doğrulanır.
@@ -28,6 +37,10 @@ export type ScanAgentInput = {
   definition: IdeaDefinition;
   /** Bulgu ve gerekçelerin dili (kullanıcının rapor dili). */
   locale: DefineLocale;
+  /** "scan" (varsayılan) ya da "deep" (derin araştırma) */
+  mode?: AgentModeName;
+  /** Derin araştırmada aynı ajanın tarama çıktısı: kaynakları havuza eklenir, bulguları modele verilir */
+  previous?: AgentOutput | null;
 };
 
 export type ScanAgentDeps = {
@@ -45,7 +58,12 @@ export type ScanAgentResult = {
 
 /** Groq'un dakikalık token sınırı (ücretsiz katmanda 8K) için kaynak metni kısaltılır. */
 export const SNIPPET_CHARS_FOR_MODEL = 400;
+/** Derinde kaynak sayısı 4 katına çıkıyor: Groq'a giden içerik kısa kalsın */
+export const DEEP_SNIPPET_CHARS_FOR_MODEL = 260;
 export const SCAN_MAX_OUTPUT_TOKENS = 2500;
+export const DEEP_MAX_OUTPUT_TOKENS = 4000;
+/** Derinde modele verilen önceki tarama bulgusu sayısı */
+const MAX_PREVIOUS_FINDINGS = 8;
 
 const MESSAGES = {
   tr: {
@@ -80,9 +98,9 @@ const MESSAGES = {
 // Groq çıktıyı şemaya göre kendisi doğruluyor; enum/min/max gibi kısıtlar
 // 400 hatasına yol açtığı için şema gevşek, kurallar kodda.
 
-function modelSchema(spec: AgentSpec) {
+function modelSchema(rowFields: Record<string, string> | undefined) {
   const rowShape: Record<string, z.ZodNullable<z.ZodString>> = {};
-  for (const field of Object.keys(spec.rowFields ?? {})) rowShape[field] = z.string().nullable();
+  for (const field of Object.keys(rowFields ?? {})) rowShape[field] = z.string().nullable();
   return z.object({
     findings: z.array(
       z.object({
@@ -107,14 +125,21 @@ export type ScanModelOutput = {
 
 const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
 
-function systemPrompt(spec: AgentSpec, locale: DefineLocale): string {
-  const rows = spec.rowFields
-    ? `one row per item with these fields: ${Object.entries(spec.rowFields)
+function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName): string {
+  const { task, rowFields } = agentTask(spec.agent, mode);
+  const rows = rowFields
+    ? `one row per item with these fields: ${Object.entries(rowFields)
         .map(([name, description]) => `${name} (${description})`)
         .join("; ")}; source_id = the id of the source the row comes from`
     : "always return an empty array";
   return [
-    `You are the "${spec.agent}" research agent of a startup feasibility tool. ${spec.task}`,
+    `You are the "${spec.agent}" research agent of a startup feasibility tool. ${task}`,
+    ...(mode === "deep"
+      ? [
+          "This is the DEEP research step: the idea passed a quick scan. Give more and more detailed findings than the scan.",
+          "The <previous_findings> come from the quick scan; repeat one only if its cited source is in the list (keep that source id).",
+        ]
+      : []),
     "",
     "Rules:",
     "- Use ONLY the numbered sources given by the user. Never use outside knowledge and never guess.",
@@ -145,14 +170,24 @@ const DEFINITION_LABELS: [keyof IdeaDefinition, string][] = [
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
 
-function userPrompt(definition: IdeaDefinition, sources: Source[], locale: DefineLocale): string {
+function userPrompt(
+  definition: IdeaDefinition,
+  sources: Source[],
+  locale: DefineLocale,
+  mode: AgentModeName,
+  previous: Finding[],
+): string {
+  const chars = mode === "deep" ? DEEP_SNIPPET_CHARS_FOR_MODEL : SNIPPET_CHARS_FOR_MODEL;
   const idea = DEFINITION_LABELS.filter(([key]) => typeof definition[key] === "string")
     .map(([key, label]) => `${label}: ${oneLine(definition[key] as string, 300)}`)
     .join("\n");
   const list = sources
-    .map((s) => `[${s.id}] ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, SNIPPET_CHARS_FOR_MODEL)}`)
+    .map((s) => `[${s.id}] ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
     .join("\n\n");
-  return `<idea>\n${idea}\n</idea>\n\n<sources>\n${list}\n</sources>\n\nAnswer language: ${LANGUAGE[locale]}.`;
+  const prior = previous.length
+    ? `\n\n<previous_findings>\n${previous.map((f) => `- ${oneLine(f.claim, 200)} [${f.source_ids.join(", ")}]`).join("\n")}\n</previous_findings>`
+    : "";
+  return `<idea>\n${idea}\n</idea>\n\n<sources>\n${list}\n</sources>${prior}\n\nAnswer language: ${LANGUAGE[locale]}.`;
 }
 
 /** Dil kontrolüne giren metinler: bulgular, gerekçe, tablo açıklamaları (adlar, adresler, numaralar hariç) */
@@ -188,11 +223,14 @@ export type InterpretContext = {
   /** Aramalardan gelen uyarılar (ör. bir arama başarısız). */
   errors?: string[];
   now?: Date;
+  mode?: AgentModeName;
 };
 
 /** Modelin çıktısını kod kurallarıyla AgentOutput'a çevirir (testte ayrıca denenir). */
 export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretContext): ScanAgentResult {
   const msg = MESSAGES[ctx.locale];
+  const mode = ctx.mode ?? "scan";
+  const rowFields = agentTask(ctx.agent, mode).rowFields;
   const errors = [...(ctx.errors ?? [])];
   let degraded = errors.length > 0;
   const byId = new Map(ctx.sources.map((s) => [s.id, s]));
@@ -243,7 +281,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
     }
     const text = textOf([source.id]);
     const row: TableRow = {};
-    for (const field of Object.keys(AGENT_SPECS[ctx.agent].rowFields ?? {})) row[field] = clean(raw[field]);
+    for (const field of Object.keys(rowFields ?? {})) row[field] = clean(raw[field]);
 
     const keep = (field: string, ok: (value: string) => boolean) => {
       const value = row[field];
@@ -260,6 +298,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
     }
     if (ctx.agent === "patents") keep("patent_number", (n) => compact(text).includes(compact(n)));
     if (ctx.agent === "grants") {
+      keep("amount", (amount) => (/\d/.test(amount) ? claimNumbersInText(amount, text) : textInText(amount, text)));
       keep("deadline", (deadline) => textInText(deadline, text));
       const deadline = typeof row.deadline === "string" ? parseDeadline(row.deadline) : null;
       // Doğrulandı = tarih resmi kaynağın metninde geçiyor ve geçmemiş
@@ -305,7 +344,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
 
   const agentOutput = AgentOutputSchema.parse({
     agent: ctx.agent,
-    mode: "scan",
+    mode,
     status: degraded ? "partial" : "ok",
     findings,
     ...(table.length ? { table } : {}),
@@ -333,11 +372,13 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   const spec = AGENT_SPECS[input.agent];
   const msg = MESSAGES[input.locale];
   const search = deps.search ?? searchWeb;
-  const queries = agentQueries(input.agent, input.definition);
+  const mode = input.mode ?? "scan";
+  const queries = agentQueries(input.agent, input.definition, mode);
+  const maxResults = mode === "deep" ? DEEP_MAX_RESULTS : SCAN_MAX_RESULTS;
 
   const settled = await Promise.allSettled(
     queries.map((q) =>
-      abortable(search(q, { maxResults: SCAN_MAX_RESULTS, includeDomains: spec.includeDomains }), deps.signal),
+      abortable(search(q, { maxResults, includeDomains: spec.includeDomains }), deps.signal),
     ),
   );
   const failed = settled.flatMap((r, i) => (r.status === "rejected" ? [{ query: queries[i], reason: r.reason }] : []));
@@ -357,17 +398,35 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
       sources.push({ ...s, id: `${spec.idPrefix}${sources.length + 1}` });
     }
   }
+  // Derin: tarama çıktısının kaynakları da havuza girer; önceki bulgular yeni id'lerle verilir
+  const previous: Finding[] = [];
+  if (mode === "deep" && input.previous) {
+    const idMap = new Map<string, string>();
+    for (const s of input.previous.sources) {
+      const existing = sources.find((x) => x.url === s.url);
+      if (existing) idMap.set(s.id, existing.id);
+      else {
+        const id = `${spec.idPrefix}${sources.length + 1}`;
+        sources.push({ ...s, id });
+        idMap.set(s.id, id);
+      }
+    }
+    for (const f of input.previous.findings.slice(0, MAX_PREVIOUS_FINDINGS)) {
+      const ids = f.source_ids.flatMap((id) => idMap.get(id) ?? []);
+      if (ids.length) previous.push({ ...f, source_ids: ids });
+    }
+  }
   if (sources.length === 0) return { output: null, errors: [...errors, msg.noSources] };
 
   // Çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir
   const { output, rewritten } = await generateObjectInLanguage<ScanModelOutput>({
     model: deps.model ?? getModel("fast"),
-    schema: modelSchema(spec),
-    instructions: systemPrompt(spec, input.locale),
-    prompt: userPrompt(input.definition, sources, input.locale),
+    schema: modelSchema(agentTask(spec.agent, mode).rowFields),
+    instructions: systemPrompt(spec, input.locale, mode),
+    prompt: userPrompt(input.definition, sources, input.locale, mode, previous),
     locale: input.locale,
     texts: scanTexts,
-    maxOutputTokens: SCAN_MAX_OUTPUT_TOKENS,
+    maxOutputTokens: mode === "deep" ? DEEP_MAX_OUTPUT_TOKENS : SCAN_MAX_OUTPUT_TOKENS,
     abortSignal: deps.signal,
   });
 
@@ -378,5 +437,6 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
     sources,
     errors,
     now: deps.now?.(),
+    mode,
   });
 }

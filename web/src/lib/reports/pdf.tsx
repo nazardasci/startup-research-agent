@@ -1,0 +1,322 @@
+import "server-only";
+import { join } from "node:path";
+import { Document, Font, Link, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { createFormatter, createTranslator } from "next-intl";
+import { computeScore } from "@sra/agents/score";
+import type { FullReport, ReportSentence } from "@sra/shared";
+import en from "../../../messages/en.json";
+import tr from "../../../messages/tr.json";
+import { hostOf, type FullReportRecord } from "@/lib/reports/full";
+
+// Detaylı raporun PDF'i (@react-pdf/renderer): kapak (fikir adı, tarih, puan),
+// içindekiler, bölümler, tablolar, puan dökümü ve kaynakça. Açık zemin,
+// yazdırılabilir. Etiketler raporun dilinde (tr.json / en.json), metinler
+// rapordan aynen. Türkçe karakterler için Figtree TTF gömülür (public/fonts).
+
+const FONT_DIR = join(process.cwd(), "public", "fonts");
+Font.register({
+  family: "Figtree",
+  fonts: [
+    { src: join(FONT_DIR, "Figtree-Regular.ttf") },
+    { src: join(FONT_DIR, "Figtree-Bold.ttf"), fontWeight: 700 },
+  ],
+});
+// Sözcükleri bölme (Türkçe için yanlış tirelemeyi önler)
+Font.registerHyphenationCallback((word) => [word]);
+
+const MESSAGES = { tr, en } as const;
+type Locale = keyof typeof MESSAGES;
+
+const INK = "#111827";
+const MUTED = "#6b7280";
+const LINE = "#d1d5db";
+const SOFT = "#f3f4f6";
+const LINK = "#0e7490";
+
+const s = StyleSheet.create({
+  page: { paddingTop: 48, paddingBottom: 56, paddingHorizontal: 48, fontFamily: "Figtree", fontSize: 10, color: INK, lineHeight: 1.45 },
+  brand: { fontSize: 10, color: MUTED, marginBottom: 120 },
+  coverKind: { fontSize: 12, color: LINK, fontWeight: 700, marginBottom: 8 },
+  coverTitle: { fontSize: 26, fontWeight: 700, lineHeight: 1.2, marginBottom: 16 },
+  coverMeta: { fontSize: 11, color: MUTED, marginBottom: 32 },
+  scoreBox: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 16, width: 260 },
+  scoreNumber: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 },
+  h1: { fontSize: 16, fontWeight: 700, marginBottom: 12 },
+  h2: { fontSize: 14, fontWeight: 700, marginTop: 8, marginBottom: 8, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: LINE },
+  paragraph: { marginBottom: 6 },
+  flagged: { color: MUTED, fontSize: 9 },
+  cite: { color: LINK, fontSize: 7, textDecoration: "none" },
+  note: { color: MUTED, fontSize: 9, marginBottom: 6 },
+  tocItem: { marginBottom: 6, color: INK, textDecoration: "none", fontSize: 11 },
+  table: { borderWidth: 1, borderColor: LINE, borderRadius: 4, marginTop: 6, marginBottom: 10 },
+  row: { flexDirection: "row", borderTopWidth: 1, borderTopColor: LINE },
+  headRow: { flexDirection: "row", backgroundColor: SOFT },
+  cell: { padding: 4, fontSize: 8.5 },
+  headCell: { padding: 4, fontSize: 8, color: MUTED, fontWeight: 700 },
+  link: { color: LINK, textDecoration: "none" },
+  badge: { fontSize: 7.5, color: MUTED },
+  source: { flexDirection: "row", marginBottom: 5, fontSize: 8.5 },
+  sourceId: { width: 30, color: MUTED },
+  footer: { position: "absolute", bottom: 24, left: 48, right: 48, fontSize: 8, color: MUTED },
+});
+
+/** Fontta olmayan karakterler (Figtree'de ₺ yok; formül için Σ'siz pdfDoc.formula) */
+const pdfText = (text: string) => text.replace(/₺/g, "TL");
+
+function translators(locale: Locale) {
+  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ReportPage" });
+  const score = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Score" });
+  const format = createFormatter({ locale, timeZone: "Europe/Istanbul" });
+  return { t, score, format };
+}
+type T = ReturnType<typeof translators>;
+
+function Citations({ ids }: { ids: string[] }) {
+  return (
+    <>
+      {ids.map((id) => (
+        <Link key={id} src={`#src-${id}`} style={s.cite}>
+          {` [${id}]`}
+        </Link>
+      ))}
+    </>
+  );
+}
+
+function Sentence({ sentence }: { sentence: ReportSentence }) {
+  return (
+    <>
+      <Text style={sentence.flag ? s.flagged : undefined}>{`${sentence.flag ? "[!] " : ""}${pdfText(sentence.text)}`}</Text>
+      <Citations ids={sentence.source_ids} />
+      <Text> </Text>
+    </>
+  );
+}
+
+type Column = { label: string; flex: number };
+
+function Table({ columns, rows }: { columns: Column[]; rows: React.ReactNode[][] }) {
+  return (
+    <View style={s.table}>
+      <View style={s.headRow} fixed>
+        {columns.map((c) => (
+          <Text key={c.label} style={[s.headCell, { flex: c.flex }]}>
+            {c.label}
+          </Text>
+        ))}
+      </View>
+      {rows.map((cells, i) => (
+        <View key={i} style={s.row} wrap={false}>
+          {cells.map((cell, j) => (
+            <View key={j} style={[s.cell, { flex: columns[j].flex }]}>
+              {cell}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const plain = (value: string | null, fallback: string) => (
+  <Text style={value ? undefined : { color: MUTED }}>{pdfText(value ?? fallback)}</Text>
+);
+
+const named = (name: string, url: string | null, sourceId: string) => (
+  <Text>
+    {url ? (
+      <Link src={url} style={s.link}>
+        {pdfText(name)}
+      </Link>
+    ) : (
+      <Text style={{ fontWeight: 700 }}>{pdfText(name)}</Text>
+    )}
+    <Citations ids={[sourceId]} />
+  </Text>
+);
+
+function SectionTables({ id, report, tr: { t, format } }: { id: string; report: FullReport; tr: T }) {
+  if (id === "competitors") {
+    if (!report.competitors.length) return <Text style={s.note}>{t("noCompetitors")}</Text>;
+    return (
+      <Table
+        columns={[
+          { label: t("table.name"), flex: 1.2 },
+          { label: t("table.product"), flex: 1.4 },
+          { label: t("table.price"), flex: 1 },
+          { label: t("table.pricingModel"), flex: 1 },
+          { label: t("table.difference"), flex: 1.6 },
+        ]}
+        rows={report.competitors.map((c) => [
+          named(c.name, c.url, c.source_id),
+          plain(c.product, t("notStated")),
+          plain(c.price, t("notFound")),
+          plain(c.pricing_model, t("notFound")),
+          plain(c.difference, t("notStated")),
+        ])}
+      />
+    );
+  }
+  if (id === "patents") {
+    if (!report.patents.length) return <Text style={s.note}>{t("noPatents")}</Text>;
+    return (
+      <Table
+        columns={[
+          { label: t("table.title"), flex: 1.8 },
+          { label: t("table.patentNumber"), flex: 1 },
+          { label: t("table.owner"), flex: 1 },
+          { label: t("table.relevance"), flex: 1.8 },
+        ]}
+        rows={report.patents.map((p) => [
+          named(p.title, p.url, p.source_id),
+          plain(p.patent_number, t("notStated")),
+          plain(p.owner, t("notStated")),
+          plain(p.relevance, t("notStated")),
+        ])}
+      />
+    );
+  }
+  if (id === "grants") {
+    if (!report.grants.length) return <Text style={s.note}>{t("noGrants")}</Text>;
+    return (
+      <Table
+        columns={[
+          { label: t("table.program"), flex: 2 },
+          { label: t("table.amount"), flex: 1.2 },
+          { label: t("table.deadline"), flex: 1.2 },
+        ]}
+        rows={report.grants.map((g) => [
+          named(g.program, g.url, g.source_id),
+          plain(g.amount, t("notStated")),
+          <View key="deadline">
+            {plain(g.deadline, t("notStated"))}
+            {!g.deadline_verified && <Text style={s.badge}>{`[!] ${t("verifyDate")}`}</Text>}
+          </View>,
+        ])}
+      />
+    );
+  }
+  if (id === "score") {
+    const { score, items } = computeScore(report.scores);
+    const percent = (w: number) => format.number(w, { style: "percent", maximumFractionDigits: 0 });
+    return (
+      <View>
+        <Table
+          columns={[
+            { label: t("table.criterion"), flex: 1.1 },
+            { label: t("table.value"), flex: 0.5 },
+            { label: t("table.weight"), flex: 0.6 },
+            { label: t("table.points"), flex: 0.5 },
+            { label: t("table.rationale"), flex: 3 },
+          ]}
+          rows={[
+            ...items.map((item) => {
+              const entry = report.scores.find((x) => x.criterion === item.criterion)!;
+              return [
+                <Text key="c" style={{ fontWeight: 700 }}>{t(`criterion.${item.criterion}`)}</Text>,
+                <Text key="v">{t("criterionValue", { value: item.value })}</Text>,
+                <Text key="w">{percent(item.weight)}</Text>,
+                <Text key="p">{format.number(item.points, { maximumFractionDigits: 1 })}</Text>,
+                <Text key="r">
+                  {pdfText(entry.rationale)}
+                  <Citations ids={entry.source_ids} />
+                </Text>,
+              ];
+            }),
+            [
+              <Text key="t" style={{ fontWeight: 700 }}>{t("total")}</Text>,
+              <Text key="e" />,
+              <Text key="e2" />,
+              <Text key="s" style={{ fontWeight: 700 }}>{String(score)}</Text>,
+              <Text key="e3" />,
+            ],
+          ]}
+        />
+        <Text style={{ marginBottom: 4 }}>{t("pdfDoc.formula")}</Text>
+        <Text style={s.note}>{t("formulaNote")}</Text>
+      </View>
+    );
+  }
+  return null;
+}
+
+function ReportDocument({ report, locale }: { report: FullReportRecord; locale: Locale }) {
+  const tr = translators(locale);
+  const { t, score, format } = tr;
+  const { content } = report;
+  const date = format.dateTime(new Date(report.createdAt), { dateStyle: "long" });
+  const band = score(`bands.${report.band}`);
+
+  return (
+    <Document title={`${report.ideaTitle} - ${t("pdfDoc.cover")}`} author="Startup Research Agent" language={locale}>
+      <Page size="A4" style={s.page}>
+        <Text style={s.brand}>Startup Research Agent</Text>
+        <Text style={s.coverKind}>{t("pdfDoc.cover")}</Text>
+        <Text style={s.coverTitle}>{pdfText(report.ideaTitle)}</Text>
+        <Text style={s.coverMeta}>{t("pdfDoc.date", { date })}</Text>
+        <View style={s.scoreBox}>
+          <Text style={s.scoreNumber}>{`${report.score}/100`}</Text>
+          <Text style={{ color: MUTED }}>{t("pdfDoc.score", { score: report.score, band })}</Text>
+        </View>
+      </Page>
+
+      <Page size="A4" style={s.page}>
+        <Text style={s.h1}>{t("toc")}</Text>
+        {content.sections.map((section, i) => (
+          <Link key={section.id} src={`#section-${section.id}`} style={s.tocItem}>
+            {`${i + 1}. ${t(`sections.${section.id}`)}`}
+          </Link>
+        ))}
+        <Link src="#bibliography" style={s.tocItem}>
+          {`${content.sections.length + 1}. ${t("bibliography")}`}
+        </Link>
+        <Text style={[s.note, { marginTop: 16 }]}>{t("flaggedNote", { count: content.source_check.flagged })}</Text>
+        {content.source_check.flagged > 0 && <Text style={s.note}>{t("pdfDoc.flaggedLegend")}</Text>}
+      </Page>
+
+      <Page size="A4" style={s.page} wrap>
+        <Text style={s.footer} fixed>
+          {pdfText(report.ideaTitle).slice(0, 80)}
+        </Text>
+
+        {content.sections.map((section, i) => (
+          <View key={section.id} id={`section-${section.id}`} style={{ marginBottom: 14 }}>
+            <Text style={s.h2} minPresenceAhead={60}>{`${i + 1}. ${t(`sections.${section.id}`)}`}</Text>
+            {section.paragraphs.length === 0 && section.id !== "score" && <Text style={s.note}>{t("noText")}</Text>}
+            {section.paragraphs.map((paragraph, j) => (
+              <Text key={j} style={s.paragraph}>
+                {paragraph.map((sentence, k) => (
+                  <Sentence key={k} sentence={sentence} />
+                ))}
+              </Text>
+            ))}
+            <SectionTables id={section.id} report={content} tr={tr} />
+          </View>
+        ))}
+
+        <View id="bibliography" break>
+          <Text style={s.h2}>{`${content.sections.length + 1}. ${t("bibliography")}`}</Text>
+          {content.sources.map((source) => (
+            <View key={source.id} id={`src-${source.id}`} style={s.source} wrap={false}>
+              <Text style={s.sourceId}>{`[${source.id}]`}</Text>
+              <View style={{ flex: 1 }}>
+                <Link src={source.url} style={s.link}>
+                  {pdfText(source.title)}
+                </Link>
+                <Text style={{ color: MUTED }}>
+                  {`${hostOf(source.url)} · ${t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}`}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+      </Page>
+    </Document>
+  );
+}
+
+/** Raporun PDF'ini üretir (etiketler raporun dilinde). */
+export function renderReportPdf(report: FullReportRecord): Promise<Buffer> {
+  return renderToBuffer(<ReportDocument report={report} locale={report.content.language} />);
+}

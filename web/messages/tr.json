@@ -133,7 +133,7 @@
       "noScore": "Puan yok",
       "kind": {
         "preliminary": "Ön rapor",
-        "full": "Tam rapor"
+        "full": "Detaylı rapor"
       }
     }
   },
@@ -265,7 +265,11 @@
       "reportPending": "Ajanlar bitti; ana ajan ön raporu yazıyor…",
       "reportMissing": "Bu tarama için ön rapor üretilemedi.",
       "agentsHeading": "Ajanlar",
-      "jobPartialNoReport": "Bazı aramalar tamamlanamadı; ön rapor hazırlanamadı."
+      "jobPartialNoReport": "Bazı aramalar tamamlanamadı; ön rapor hazırlanamadı.",
+      "openFullReport": "Detaylı raporu aç",
+      "fullReportPending": "Ajanlar bitti; ana ajan detaylı raporu yazıyor…",
+      "fullReportMissing": "Bu araştırma için detaylı rapor üretilemedi.",
+      "jobFailedDeep": "Derin araştırma tamamlanamadı."
     },
     "report": {
       "title": "Ön rapor",
@@ -338,20 +342,103 @@
         "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
         "improveFailed": "Değişikliğe göre yeni tanım çıkaramadık. Başka bir ifadeyle tekrar dene.",
         "failed": "Kararın kaydedilemedi. Tekrar dene."
-      }
+      },
+      "acceptedReadyTitle": "Bu fikri kabul ettin.",
+      "acceptedReadyBody": "Detaylı rapor hazır; yukarıdaki butonla açabilirsin."
+    },
+    "jobBodyDeep": {
+      "queued": "Derin araştırma sırada. Ajanlar başladığında ilerlemeyi burada göreceksin.",
+      "running": "Ajanlar pazarı, rakipleri, patentleri ve hibeleri ayrıntılı araştırıyor; ardından detaylı rapor yazılacak.",
+      "done": "Derin araştırma ve detaylı rapor tamamlandı.",
+      "partial": "Derin araştırmanın bir kısmı tamamlandı; eksik kalan bölümler raporda belirtildi.",
+      "failed": "Derin araştırma tamamlanamadı."
     }
   },
   "ReportPage": {
-    "title": "Rapor",
-    "description": "Kaynaklı fizibilite raporu ve PDF indirme bağlantısı burada.",
-    "empty": {
-      "title": "Bu rapor henüz hazır değil",
-      "body": "Tarama bittiğinde bulgular, kaynakları ve fizibilite puanıyla birlikte burada görünecek.",
-      "action": "Raporlarına dön"
+    "title": "Detaylı rapor",
+    "meta": "{idea} · {date}",
+    "back": "Fikre dön",
+    "toc": "İçindekiler",
+    "sections": {
+      "executive_summary": "Yönetici özeti",
+      "market": "Pazar analizi",
+      "competitors": "Rakip analizi",
+      "patents": "Patent ve fikri mülkiyet riski",
+      "grants": "Hibe ve finansman olanakları",
+      "score": "Fizibilite puanı",
+      "risks": "Riskler",
+      "recommendations": "Öneriler ve sonraki adımlar"
+    },
+    "bibliography": "Kaynakça",
+    "noText": "Bu bölüm için kaynaklı metin üretilemedi.",
+    "flag": {
+      "unsourced_number": "Bu cümlede rakam var ama kaynak gösterilmemiş.",
+      "unknown_source": "Bu cümle var olmayan bir kaynağa atıf yapıyor."
+    },
+    "flaggedNote": "{count, plural, =0 {Kaynak kontrolünde işaretlenen cümle yok.} other {Kaynak kontrolü # cümleyi işaretledi; bu cümleler gri ve uyarı simgesiyle gösteriliyor.}}",
+    "sourceRef": "Kaynak {id}",
+    "missingAgents": "Sonuç üretemeyen ajanlar: {agents}. Bu bölümlerin değerlendirmesi sınırlı.",
+    "agents": {
+      "market": "Pazar",
+      "competitors": "Rakipler",
+      "patents": "Patentler",
+      "grants": "Hibeler"
+    },
+    "table": {
+      "name": "Ad",
+      "product": "Ürün",
+      "price": "Fiyat",
+      "pricingModel": "Fiyat modeli",
+      "difference": "Fark",
+      "program": "Program",
+      "amount": "Destek",
+      "deadline": "Son başvuru",
+      "title": "Patent",
+      "patentNumber": "Numara",
+      "owner": "Sahibi",
+      "relevance": "İlgisi",
+      "criterion": "Kriter",
+      "value": "Puan",
+      "weight": "Ağırlık",
+      "points": "Katkı",
+      "rationale": "Gerekçe",
+      "source": "Kaynak"
+    },
+    "notFound": "Bulunamadı",
+    "notStated": "Belirtilmemiş",
+    "verifyDate": "Tarih teyit edilmeli",
+    "noCompetitors": "Kaynaklarda rakip bulunamadı.",
+    "noGrants": "Kaynaklarda uygun bir program bulunamadı.",
+    "noPatents": "Kaynaklarda ilgili patent bulunamadı.",
+    "criterion": {
+      "market": "Pazar",
+      "competition": "Rekabet",
+      "differentiation": "Farklılaşma",
+      "patent_risk": "Patent riski",
+      "funding": "Fon ve hibe",
+      "feasibility": "Uygulanabilirlik"
+    },
+    "criterionValue": "{value}/5",
+    "formula": "Puan = Σ ağırlık × (kriter puanı − 1) / 4 × 100",
+    "formulaNote": "Kriter puanlarını (1-5) ana ajan, derin araştırmanın kaynaklı bulgularına göre önerdi; toplam puanı bu formülle kod hesapladı.",
+    "total": "Toplam",
+    "accessed": "Erişim: {date}",
+    "opensInNewTab": "(yeni sekmede açılır)",
+    "pdf": {
+      "download": "PDF indir",
+      "preparing": "PDF hazırlanıyor…",
+      "error": "PDF hazırlanamadı. Tekrar dene."
+    },
+    "pdfDoc": {
+      "cover": "Fizibilite raporu",
+      "date": "Tarih: {date}",
+      "score": "Fizibilite puanı: {score}/100 ({band})",
+      "flaggedLegend": "[!] ile başlayan gri cümleler kaynak kontrolünde işaretlendi.",
+      "formula": "Puan = her kriter için ağırlık × (kriter puanı − 1) / 4 × 100 değerlerinin toplamı"
     }
   },
   "ReportsPage": {
     "title": "Raporlar",
-    "description": "Ön raporların ve tam raporların, en yenisi üstte."
+    "description": "Ön raporların ve detaylı raporların, en yenisi üstte."
   }
 }

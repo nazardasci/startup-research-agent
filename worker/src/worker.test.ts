@@ -2,13 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
   AgentModel,
+  FullReportInput,
+  FullReportResult,
   PreliminaryResult,
   ScanAgentDeps,
   ScanAgentInput,
   ScanAgentResult,
   UsageListener,
 } from "@sra/agents";
-import type { AgentName, AgentOutput, IdeaDefinition, PreliminaryReport, Source } from "@sra/shared";
+import type { AgentName, AgentOutput, FullReport, IdeaDefinition, PreliminaryReport, Source } from "@sra/shared";
 import type { Logger } from "./log.ts";
 import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
 import {
@@ -17,7 +19,9 @@ import {
   type JobFinish,
   type JobRow,
   type JobStore,
+  type FullReportRow,
   type PreliminaryReportRow,
+  type ScanContext,
 } from "./store.ts";
 import { processJob, runLoop, STALE_ERROR } from "./worker.ts";
 
@@ -81,6 +85,14 @@ class FakeStore implements JobStore {
   }
   async saveReport(row: PreliminaryReportRow) {
     this.reports.push(row);
+  }
+  fullReports: FullReportRow[] = [];
+  scanContext: ScanContext = { scanJobId: null, outputs: [], preliminary: null };
+  async loadScanContext() {
+    return this.scanContext;
+  }
+  async saveFullReport(row: FullReportRow) {
+    this.fullReports.push(row);
   }
   async finishJob(_: string, finish: JobFinish) {
     this.finished.push(finish);
@@ -317,4 +329,73 @@ test("rapor dili: önce işin dili, yoksa profil, o da yoksa tr", () => {
   assert.equal(pickReportLanguage(null, "en"), "en");
   assert.equal(pickReportLanguage(undefined, undefined), "tr");
   assert.equal(pickReportLanguage("de", null), "tr");
+});
+
+test("derin iş: tarama çıktısı ajana verilir, en fazla 2 ajan aynı anda, detaylı rapor ve kaynakçası yazılır", async () => {
+  const store = new FakeStore();
+  store.scanContext = {
+    scanJobId: "scan-1",
+    outputs: [output("market")],
+    preliminary: { summary: "örnek ön rapor" } as PreliminaryReport,
+  };
+  let running = 0;
+  let maxRunning = 0;
+  const seen: { agent: AgentName; mode?: string; previous: boolean }[] = [];
+  let fullInput: FullReportInput | undefined;
+  const reportSource: Source = { ...output("market").sources[0], id: "s1" };
+  const fullResult: FullReportResult = {
+    report: { sources: [reportSource], sections: [], source_check: { flagged: 0 } } as unknown as FullReport,
+    score: { score: 70, band: "good", items: [] },
+    errors: [],
+  };
+  const deps = makeDeps(
+    store,
+    async (input) => {
+      seen.push({ agent: input.agent, mode: input.mode, previous: Boolean(input.previous) });
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return { output: { ...output(input.agent), mode: "deep" }, errors: [] };
+    },
+    {
+      runFull: async (input) => {
+        fullInput = input;
+        return fullResult;
+      },
+    },
+  );
+
+  const finish = await processJob(job({ type: "deep", budget_usd: 1 }), deps);
+
+  assert.equal(finish.status, "done");
+  assert.equal(maxRunning, 2);
+  assert.ok(seen.every((s) => s.mode === "deep"));
+  assert.deepEqual(
+    seen.filter((s) => s.previous).map((s) => s.agent),
+    ["market"],
+  );
+  assert.equal(fullInput?.outputs.length, 4);
+  assert.equal(fullInput?.preliminary?.summary, "örnek ön rapor");
+  assert.equal(store.fullReports.length, 1);
+  assert.equal(store.reports.length, 0, "ön rapor yazılmaz");
+  assert.deepEqual(
+    store.sources.map((s) => s.id),
+    ["s1"],
+    "sadece raporun kaynakçası",
+  );
+});
+
+test("derin iş: detaylı rapor üretilemezse partial ve ajan kaynakları yazılır", async () => {
+  const store = new FakeStore();
+  const deps = makeDeps(store, async (input) => ({ output: output(input.agent), errors: [] }), {
+    runFull: async () => {
+      throw new Error("örnek hata");
+    },
+  });
+  const finish = await processJob(job({ type: "deep", budget_usd: 1 }), deps);
+  assert.equal(finish.status, "partial");
+  assert.match(finish.error ?? "", /Detaylı rapor/);
+  assert.equal(store.sources.length, 4);
+  assert.equal(store.fullReports.length, 0);
 });

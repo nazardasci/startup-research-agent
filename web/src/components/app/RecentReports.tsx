@@ -26,16 +26,24 @@ export default async function RecentReports({ limit = 5 }: { limit?: number }) {
       {reports.map((report) => (
         <li key={report.id}>
           <Link
-            // Ön rapor ve kararı fikir sayfasında (tam rapor sayfası sonraki aşamada)
-            href={report.ideaId ? `/ideas/${report.ideaId}` : `/reports/${report.id}`}
+            // Ön rapor ve kararı fikir sayfasında; detaylı rapor kendi sayfasında
+            href={report.kind === "full" || !report.ideaId ? `/reports/${report.id}` : `/ideas/${report.ideaId}`}
             className="flex flex-col gap-1 rounded-sm py-4 hover:bg-accent/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
           >
             <span className="min-w-0">
               <span className="block truncate font-medium text-foreground">
                 {report.ideaTitle ?? t("untitled")}
               </span>
-              <span className="text-sm text-muted-foreground">
-                {t(`kind.${report.kind}`)} ·{" "}
+              <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span
+                  className={
+                    report.kind === "full"
+                      ? "rounded-sm px-1.5 py-0.5 text-xs font-medium text-brand ring-1 ring-brand/40"
+                      : "rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs text-foreground"
+                  }
+                >
+                  {t(`kind.${report.kind}`)}
+                </span>
                 {format.dateTime(new Date(report.createdAt), { dateStyle: "medium" })}
               </span>
             </span>

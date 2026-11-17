@@ -8,3 +8,5 @@ export * from "./scan/run.ts";
 export * from "./score.ts";
 export * from "./preliminary.ts";
 export * from "./language.ts";
+export * from "./sourceCheck.ts";
+export * from "./full.ts";

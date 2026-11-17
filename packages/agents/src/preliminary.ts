@@ -148,7 +148,7 @@ const DEFINITION_LABELS: [keyof IdeaDefinition, string][] = [
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
 
-function definitionText(definition: IdeaDefinition): string {
+export function definitionText(definition: IdeaDefinition): string {
   return DEFINITION_LABELS.filter(([key]) => typeof definition[key] === "string")
     .map(([key, label]) => `${label}: ${oneLine(definition[key] as string, 300)}`)
     .join("\n");
@@ -160,7 +160,7 @@ function cell(value: unknown): string | null {
   return null;
 }
 
-function agentBlock(output: AgentOutput): string {
+export function agentBlock(output: AgentOutput): string {
   const lines = [
     `## ${output.agent} (status: ${output.status}, confidence: ${output.confidence})`,
     `Agent score (${output.score.criterion}): ${output.score.value}/5 - ${oneLine(output.score.rationale, 300)} [${output.score.source_ids.join(", ")}]`,

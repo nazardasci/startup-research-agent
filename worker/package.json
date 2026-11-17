@@ -8,7 +8,8 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "preliminary": "node src/preliminary-once.ts",
-    "scan-once": "node src/scan-once.ts"
+    "scan-once": "node src/scan-once.ts",
+    "deep-once": "node src/deep-once.ts"
   },
   "dependencies": {
     "@sra/agents": "*",

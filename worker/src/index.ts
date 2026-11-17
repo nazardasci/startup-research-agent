@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runPreliminaryAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { getModel, runFullReportAgent, runPreliminaryAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
@@ -29,6 +29,7 @@ const deps: ScanJobDeps = {
   search: searchWeb,
   makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runPreliminary: runPreliminaryAgent,
+  runFull: runFullReportAgent,
   makeMainModel: (onUsage, onFallback) => getModel("main", process.env, onFallback, onUsage),
 };
 

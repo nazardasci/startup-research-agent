@@ -3,6 +3,9 @@ import {
   estimateCostUsd,
   type AgentModel,
   type FallbackListener,
+  type FullReportDeps,
+  type FullReportInput,
+  type FullReportResult,
   type PreliminaryDeps,
   type PreliminaryInput,
   type PreliminaryResult,
@@ -19,6 +22,7 @@ import {
   type AgentName,
   type AgentOutput,
   type IdeaDefinition,
+  type PreliminaryReport,
   type Source,
 } from "@sra/shared";
 import type { Logger } from "./log.ts";
@@ -32,10 +36,20 @@ import { round4, type JobFinish, type JobRow, type JobStore, type RunStatus } fr
 // İş sonu: hepsi başarısız -> failed; bütçe aşıldı, bir ajan başarısız ya da
 // ön rapor üretilemedi -> partial; yoksa done. Bütçe ajanlarda dolduysa ana
 // ajan çalıştırılmaz (kural 4).
+//
+// Derin araştırma işi (deep, "Kabul et"): aynı akış, farklar:
+//   - girdi: aynı versiyonun son tarama işinin ajan çıktıları ve ön raporu
+//   - ajan başına 4 arama (maxResults 5), aynı anda 2 ajan (Groq dakika sınırı)
+//   - ana ajan detaylı raporu (FullReport) yazar -> reports (kind "full");
+//     raporun kaynakçası (s1, s2...) sources tablosuna yazılır
+//   - bütçe sınırı işin budget_usd'si (web: 1 USD), aynı şekilde uygulanır
 
 export const SCAN_AGENTS = AgentNameSchema.options;
 export const AGENT_TIMEOUT_MS = 180_000;
 export const AGENT_RETRIES = 1;
+export const DEEP_AGENT_TIMEOUT_MS = 240_000;
+/** Derinde aynı anda çalışan ajan sayısı (Groq'un dakikalık token sınırı) */
+export const DEEP_CONCURRENCY = 2;
 
 export type ScanJobDeps = {
   store: JobStore;
@@ -47,6 +61,8 @@ export type ScanJobDeps = {
   /** Ana ajan (ön rapor) ve onun modeli (getModel("main")). */
   runPreliminary: (input: PreliminaryInput, deps: PreliminaryDeps) => Promise<PreliminaryResult>;
   makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
+  /** Derin araştırmanın ana ajanı (detaylı rapor) */
+  runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
   agentTimeoutMs?: number;
   retries?: number;
   now?: () => Date;
@@ -79,9 +95,35 @@ async function withTimeout<T>(ms: number, task: (signal: AbortSignal) => Promise
   }
 }
 
-export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFinish> {
+/** Sırayla en fazla `limit` görevi aynı anda çalıştırır (sonuçlar girdi sırasında) */
+async function pool<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await task(items[i]) };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+export function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFinish> {
+  return runResearchJob(job, deps, "scan");
+}
+
+export function runDeepJob(job: JobRow, deps: ScanJobDeps): Promise<JobFinish> {
+  return runResearchJob(job, deps, "deep");
+}
+
+async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "deep"): Promise<JobFinish> {
   const { store, log } = deps;
-  const timeoutMs = deps.agentTimeoutMs ?? AGENT_TIMEOUT_MS;
+  const timeoutMs = deps.agentTimeoutMs ?? (mode === "deep" ? DEEP_AGENT_TIMEOUT_MS : AGENT_TIMEOUT_MS);
   const retries = deps.retries ?? AGENT_RETRIES;
   const budget = Number(job.budget_usd);
   const startingSpent = Number(job.spent_usd) || 0;
@@ -94,6 +136,19 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
   }
   const definition = parsed.data;
   const locale = context.locale === "en" ? "en" : "tr";
+  if (mode === "deep" && !deps.runFull) {
+    return { status: "failed", error: "Detaylı rapor ajanı tanımlı değil", spent_usd: startingSpent };
+  }
+  // Derin: tarama bulguları ve ön rapor girdi (tarama yoksa ajanlar sıfırdan araştırır)
+  const scanContext = mode === "deep" ? await store.loadScanContext(job.idea_version_id) : null;
+  if (scanContext) {
+    log.info("derin araştırma girdisi", {
+      job: job.id,
+      scan_job: scanContext.scanJobId,
+      scan_outputs: scanContext.outputs.length,
+      preliminary: Boolean(scanContext.preliminary),
+    });
+  }
 
   await store.initAgentRuns(job.id, SCAN_AGENTS);
 
@@ -147,7 +202,16 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
       }
       try {
         result = await withTimeout(timeoutMs, (signal) =>
-          deps.runAgent({ agent, definition, locale }, { model, search, signal, now: deps.now }),
+          deps.runAgent(
+            {
+              agent,
+              definition,
+              locale,
+              mode,
+              previous: scanContext?.outputs.find((o) => o.agent === agent) ?? null,
+            },
+            { model, search, signal, now: deps.now },
+          ),
         );
         break;
       } catch (error) {
@@ -157,7 +221,8 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
 
     const output = result?.output ? { ...result.output, cost_usd: round4(cost()) } : null;
     const status: RunStatus = output ? (output.status === "ok" ? "done" : "partial") : "failed";
-    if (output) await store.saveSources(job.id, output.sources);
+    // Derinde kaynaklar raporun kaynakçasıyla (s1, s2...) yazılır
+    if (output && mode === "scan") await store.saveSources(job.id, output.sources);
     const duration = Math.round((Date.now() - started) / 10) / 100;
     await store.updateAgentRun(job.id, agent, {
       status,
@@ -183,7 +248,10 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
     return { agent, status, output };
   }
 
-  const settled = await Promise.allSettled(SCAN_AGENTS.map((agent) => runAgent(agent)));
+  const settled =
+    mode === "deep"
+      ? await pool(SCAN_AGENTS, DEEP_CONCURRENCY, runAgent)
+      : await Promise.allSettled(SCAN_AGENTS.map((agent) => runAgent(agent)));
   const summaries: AgentSummary[] = settled.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
     log.error("ajan kaydı yazılamadı", r.reason, { job: job.id, agent: SCAN_AGENTS[i] });
@@ -197,8 +265,24 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
   if (failed.length === SCAN_AGENTS.length) {
     return { status: "failed", error: "Tüm ajanlar başarısız oldu", spent_usd: agentsSpent };
   }
+  const outputs = summaries.flatMap((s) => (s.output ? [s.output] : []));
   if (budgetHit || agentsSpent >= budget) {
-    return { status: "partial", error: `${overBudget(agentsSpent)}; ön rapor üretilmedi`, spent_usd: agentsSpent };
+    if (mode === "deep") await saveAgentSources(store, job.id, outputs);
+    const what = mode === "deep" ? "detaylı rapor" : "ön rapor";
+    return { status: "partial", error: `${overBudget(agentsSpent)}; ${what} üretilmedi`, spent_usd: agentsSpent };
+  }
+
+  if (mode === "deep") {
+    const full = await runFullStep(
+      { job, definition, locale, outputs, missing: failed, preliminary: scanContext?.preliminary ?? null, budget, spent: agentsSpent },
+      deps,
+    );
+    const spent = agentsSpent + full.cost_usd;
+    await store.updateSpent(job.id, spent);
+    if (!full.ok) return { status: "partial", error: "Detaylı rapor üretilemedi", spent_usd: spent };
+    if (spent > budget) return { status: "partial", error: overBudget(spent), spent_usd: spent };
+    if (failed.length) return { status: "partial", error: `Başarısız ajanlar: ${failed.join(", ")}`, spent_usd: spent };
+    return { status: "done", error: null, spent_usd: spent };
   }
 
   const preliminary = await runPreliminaryStep(
@@ -206,7 +290,7 @@ export async function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
       job,
       definition,
       locale,
-      outputs: summaries.flatMap((s) => (s.output ? [s.output] : [])),
+      outputs,
       missing: failed,
       budget,
       spent: agentsSpent,
@@ -310,6 +394,106 @@ export async function runPreliminaryStep(
     score: result?.score.score,
     band: result?.score.band,
     recommendation: result?.report.recommendation,
+    notes: result?.errors.length ? result.errors : undefined,
+  });
+  return { ok: Boolean(result), cost_usd: cost(), result };
+}
+
+/** Rapor üretilemezse ajanların kaynakları yine de sources tablosuna yazılır */
+async function saveAgentSources(store: JobStore, jobId: string, outputs: AgentOutput[]) {
+  const seen = new Set<string>();
+  const sources = outputs.flatMap((o) => o.sources).filter((s) => !seen.has(s.id) && seen.add(s.id));
+  await store.saveSources(jobId, sources);
+}
+
+export const FULL_TIMEOUT_MS = 300_000;
+
+export type FullStepInput = Omit<PreliminaryStepInput, "outputs" | "missing"> & {
+  outputs: AgentOutput[];
+  missing: AgentName[];
+  preliminary: PreliminaryReport | null;
+};
+
+/**
+ * Ana ajanı (detaylı rapor) çalıştırır, raporu ve kaynakçasını yazar. Hata
+ * olursa bütçe kaldıysa bir kez yeniden dener.
+ */
+export async function runFullStep(
+  input: FullStepInput,
+  deps: Pick<ScanJobDeps, "store" | "log" | "runFull" | "makeMainModel" | "retries">,
+): Promise<{ ok: boolean; cost_usd: number; result?: FullReportResult }> {
+  const { store, log, runFull } = deps;
+  const { job } = input;
+  const retries = deps.retries ?? AGENT_RETRIES;
+  const started = Date.now();
+  const usage: UsageRecord[] = [];
+  const cost = () => estimateCostUsd(0, usage);
+  if (!runFull) throw new Error("runFull tanımlı değil");
+  const model = deps.makeMainModel(
+    (u) => usage.push(u),
+    (error, primary, fallback) =>
+      log.warn("detaylı rapor modeli yedeğe geçti", {
+        job: job.id,
+        from: `${primary.provider}/${primary.modelId}`,
+        to: `${fallback.provider}/${fallback.modelId}`,
+        error: describeError(error),
+      }),
+  );
+
+  let result: FullReportResult | undefined;
+  if (input.outputs.length) {
+    for (let attempt = 1; attempt <= 1 + retries; attempt++) {
+      if (attempt > 1 && input.spent + cost() >= input.budget) {
+        log.warn("bütçe doldu, detaylı rapor yeniden denenmedi", { job: job.id, spent: round4(input.spent + cost()) });
+        break;
+      }
+      try {
+        result = await withTimeout(FULL_TIMEOUT_MS, (signal) =>
+          runFull(
+            {
+              definition: input.definition,
+              outputs: input.outputs,
+              missing: input.missing,
+              locale: input.locale,
+              preliminary: input.preliminary,
+            },
+            { model, signal },
+          ),
+        );
+        break;
+      } catch (error) {
+        log.error("detaylı rapor denemesi başarısız", error, { job: job.id, attempt, of: 1 + retries });
+      }
+    }
+  }
+
+  try {
+    if (result) {
+      await store.saveSources(job.id, result.report.sources);
+      await store.saveFullReport({
+        job_id: job.id,
+        idea_version_id: job.idea_version_id,
+        score: result.score,
+        content: result.report,
+      });
+    } else {
+      await saveAgentSources(store, job.id, input.outputs);
+    }
+  } catch (error) {
+    log.error("detaylı rapor yazılamadı", error, { job: job.id });
+    result = undefined;
+  }
+
+  log.info("detaylı rapor bitti", {
+    job: job.id,
+    ok: Boolean(result),
+    duration_s: Math.round((Date.now() - started) / 100) / 10,
+    cost_usd: round4(cost()),
+    models: usage.map((u) => u.modelId),
+    score: result?.score.score,
+    sections: result?.report.sections.length,
+    sources: result?.report.sources.length,
+    flagged: result?.report.source_check.flagged,
     notes: result?.errors.length ? result.errors : undefined,
   });
   return { ok: Boolean(result), cost_usd: cost(), result };

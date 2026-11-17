@@ -189,3 +189,60 @@ test("maliyet: Tavily kredisi + sağlayıcıya göre token", () => {
   ]);
   assert.ok(Math.abs(usd - (0.016 + 0.15 + 9)) < 1e-9);
 });
+
+test("derin mod: 4 sorgu, tarama kaynakları havuza girer, önceki bulgular modele verilir, destek tutarı kaynakta olmalı", async () => {
+  const fake = fakeSearch([
+    [source("https://www.kosgeb.gov.tr/destek", "Girişimcilik Destek Programı", "Destek üst limiti 375.000 TL. Başvurular 31 Aralık 2026 tarihine kadar.")],
+    [],
+    [],
+    [],
+  ]);
+  const prompts: string[] = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      const output: ScanModelOutput = {
+        findings: [{ claim: "Önceki bulgu hâlâ geçerli", value: null, unit: null, source_ids: ["g2"] }],
+        rows: [
+          { program: "Girişimcilik Destek Programı", url: null, amount: "375.000 TL", deadline: "31 Aralık 2026", source_id: "g1" },
+          { program: "BiGG", url: null, amount: "900.000 TL", deadline: null, source_id: "g2" },
+        ],
+        score: { value: 4, rationale: "Uygun programlar var", source_ids: ["g1"] },
+        confidence: "medium",
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 1, text: 1, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+  const previous = {
+    agent: "grants" as const,
+    mode: "scan" as const,
+    status: "ok" as const,
+    findings: [{ claim: "Örnek tarama bulgusu", source_ids: ["g1"] }],
+    score: { criterion: "funding" as const, value: 3, rationale: "örnek", source_ids: ["g1"] },
+    sources: [{ ...source("https://tubitak.gov.tr/bigg", "BiGG", "BiGG programı genç girişimcilere destek verir."), id: "g1" }],
+    confidence: "medium" as const,
+    cost_usd: 0,
+    errors: [],
+  };
+
+  const { output } = await runScanAgent(
+    { agent: "grants", definition, locale: "tr", mode: "deep", previous },
+    { model, search: fake.search, now: () => NOW },
+  );
+
+  assert.equal(fake.calls.length, 4);
+  assert.match(prompts[0], /previous_findings/);
+  assert.match(prompts[0], /Örnek tarama bulgusu \[g2\]/, "önceki bulgu yeni id'yle");
+  assert.equal(output?.mode, "deep");
+  assert.equal(output?.sources.length, 2);
+  assert.equal(output?.table?.[0].amount, "375.000 TL");
+  assert.equal(output?.table?.[1].amount, null, "kaynakta olmayan tutar boşaltılır");
+});

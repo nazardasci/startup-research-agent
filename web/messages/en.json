@@ -133,7 +133,7 @@
       "noScore": "No score",
       "kind": {
         "preliminary": "Preliminary report",
-        "full": "Full report"
+        "full": "Detailed report"
       }
     }
   },
@@ -265,7 +265,11 @@
       "reportPending": "The agents are done; the lead agent is writing the preliminary report…",
       "reportMissing": "No preliminary report could be produced for this scan.",
       "agentsHeading": "Agents",
-      "jobPartialNoReport": "Some searches could not be completed; the preliminary report could not be prepared."
+      "jobPartialNoReport": "Some searches could not be completed; the preliminary report could not be prepared.",
+      "openFullReport": "Open the detailed report",
+      "fullReportPending": "The agents are done; the lead agent is writing the detailed report…",
+      "fullReportMissing": "No detailed report could be produced for this research.",
+      "jobFailedDeep": "The deep research couldn't be completed."
     },
     "report": {
       "title": "Preliminary report",
@@ -338,20 +342,103 @@
         "dailyLimit": "You have used today's scans ({limit}). You can try again tomorrow.",
         "improveFailed": "We couldn't build a new definition from this change. Try wording it differently.",
         "failed": "Your decision couldn't be saved. Try again."
-      }
+      },
+      "acceptedReadyTitle": "You accepted this idea.",
+      "acceptedReadyBody": "The detailed report is ready; open it with the button above."
+    },
+    "jobBodyDeep": {
+      "queued": "The deep research is in the queue. You'll see progress here once the agents start.",
+      "running": "The agents are researching the market, competitors, patents and grants in depth; the detailed report follows.",
+      "done": "The deep research and the detailed report are complete.",
+      "partial": "Part of the deep research was completed; missing sections are noted in the report.",
+      "failed": "The deep research couldn't be completed."
     }
   },
   "ReportPage": {
-    "title": "Report",
-    "description": "The sourced feasibility report and its PDF download link.",
-    "empty": {
-      "title": "This report is not ready yet",
-      "body": "When the scan finishes, the findings will appear here with their sources and the feasibility score.",
-      "action": "Back to your reports"
+    "title": "Detailed report",
+    "meta": "{idea} · {date}",
+    "back": "Back to the idea",
+    "toc": "Contents",
+    "sections": {
+      "executive_summary": "Executive summary",
+      "market": "Market analysis",
+      "competitors": "Competitor analysis",
+      "patents": "Patent and intellectual property risk",
+      "grants": "Grants and funding options",
+      "score": "Feasibility score",
+      "risks": "Risks",
+      "recommendations": "Recommendations and next steps"
+    },
+    "bibliography": "References",
+    "noText": "No sourced text could be produced for this section.",
+    "flag": {
+      "unsourced_number": "This sentence contains a number but cites no source.",
+      "unknown_source": "This sentence cites a source that does not exist."
+    },
+    "flaggedNote": "{count, plural, =0 {The source check flagged no sentences.} one {The source check flagged # sentence; it is shown in grey with a warning icon.} other {The source check flagged # sentences; they are shown in grey with a warning icon.}}",
+    "sourceRef": "Source {id}",
+    "missingAgents": "Agents without results: {agents}. These sections are only partly assessed.",
+    "agents": {
+      "market": "Market",
+      "competitors": "Competitors",
+      "patents": "Patents",
+      "grants": "Grants"
+    },
+    "table": {
+      "name": "Name",
+      "product": "Product",
+      "price": "Price",
+      "pricingModel": "Pricing model",
+      "difference": "Difference",
+      "program": "Program",
+      "amount": "Support",
+      "deadline": "Deadline",
+      "title": "Patent",
+      "patentNumber": "Number",
+      "owner": "Owner",
+      "relevance": "Relevance",
+      "criterion": "Criterion",
+      "value": "Score",
+      "weight": "Weight",
+      "points": "Points",
+      "rationale": "Rationale",
+      "source": "Source"
+    },
+    "notFound": "Not found",
+    "notStated": "Not stated",
+    "verifyDate": "Date needs checking",
+    "noCompetitors": "No competitors were found in the sources.",
+    "noGrants": "No fitting program was found in the sources.",
+    "noPatents": "No related patents were found in the sources.",
+    "criterion": {
+      "market": "Market",
+      "competition": "Competition",
+      "differentiation": "Differentiation",
+      "patent_risk": "Patent risk",
+      "funding": "Funding and grants",
+      "feasibility": "Feasibility"
+    },
+    "criterionValue": "{value}/5",
+    "formula": "Score = Σ weight × (criterion score − 1) / 4 × 100",
+    "formulaNote": "The lead agent proposed the criterion scores (1-5) from the deep research's sourced findings; code computed the total with this formula.",
+    "total": "Total",
+    "accessed": "Accessed: {date}",
+    "opensInNewTab": "(opens in a new tab)",
+    "pdf": {
+      "download": "Download PDF",
+      "preparing": "Preparing PDF…",
+      "error": "The PDF couldn't be prepared. Try again."
+    },
+    "pdfDoc": {
+      "cover": "Feasibility report",
+      "date": "Date: {date}",
+      "score": "Feasibility score: {score}/100 ({band})",
+      "flaggedLegend": "Grey sentences starting with [!] were flagged by the source check.",
+      "formula": "Score = sum over criteria of weight × (criterion score − 1) / 4 × 100"
     }
   },
   "ReportsPage": {
     "title": "Reports",
-    "description": "Your preliminary and full reports, newest first."
+    "description": "Your preliminary and detailed reports, newest first."
   }
 }

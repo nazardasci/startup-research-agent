@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { describeError } from "@sra/agents";
 import type { Logger } from "./log.ts";
-import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
+import { runDeepJob, runScanJob, type ScanJobDeps } from "./scan-job.ts";
 import type { JobFinish, JobRow, JobStore } from "./store.ts";
 
 // Ana döngü: 2 sn'de bir claim_next_job(); iş varsa sonuna kadar çalıştırır
@@ -22,7 +22,9 @@ export async function processJob(job: JobRow, deps: ScanJobDeps): Promise<JobFin
     finish =
       job.type === "scan"
         ? await runScanJob(job, deps)
-        : { status: "failed", error: "Derin araştırma henüz desteklenmiyor", spent_usd: Number(job.spent_usd) || 0 };
+        : job.type === "deep"
+          ? await runDeepJob(job, deps)
+          : { status: "failed", error: `Bilinmeyen iş tipi: ${String(job.type)}`, spent_usd: Number(job.spent_usd) || 0 };
   } catch (error) {
     log.error("iş beklenmeyen bir hatayla durdu", error, { job: job.id });
     finish = {

@@ -188,6 +188,110 @@ export const PreliminaryReportSchema = z
     });
   });
 
+// ---------- Detaylı rapor (derin araştırma, ana ajan) ----------
+// Kabul edilen fikir için derin araştırmanın raporu. Metinler cümle cümle
+// saklanır: her cümlenin kaynak id'leri (s1, s2...) ve kaynak kontrolünün
+// (sourceCheck) işareti. Toplam puanı kod hesaplar (reports.score).
+
+export const FullReportSectionIdSchema = z.enum([
+  "executive_summary",
+  "market",
+  "competitors",
+  "patents",
+  "grants",
+  "score",
+  "risks",
+  "recommendations",
+]);
+
+/** Kaynak kontrolünün işaretleri: sayı var ama kaynak yok / var olmayan kaynağa atıf */
+export const SentenceFlagSchema = z.enum(["unsourced_number", "unknown_source"]);
+
+export const ReportSentenceSchema = z.object({
+  text: text(),
+  source_ids: z.array(text()),
+  flag: SentenceFlagSchema.nullable(),
+});
+
+export const FullReportSectionSchema = z.object({
+  id: FullReportSectionIdSchema,
+  paragraphs: z.array(z.array(ReportSentenceSchema).min(1)),
+});
+
+const nullableText = () => z.string().trim().min(1).nullable();
+const httpUrl = () => z.url({ protocol: /^https?$/ });
+
+export const FullCompetitorSchema = z.object({
+  name: text(),
+  url: httpUrl().nullable(),
+  product: nullableText(),
+  /** Kaynakta yoksa null (arayüz "bulunamadı" yazar) */
+  price: nullableText(),
+  pricing_model: nullableText(),
+  difference: nullableText(),
+  source_id: text(),
+});
+
+export const FullGrantSchema = z.object({
+  program: text(),
+  url: httpUrl(),
+  amount: nullableText(),
+  deadline: nullableText(),
+  /** Tarih resmi kaynağın metninde geçiyor ve geçmemiş */
+  deadline_verified: z.boolean(),
+  source_id: text(),
+});
+
+export const FullPatentSchema = z.object({
+  title: text(),
+  patent_number: nullableText(),
+  url: httpUrl(),
+  owner: nullableText(),
+  relevance: nullableText(),
+  source_id: text(),
+});
+
+export const SourceCheckSummarySchema = z.object({
+  sentences: z.int().nonnegative(),
+  flagged: z.int().nonnegative(),
+  unsourced_number: z.int().nonnegative(),
+  unknown_source: z.int().nonnegative(),
+});
+
+export const FullReportSchema = z
+  .object({
+    language: ReportLanguageSchema,
+    sections: z.array(FullReportSectionSchema).min(1),
+    competitors: z.array(FullCompetitorSchema),
+    grants: z.array(FullGrantSchema),
+    patents: z.array(FullPatentSchema),
+    scores: z.array(CriterionScoreSchema).length(CriterionSchema.options.length),
+    source_check: SourceCheckSummarySchema,
+    missing_agents: z.array(AgentNameSchema),
+    sources: z.array(SourceSchema),
+    errors: z.array(z.string()),
+  })
+  .superRefine((report, ctx) => {
+    const ids = new Set(report.sources.map((s) => s.id));
+    if (ids.size !== report.sources.length) {
+      ctx.addIssue({ code: "custom", message: "Kaynak id'leri benzersiz olmalı", path: ["sources"] });
+    }
+    const check = (id: string, path: (string | number)[]) => {
+      if (!ids.has(id)) ctx.addIssue({ code: "custom", message: `Bilinmeyen kaynak: ${id}`, path });
+    };
+    report.sections.forEach((section, i) =>
+      section.paragraphs.forEach((paragraph, j) =>
+        paragraph.forEach((sentence, k) =>
+          sentence.source_ids.forEach((id, l) => check(id, ["sections", i, "paragraphs", j, k, "source_ids", l])),
+        ),
+      ),
+    );
+    report.scores.forEach((score, i) => score.source_ids.forEach((id, j) => check(id, ["scores", i, "source_ids", j])));
+    for (const key of ["competitors", "grants", "patents"] as const) {
+      report[key].forEach((row, i) => check(row.source_id, [key, i, "source_id"]));
+    }
+  });
+
 // ---------- Tipler ----------
 
 export type IdeaStage = z.infer<typeof IdeaStageSchema>;
@@ -206,3 +310,12 @@ export type ReportFlag = z.infer<typeof ReportFlagSchema>;
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 export type ReportCompetitor = z.infer<typeof ReportCompetitorSchema>;
 export type PreliminaryReport = z.infer<typeof PreliminaryReportSchema>;
+export type FullReportSectionId = z.infer<typeof FullReportSectionIdSchema>;
+export type SentenceFlag = z.infer<typeof SentenceFlagSchema>;
+export type ReportSentence = z.infer<typeof ReportSentenceSchema>;
+export type FullReportSection = z.infer<typeof FullReportSectionSchema>;
+export type FullCompetitor = z.infer<typeof FullCompetitorSchema>;
+export type FullGrant = z.infer<typeof FullGrantSchema>;
+export type FullPatent = z.infer<typeof FullPatentSchema>;
+export type SourceCheckSummary = z.infer<typeof SourceCheckSummarySchema>;
+export type FullReport = z.infer<typeof FullReportSchema>;

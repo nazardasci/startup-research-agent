@@ -8,6 +8,7 @@ import {
   CircleDashedIcon,
   CircleXIcon,
   ExternalLinkIcon,
+  FileTextIcon,
   HandCoinsIcon,
   ScrollTextIcon,
   TrendingUpIcon,
@@ -18,7 +19,10 @@ import type { AgentName } from "@sra/shared";
 import { DecisionArea, type DecisionState } from "@/components/ideas/DecisionPanel";
 import PreliminaryReportCard from "@/components/ideas/PreliminaryReportCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import {
   AGENTS,
@@ -53,6 +57,8 @@ import {
 // İş bitince (done/partial/failed) dinleme ve yenileme durur; o son okumada
 // ön rapor da okunur (worker raporu işi bitirmeden önce yazar).
 // Ön rapor varsa ajan kartlarının üstünde gösterilir; altında karar alanı.
+// Derin araştırma işinde (deep) ön rapor yerine, detaylı rapor yazılınca
+// "Detaylı raporu aç" butonu görünür.
 
 const POLL_MS = 3000;
 /** Realtime bu sürede bağlanmazsa yenilemeye geçilir (bağlanınca yenileme durur) */
@@ -73,14 +79,17 @@ type Mode = "connecting" | "live" | "polling";
 export default function JobProgress({
   initialJob,
   initialRuns,
-  initialReport,
+  initialReport = null,
+  initialFullReportId = null,
   decision,
   versionNo,
 }: {
   initialJob: JobSnapshot;
   initialRuns: Runs;
-  initialReport: ReportSnapshot | null;
-  decision: DecisionState;
+  initialReport?: ReportSnapshot | null;
+  /** Derin araştırma işinin detaylı raporu (reports, kind "full") */
+  initialFullReportId?: string | null;
+  decision?: DecisionState;
   versionNo: number | null;
 }) {
   const page = useTranslations("IdeaDetailPage");
@@ -88,6 +97,8 @@ export default function JobProgress({
   const [job, setJob] = useState(initialJob);
   const [runs, setRuns] = useState(initialRuns);
   const [report, setReport] = useState(initialReport);
+  const [fullReportId, setFullReportId] = useState(initialFullReportId);
+  const deep = initialJob.type === "deep";
   const [mode, setMode] = useState<Mode>("connecting");
   const [pollError, setPollError] = useState(false);
   // Saat sadece tarayıcıda işler (sunucu ve tarayıcı çıktısı aynı kalsın)
@@ -120,12 +131,17 @@ export default function JobProgress({
         supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", jobId),
       ]);
       // İş bittiyse rapor da aynı okumada alınır: durum değişince bu efekt kapanır
-      const reportResult =
-        jobResult.data && isTerminal(String(jobResult.data.status))
-          ? await supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", jobId).eq("kind", "preliminary").maybeSingle()
-          : null;
+      const finished = jobResult.data && isTerminal(String(jobResult.data.status));
+      const reportResult = !finished
+        ? null
+        : deep
+          ? await supabase.from("reports").select("id").eq("job_id", jobId).eq("kind", "full").maybeSingle()
+          : await supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", jobId).eq("kind", "preliminary").maybeSingle();
       if (cancelled) return;
-      if (reportResult?.data) setReport(toReport(reportResult.data));
+      if (reportResult?.data) {
+        if (deep) setFullReportId(String(reportResult.data.id));
+        else setReport(toReport(reportResult.data));
+      }
       const failed = Boolean(jobResult.error || runsResult.error || reportResult?.error);
       if (failed) console.warn("[JobProgress] durum okunamadı", jobResult.error ?? runsResult.error);
       setPollError(failed);
@@ -177,7 +193,7 @@ export default function JobProgress({
       stopPolling();
       void supabase.removeChannel(channel);
     };
-  }, [jobId, terminal]);
+  }, [jobId, terminal, deep]);
 
   const duration = (seconds: number | null) => {
     if (seconds == null) return t("noValue");
@@ -190,14 +206,16 @@ export default function JobProgress({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="job-status" className="text-lg font-semibold text-foreground">
+          <h2 id={`job-status-${job.type}`} className="text-lg font-semibold text-foreground">
             {page(`jobType.${job.type}`)}
           </h2>
           <span className="rounded-md bg-surface-2 px-2 py-0.5 text-sm text-foreground">
             {page(`jobStatus.${job.status}`)}
           </span>
         </div>
-        <p className="max-w-prose text-muted-foreground">{page(`jobBody.${job.status}`)}</p>
+        <p className="max-w-prose text-muted-foreground">
+          {deep ? page(`jobBodyDeep.${job.status}`) : page(`jobBody.${job.status}`)}
+        </p>
         {versionNo != null && (
           <p className="text-sm text-muted-foreground">{page("version", { number: versionNo })}</p>
         )}
@@ -228,28 +246,37 @@ export default function JobProgress({
       {isReportPending(job, runs) && (
         <p className="flex items-center gap-2 text-sm text-foreground" aria-live="polite">
           <Spinner className="text-brand" />
-          {t("reportPending")}
+          {deep ? t("fullReportPending") : t("reportPending")}
         </p>
       )}
-      {job.status === "done" && !report && (
-        <p className="text-sm text-muted-foreground">{t("reportMissing")}</p>
+      {job.status === "done" && !(deep ? fullReportId : report) && (
+        <p className="text-sm text-muted-foreground">{deep ? t("fullReportMissing") : t("reportMissing")}</p>
       )}
 
       {job.status === "failed" && (
         <Alert variant="destructive">
           <CircleXIcon />
-          <AlertDescription>{t("jobFailed")}</AlertDescription>
+          <AlertDescription>{deep ? t("jobFailedDeep") : t("jobFailed")}</AlertDescription>
         </Alert>
       )}
       {job.status === "partial" && (
         <Alert>
           <CircleAlertIcon />
           {/* Nedeni (ör. iş sınırı) kullanıcıya yazılmaz; nötr not */}
-          <AlertDescription>{report ? t("jobPartial") : t("jobPartialNoReport")}</AlertDescription>
+          <AlertDescription>
+            {(deep ? fullReportId : report) ? t("jobPartial") : deep ? t("fullReportMissing") : t("jobPartialNoReport")}
+          </AlertDescription>
         </Alert>
       )}
 
-      {report && (
+      {deep && fullReportId && (
+        <Link href={`/reports/${fullReportId}`} className={cn(buttonVariants({ size: "lg" }), "self-start")}>
+          <FileTextIcon aria-hidden="true" />
+          {t("openFullReport")}
+        </Link>
+      )}
+
+      {!deep && report && decision && (
         <PreliminaryReportCard report={report}>
           <DecisionArea reportId={report.id} pivots={report.content.pivots} decision={decision} />
         </PreliminaryReportCard>

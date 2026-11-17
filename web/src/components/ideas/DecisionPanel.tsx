@@ -22,6 +22,8 @@ export type DecisionState = {
   /** Bu raporun kararı verildiyse */
   decided: boolean;
   roundsLeft: number;
+  /** Kabul edildi ve detaylı rapor yazıldı */
+  fullReportReady?: boolean;
 };
 
 type Mode = "idle" | "confirmReject" | "improve";
@@ -213,6 +215,13 @@ export function DecisionArea({
   decision: DecisionState;
 }) {
   const t = useTranslations("IdeaDetailPage.decision");
+  if (decision.ideaStatus === "accepted" && decision.fullReportReady) {
+    return (
+      <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+        <span className="font-medium text-foreground">{t("acceptedReadyTitle")}</span> {t("acceptedReadyBody")}
+      </p>
+    );
+  }
   if (decision.ideaStatus === "accepted") {
     return (
       <Alert>
