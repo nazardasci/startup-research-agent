@@ -4,11 +4,16 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
 import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
+import { ArrowLeftIcon } from "lucide-react";
 import FullReportView from "@/components/reports/FullReportView";
+import PdfDownloadButton from "@/components/reports/PdfDownloadButton";
 import ReportTranslator from "@/components/reports/ReportTranslator";
-import { redirect } from "@/i18n/navigation";
+import ShareButton from "@/components/reports/ShareButton";
+import { buttonVariants } from "@/components/ui/button";
+import { Link, redirect } from "@/i18n/navigation";
 import { getReport } from "@/lib/reports/full";
 import type { ReportLocale } from "@/lib/reports/localize";
+import { cn } from "@/lib/utils";
 
 // Rapor sayfası: detaylı (full) rapor. Ön rapor istenirse fikir sayfasına
 // yönlendirilir (ön rapor ve karar orada). id ve veri istek anında okunur;
@@ -39,6 +44,17 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
   const t = await getTranslations("ReportPage");
   const format = await getFormatter();
   const { report } = lookup;
+  // Sahibin butonları: fikre dön, paylaş, PDF
+  const actions = (
+    <>
+      <Link href={`/ideas/${report.ideaId}`} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "bg-card")}>
+        <ArrowLeftIcon aria-hidden="true" />
+        {t("back")}
+      </Link>
+      <ShareButton reportId={report.id} />
+      <PdfDownloadButton reportId={report.id} />
+    </>
+  );
   return (
     <>
       <PageHeader
@@ -50,10 +66,10 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
       />
       {report.needsTranslation ? (
         <ReportTranslator reportId={report.id}>
-          <FullReportView report={report} />
+          <FullReportView report={report} actions={actions} />
         </ReportTranslator>
       ) : (
-        <FullReportView report={report} />
+        <FullReportView report={report} actions={actions} />
       )}
     </>
   );

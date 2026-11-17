@@ -171,6 +171,8 @@ test("translateFullReport: yol haritası ve iletişim metinleri çevrilir; adlar
       interview_questions: ["How do you handle leftovers?"],
       first_message: "Hello [Name], could we talk?",
     },
+    canvas: { problem: [{ ...s("Cafés throw food away."), assumption: false }] },
+    swot: { threats: [{ ...s("Big apps may copy it."), assumption: true }] },
   } as unknown as FullReport;
   const { model } = fakeTranslator({
     "Validate demand.": "Talebi doğrula.",
@@ -180,6 +182,8 @@ test("translateFullReport: yol haritası ve iletişim metinleri çevrilir; adlar
     "Café owner": "Kafe sahibi",
     "How do you handle leftovers?": "Artan ürünleri ne yapıyorsunuz?",
     "Hello [Name], could we talk?": "Merhaba [Ad], görüşebilir miyiz?",
+    "Cafés throw food away.": "Kafeler yiyecek atıyor.",
+    "Big apps may copy it.": "Büyük uygulamalar kopyalayabilir.",
   });
   const { report } = await translateFullReport(original, "tr", { model });
   const mvp = report.roadmap!.phases[0];
@@ -194,6 +198,9 @@ test("translateFullReport: yol haritası ve iletişim metinleri çevrilir; adlar
   assert.equal(contacts.roles[0].linkedin_url, original.contacts!.roles[0].linkedin_url);
   assert.equal(contacts.interview_questions[0], "Artan ürünleri ne yapıyorsunuz?");
   assert.equal(contacts.first_message, "Merhaba [Ad], görüşebilir miyiz?");
+  assert.equal(report.canvas!.problem[0].text, "Kafeler yiyecek atıyor.");
+  assert.equal(report.swot!.threats[0].text, "Büyük uygulamalar kopyalayabilir.");
+  assert.equal(report.swot!.threats[0].assumption, true);
   // Orijinal değişmez
   assert.equal(original.roadmap!.phases[0].goal[0].text, "Validate demand.");
 });

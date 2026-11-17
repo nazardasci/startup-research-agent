@@ -17,6 +17,9 @@ import {
   type ScanAgentInput,
   type ScanAgentResult,
   type SearchFn,
+  type StrategyDeps,
+  type StrategyInput,
+  type StrategyResult,
   type UsageListener,
   type UsageRecord,
 } from "@sra/agents";
@@ -70,6 +73,8 @@ export type ScanJobDeps = {
   runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
   /** Detaylı rapora yol haritası ve iletişim bölümleri (ana ajandan sonra; yoksa atlanır) */
   runPlan?: (input: PlanInput, deps: PlanDeps) => Promise<PlanResult>;
+  /** Detaylı rapora iş modeli kanvası ve SWOT (yol haritasından sonra; yoksa atlanır) */
+  runStrategy?: (input: StrategyInput, deps: StrategyDeps) => Promise<StrategyResult>;
   agentTimeoutMs?: number;
   /** Detaylı rapor yeniden denenmeden önce bekleme (varsayılan FULL_RETRY_DELAY_MS) */
   retryDelayMs?: number;
@@ -445,6 +450,8 @@ async function saveAgentSources(store: JobStore, jobId: string, outputs: AgentOu
 export const FULL_TIMEOUT_MS = 900_000;
 /** Yol haritası + iletişim (2 model çağrısı, 6 arama) */
 export const PLAN_TIMEOUT_MS = 480_000;
+/** Kanvas + SWOT (1 model çağrısı) */
+export const STRATEGY_TIMEOUT_MS = 300_000;
 /** Detaylı rapor yeniden denenmeden önce beklenir (Gemini 503 "high demand" geçici) */
 export const FULL_RETRY_DELAY_MS = 30_000;
 
@@ -462,7 +469,7 @@ export async function runFullStep(
   input: FullStepInput,
   deps: Pick<
     ScanJobDeps,
-    "store" | "log" | "runFull" | "runPlan" | "search" | "makeMainModel" | "retries" | "retryDelayMs"
+    "store" | "log" | "runFull" | "runPlan" | "runStrategy" | "search" | "makeMainModel" | "retries" | "retryDelayMs"
   >,
 ): Promise<{ ok: boolean; cost_usd: number; result?: FullReportResult }> {
   const { store, log, runFull } = deps;
@@ -526,6 +533,24 @@ export async function runFullStep(
     }
   }
 
+  // Ek bölümler: iş modeli kanvası ve SWOT. Başarısız olursa rapor onlarsız yazılır.
+  if (result && deps.runStrategy) {
+    const runStrategy = deps.runStrategy;
+    if (input.spent + cost() >= input.budget) {
+      log.warn("bütçe doldu, kanvas ve SWOT bölümleri üretilmedi", { job: job.id });
+    } else {
+      const report = result.report;
+      try {
+        const strategy = await withTimeout(STRATEGY_TIMEOUT_MS, (signal) =>
+          runStrategy({ definition: input.definition, outputs: input.outputs, report, locale: input.locale }, { model, signal }),
+        );
+        result = { ...result, report: strategy.report, errors: [...result.errors, ...strategy.errors] };
+      } catch (error) {
+        log.error("kanvas ve SWOT bölümleri üretilemedi", error, { job: job.id });
+      }
+    }
+  }
+
   try {
     if (result) {
       await store.saveSources(job.id, result.report.sources);
@@ -558,6 +583,8 @@ export async function runFullStep(
     roadmap: result ? Boolean(result.report.roadmap) : undefined,
     institutions: result?.report.contacts?.institutions.length,
     roles: result?.report.contacts?.roles.length,
+    canvas: result ? Boolean(result.report.canvas) : undefined,
+    swot: result ? Boolean(result.report.swot) : undefined,
     searches: plan?.searches,
     notes: result?.errors.length ? result.errors : undefined,
   });

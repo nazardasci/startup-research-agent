@@ -23,6 +23,7 @@ test("açık sayfalar", () => {
   assert.equal(getRouteAccess("/"), "public");
   assert.equal(getRouteAccess("/auth/confirm"), "public");
   assert.equal(getRouteAccess("/auth/error"), "public");
+  assert.equal(getRouteAccess("/share/abc"), "public");
 });
 
 test("sadece misafir sayfaları", () => {
@@ -37,4 +38,6 @@ test("diğer her şey korumalı", () => {
   // "/auth" öneki tam eşleşmeli
   assert.equal(getRouteAccess("/authx"), "protected");
   assert.equal(getRouteAccess("/loginx"), "protected");
+  assert.equal(getRouteAccess("/share"), "protected");
+  assert.equal(getRouteAccess("/sharex/abc"), "protected");
 });

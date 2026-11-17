@@ -2,10 +2,12 @@ import "server-only";
 import { FullReportSchema, type FullReport } from "@sra/shared";
 import { localizeContent, pdfPathFor, type ReportLocale } from "@/lib/reports/localize";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Detaylı rapor (reports, kind "full"): sayfa ve PDF route'u aynı okumayı kullanır.
-// RLS: kullanıcı sadece kendi fikrinin raporunu okur.
+// RLS: kullanıcı sadece kendi fikrinin raporunu okur. Paylaşım linkinde
+// (giriş yok) link doğrulandıktan sonra service role ile okunur (asAdmin).
 // İçerik arayüz dilinde döner (önbellekteki çeviri); çeviri yoksa orijinal
 // döner ve needsTranslation true olur.
 
@@ -41,13 +43,16 @@ type Row = {
   idea_versions: { idea_id: string; ideas: { title: string } | null } | null;
 };
 
-export async function getReport(id: string, locale: ReportLocale): Promise<ReportLookup> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("reports")
-    .select("id, kind, score, content, translations, pdf_paths, created_at, idea_versions ( idea_id, ideas ( title ) )")
-    .eq("id", id)
-    .maybeSingle();
+const REPORT_COLUMNS =
+  "id, kind, score, content, translations, pdf_paths, created_at, idea_versions ( idea_id, ideas ( title ) )";
+
+export async function getReport(
+  id: string,
+  locale: ReportLocale,
+  options: { asAdmin?: boolean } = {},
+): Promise<ReportLookup> {
+  const supabase = options.asAdmin ? createAdminClient() : await createClient();
+  const { data, error } = await supabase.from("reports").select(REPORT_COLUMNS).eq("id", id).maybeSingle();
   if (error) throw new Error("Rapor yüklenemedi");
   const row = data as unknown as Row | null;
   if (!row?.idea_versions) return { status: "notFound" };

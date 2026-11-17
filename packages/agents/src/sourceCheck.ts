@@ -1,4 +1,4 @@
-import type { ReportSentence, SentenceFlag, SourceCheckSummary } from "@sra/shared";
+import type { FullReport, ReportSentence, SentenceFlag, SourceCheckSummary } from "@sra/shared";
 
 // Kaynak kontrolü (CLAUDE.md kural 1 ve 2): detaylı rapor metni cümlelere
 // bölünür, her cümlenin [s3] / [s3, s5] biçimindeki kaynak referansları
@@ -77,4 +77,21 @@ export function summarizeSourceCheck(sentences: readonly ReportSentence[]): Sour
   const unsourced = sentences.filter((s) => s.flag === "unsourced_number").length;
   const unknown = sentences.filter((s) => s.flag === "unknown_source").length;
   return { sentences: sentences.length, flagged: unsourced + unknown, unsourced_number: unsourced, unknown_source: unknown };
+}
+
+/**
+ * Detaylı raporun kaynak kontrolüne giren tüm cümleleri: bölümler ve ek
+ * bölümler (yol haritası, kurum gerekçeleri, kanvas, SWOT).
+ */
+export function fullReportSentences(report: FullReport): ReportSentence[] {
+  const roadmap = report.roadmap;
+  return [
+    ...report.sections.flatMap((s) => s.paragraphs.flat()),
+    ...(roadmap?.phases.flatMap((p) => [...p.goal, ...p.tasks, ...p.success_metrics, ...p.risks, ...p.budget]) ?? []),
+    ...(roadmap?.mvp_features ?? []),
+    ...(roadmap?.deferred ?? []),
+    ...(report.contacts?.institutions.flatMap((i) => i.why) ?? []),
+    ...(report.canvas ? Object.values(report.canvas).flat() : []),
+    ...(report.swot ? Object.values(report.swot).flat() : []),
+  ];
 }

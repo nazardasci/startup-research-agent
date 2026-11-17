@@ -1,13 +1,21 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { ArrowLeftIcon, ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
 import { computeScore } from "@sra/agents/score";
-import type { Contacts, FullReport, FullReportSection, ReportSentence, Roadmap } from "@sra/shared";
+import type {
+  Contacts,
+  FullReport,
+  FullReportSection,
+  LeanCanvas,
+  LeanCanvasBoxId,
+  ReportSentence,
+  Roadmap,
+  StrategyItem,
+  Swot,
+  SwotQuadrantId,
+} from "@sra/shared";
 import ScoreRing from "@/components/ScoreRing";
 import CopyButton from "@/components/reports/CopyButton";
-import PdfDownloadButton from "@/components/reports/PdfDownloadButton";
-import { buttonVariants } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 import { cn } from "@/lib/utils";
 
@@ -15,27 +23,32 @@ import { cn } from "@/lib/utils";
 // patent ve hibe tabloları; puan dökümü (formülle); sonda kaynakça.
 // [s3] etiketleri kaynakçadaki satıra gider. Kaynak kontrolünde işaretlenen
 // cümleler gri, küçük ve uyarı simgesiyle gösterilir.
-// Ek bölümler (yeni raporlarda): uygulama planı / yol haritası ve kimlerle
-// iletişime geçmeli. Eski raporlarda yoklar; sayfa onlarsız açılır.
+// Ek bölümler (yeni raporlarda): iş modeli kanvası, SWOT, uygulama planı /
+// yol haritası ve kimlerle iletişime geçmeli. Eski raporlarda yoklar; sayfa
+// onlarsız açılır.
+// actions: başlıktaki butonlar (sahibin sayfasında geri, paylaş, PDF;
+// paylaşım sayfasında sadece PDF). Bileşen sahibin bilgisini göstermez.
 // Metinler ajan çıktılarından; toplam puanı kod hesapladı (reports.score).
 
 const sectionAnchor = (id: string) => `section-${id}`;
 const sourceAnchor = (id: string) => `src-${id}`;
 const BIBLIOGRAPHY = "bibliography";
 
-export default function FullReportView({ report }: { report: FullReportRecord }) {
+export default function FullReportView({ report, actions }: { report: FullReportRecord; actions: ReactNode }) {
   const t = useTranslations("ReportPage");
   const format = useFormatter();
   const { content } = report;
   const anchors = [
     ...content.sections.map((s) => ({ id: sectionAnchor(s.id), label: t(`sections.${s.id}`) })),
+    ...(content.canvas ? [{ id: sectionAnchor("canvas"), label: t("sections.canvas") }] : []),
+    ...(content.swot ? [{ id: sectionAnchor("swot"), label: t("sections.swot") }] : []),
     ...(content.roadmap ? [{ id: sectionAnchor("roadmap"), label: t("sections.roadmap") }] : []),
     ...(content.contacts ? [{ id: sectionAnchor("contacts"), label: t("sections.contacts") }] : []),
     { id: BIBLIOGRAPHY, label: t("bibliography") },
   ];
 
   return (
-    <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+    <div data-wide className="flex flex-col gap-8 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <nav aria-labelledby="toc-title" className="lg:sticky lg:top-6 lg:self-start">
         <p id="toc-title" className="mb-2 text-sm font-medium text-muted-foreground">
           {t("toc")}
@@ -58,16 +71,7 @@ export default function FullReportView({ report }: { report: FullReportRecord })
         <header className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-6">
             <ScoreRing score={report.score} />
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/ideas/${report.ideaId}`}
-                className={cn(buttonVariants({ variant: "outline", size: "lg" }), "bg-card")}
-              >
-                <ArrowLeftIcon aria-hidden="true" />
-                {t("back")}
-              </Link>
-              <PdfDownloadButton reportId={report.id} />
-            </div>
+            <div className="flex flex-wrap items-start gap-2">{actions}</div>
           </div>
           <p className="text-sm text-muted-foreground">
             {t("flaggedNote", { count: content.source_check.flagged })}
@@ -94,6 +98,16 @@ export default function FullReportView({ report }: { report: FullReportRecord })
           </Section>
         ))}
 
+        {content.canvas && (
+          <Section id={sectionAnchor("canvas")} title={t("sections.canvas")}>
+            <CanvasView canvas={content.canvas} />
+          </Section>
+        )}
+        {content.swot && (
+          <Section id={sectionAnchor("swot")} title={t("sections.swot")}>
+            <SwotView swot={content.swot} />
+          </Section>
+        )}
         {content.roadmap && (
           <Section id={sectionAnchor("roadmap")} title={t("sections.roadmap")}>
             <RoadmapView roadmap={content.roadmap} report={content} />
@@ -598,6 +612,107 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
         <p className="max-w-prose rounded-lg bg-card p-4 leading-relaxed whitespace-pre-line text-foreground ring-1 ring-foreground/10">
           {contacts.first_message}
         </p>
+      </div>
+    </div>
+  );
+}
+
+// ---------- İş modeli kanvası ve SWOT ----------
+
+function StrategyList({ items }: { items: StrategyItem[] }) {
+  const t = useTranslations("ReportPage");
+  if (!items.length) return <p className="text-xs text-muted-foreground">{t("strategy.empty")}</p>;
+  return (
+    <ul className="flex flex-col gap-2 text-sm leading-snug text-foreground">
+      {items.map((item, i) => (
+        <li key={i} className={item.assumption ? "text-xs text-muted-foreground" : undefined}>
+          {item.assumption && (
+            <span
+              title={t("strategy.assumptionHint")}
+              className="mr-1.5 inline-block rounded-sm bg-surface-2 px-1 py-px align-[1px] text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border"
+            >
+              {t("strategy.assumption")}
+            </span>
+          )}
+          <Sentence sentence={item} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Klasik Lean Canvas yerleşimi (xl ve üstü, 10 kolonlu ızgarada 5 sütun):
+//   Problem | Çözüm / Temel metrikler | Değer önerisi | Haksız avantaj / Kanallar | Müşteri segmentleri
+//   Maliyet yapısı                               | Gelir akışları
+// Daha dar ekranlarda kutular numara sırasıyla alt alta (sm'de 2 kolon).
+const CANVAS_LAYOUT: { id: LeanCanvasBoxId; n: number; place: string }[] = [
+  { id: "problem", n: 1, place: "xl:col-span-2 xl:col-start-1 xl:row-span-2 xl:row-start-1" },
+  { id: "customer_segments", n: 2, place: "xl:col-span-2 xl:col-start-9 xl:row-span-2 xl:row-start-1" },
+  { id: "unique_value_proposition", n: 3, place: "xl:col-span-2 xl:col-start-5 xl:row-span-2 xl:row-start-1" },
+  { id: "solution", n: 4, place: "xl:col-span-2 xl:col-start-3 xl:row-start-1" },
+  { id: "channels", n: 5, place: "xl:col-span-2 xl:col-start-7 xl:row-start-2" },
+  { id: "revenue_streams", n: 6, place: "xl:col-span-5 xl:col-start-6 xl:row-start-3" },
+  { id: "cost_structure", n: 7, place: "xl:col-span-5 xl:col-start-1 xl:row-start-3" },
+  { id: "key_metrics", n: 8, place: "xl:col-span-2 xl:col-start-3 xl:row-start-2" },
+  { id: "unfair_advantage", n: 9, place: "xl:col-span-2 xl:col-start-7 xl:row-start-1" },
+];
+
+function CanvasView({ canvas }: { canvas: LeanCanvas }) {
+  const t = useTranslations("ReportPage");
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="max-w-prose text-sm text-muted-foreground">{t("strategy.canvasNote")}</p>
+      <div className="grid gap-px overflow-hidden rounded-xl bg-border ring-1 ring-border sm:grid-cols-2 xl:grid-cols-10">
+        {CANVAS_LAYOUT.map(({ id, n, place }) => (
+          <section
+            key={id}
+            aria-labelledby={`canvas-${id}`}
+            className={cn("flex min-w-0 flex-col gap-2 bg-card p-3", place)}
+          >
+            <h3 id={`canvas-${id}`} className="flex items-baseline gap-1.5 text-sm font-semibold text-foreground">
+              <span className="font-mono text-xs text-brand" aria-hidden="true">
+                {n}
+              </span>
+              {t(`strategy.box.${id}`)}
+            </h3>
+            <StrategyList items={canvas[id]} />
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Mevcut tema renkleri, düşük yoğunlukta zemin + sol kenar
+const SWOT_STYLE: Record<SwotQuadrantId, { box: string; title: string }> = {
+  strengths: { box: "border-score-good/60 bg-score-good/5", title: "text-score-good" },
+  weaknesses: { box: "border-score-medium/60 bg-score-medium/5", title: "text-score-medium" },
+  opportunities: { box: "border-brand/60 bg-brand/5", title: "text-brand" },
+  threats: { box: "border-score-weak/60 bg-score-weak/5", title: "text-score-weak" },
+};
+const SWOT_ORDER: SwotQuadrantId[] = ["strengths", "weaknesses", "opportunities", "threats"];
+
+function SwotView({ swot }: { swot: Swot }) {
+  const t = useTranslations("ReportPage");
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="max-w-prose text-sm text-muted-foreground">{t("strategy.swotNote")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {SWOT_ORDER.map((id) => (
+          <section
+            key={id}
+            aria-labelledby={`swot-${id}`}
+            className={cn("flex min-w-0 flex-col gap-2 rounded-xl border-l-4 p-4 ring-1 ring-border", SWOT_STYLE[id].box)}
+          >
+            <h3 id={`swot-${id}`} className="flex flex-wrap items-baseline gap-x-2 font-heading text-base font-semibold">
+              <span className={SWOT_STYLE[id].title}>{t(`strategy.quadrant.${id}`)}</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                {id === "strengths" || id === "weaknesses" ? t("strategy.internal") : t("strategy.external")}
+              </span>
+            </h3>
+            <StrategyList items={swot[id]} />
+          </section>
+        ))}
       </div>
     </div>
   );

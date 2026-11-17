@@ -369,7 +369,9 @@
       "risks": "Risks",
       "recommendations": "Recommendations and next steps",
       "roadmap": "Implementation plan / roadmap",
-      "contacts": "Whom to contact"
+      "contacts": "Whom to contact",
+      "canvas": "Business model canvas",
+      "swot": "SWOT analysis"
     },
     "bibliography": "References",
     "noText": "No sourced text could be produced for this section.",
@@ -490,6 +492,56 @@
       "copy": "Copy",
       "copied": "Copied",
       "copyFailed": "Could not copy"
+    },
+    "strategy": {
+      "canvasNote": "Lean Canvas: items are derived from the findings. Faded items with an “Assumption” badge have weak evidence; validate them in interviews.",
+      "swotNote": "Opportunities and threats are based on market, competitor, patent and grant findings wherever possible.",
+      "assumption": "Assumption",
+      "assumptionHint": "Weak evidence: an assumption to validate",
+      "empty": "No findings for this box.",
+      "box": {
+        "problem": "Problem",
+        "customer_segments": "Customer segments",
+        "unique_value_proposition": "Unique value proposition",
+        "solution": "Solution",
+        "channels": "Channels",
+        "revenue_streams": "Revenue streams",
+        "cost_structure": "Cost structure",
+        "key_metrics": "Key metrics",
+        "unfair_advantage": "Unfair advantage"
+      },
+      "quadrant": {
+        "strengths": "Strengths",
+        "weaknesses": "Weaknesses",
+        "opportunities": "Opportunities",
+        "threats": "Threats"
+      },
+      "internal": "Internal",
+      "external": "External"
+    },
+    "share": {
+      "button": "Share",
+      "title": "Share link",
+      "description": "Creates a read-only link that opens without signing in. Anyone with the link can see the report and the PDF; your account and e-mail are not shown.",
+      "duration": "Valid for",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "create": "Create link",
+      "creating": "Creating…",
+      "created": "Your link is ready. It is shown only now; copy and keep it.",
+      "linkLabel": "Share link",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy",
+      "active": "Active links",
+      "none": "No active links.",
+      "createdAt": "Created: {date}",
+      "expiresAt": "Expires: {date}",
+      "views": "{count, plural, =0 {No views} one {# view} other {# views}}",
+      "revoke": "Revoke",
+      "revoking": "Revoking…",
+      "error": "Something went wrong. Try again.",
+      "close": "Close",
+      "loading": "Loading links…"
     }
   },
   "ReportsPage": {
@@ -515,5 +567,14 @@
       "home": "Back to dashboard",
       "reports": "Go to reports"
     }
+  },
+  "SharePage": {
+    "title": "Shared report",
+    "meta": "{idea} · {date}",
+    "readOnly": "This report was shared read-only.",
+    "invalidTitle": "This link is invalid or has expired",
+    "invalidBody": "You can ask the person who shared it for a new link.",
+    "home": "Home",
+    "tooMany": "Too many requests. Try again in a minute."
   }
 }

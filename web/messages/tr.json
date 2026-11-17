@@ -369,7 +369,9 @@
       "risks": "Riskler",
       "recommendations": "Öneriler ve sonraki adımlar",
       "roadmap": "Uygulama planı / yol haritası",
-      "contacts": "Kimlerle iletişime geçmeli"
+      "contacts": "Kimlerle iletişime geçmeli",
+      "canvas": "İş modeli kanvası",
+      "swot": "SWOT analizi"
     },
     "bibliography": "Kaynakça",
     "noText": "Bu bölüm için kaynaklı metin üretilemedi.",
@@ -490,6 +492,56 @@
       "copy": "Kopyala",
       "copied": "Kopyalandı",
       "copyFailed": "Kopyalanamadı"
+    },
+    "strategy": {
+      "canvasNote": "Lean Canvas: maddeler bulgulardan türetildi. Soluk ve “Varsayım” rozetli maddelerin kanıtı zayıf; görüşmelerle doğrulayın.",
+      "swotNote": "Fırsat ve tehditler mümkün olduğunca pazar, rakip, patent ve hibe bulgularına dayanır.",
+      "assumption": "Varsayım",
+      "assumptionHint": "Kanıtı zayıf: doğrulanması gereken varsayım",
+      "empty": "Bu kutu için bulgu yok.",
+      "box": {
+        "problem": "Problem",
+        "customer_segments": "Müşteri segmentleri",
+        "unique_value_proposition": "Benzersiz değer önerisi",
+        "solution": "Çözüm",
+        "channels": "Kanallar",
+        "revenue_streams": "Gelir akışları",
+        "cost_structure": "Maliyet yapısı",
+        "key_metrics": "Temel metrikler",
+        "unfair_advantage": "Haksız avantaj"
+      },
+      "quadrant": {
+        "strengths": "Güçlü yönler",
+        "weaknesses": "Zayıf yönler",
+        "opportunities": "Fırsatlar",
+        "threats": "Tehditler"
+      },
+      "internal": "İç etkenler",
+      "external": "Dış etkenler"
+    },
+    "share": {
+      "button": "Paylaş",
+      "title": "Paylaşım linki",
+      "description": "Giriş yapmadan açılan, salt okunur bir link oluşturur. Linki alan herkes raporu ve PDF'i görebilir; hesabın ve e-postan görünmez.",
+      "duration": "Geçerlilik süresi",
+      "days": "{count, plural, one {# gün} other {# gün}}",
+      "create": "Link oluştur",
+      "creating": "Oluşturuluyor…",
+      "created": "Link hazır. Sadece şimdi gösterilir; kopyalayıp sakla.",
+      "linkLabel": "Paylaşım linki",
+      "copy": "Kopyala",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı",
+      "active": "Aktif linkler",
+      "none": "Aktif link yok.",
+      "createdAt": "Oluşturuldu: {date}",
+      "expiresAt": "Bitiş: {date}",
+      "views": "{count, plural, =0 {Görüntülenmedi} one {# görüntülenme} other {# görüntülenme}}",
+      "revoke": "İptal et",
+      "revoking": "İptal ediliyor…",
+      "error": "İşlem yapılamadı. Tekrar dene.",
+      "close": "Kapat",
+      "loading": "Linkler yükleniyor…"
     }
   },
   "ReportsPage": {
@@ -515,5 +567,14 @@
       "home": "Ana panele dön",
       "reports": "Raporlara git"
     }
+  },
+  "SharePage": {
+    "title": "Paylaşılan rapor",
+    "meta": "{idea} · {date}",
+    "readOnly": "Bu rapor salt okunur olarak paylaşıldı.",
+    "invalidTitle": "Bu link geçersiz veya süresi dolmuş",
+    "invalidBody": "Linki paylaşan kişiden yeni bir link isteyebilirsin.",
+    "home": "Ana sayfa",
+    "tooMany": "Çok fazla istek. Bir dakika sonra tekrar dene."
   }
 }

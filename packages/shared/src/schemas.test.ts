@@ -285,3 +285,42 @@ test("iletişim: kurum kaynağı listede, rol bağlantısı sadece LinkedIn aram
 
   assert.equal(ContactsSchema.safeParse({ ...contacts(), interview_questions: Array(6).fill("Soru?") }).success, false);
 });
+
+const item = (text: string, source_ids: string[] = [], assumption = false) => ({ text, source_ids, flag: null, assumption });
+const canvas = () => ({
+  problem: [item("Örnek problem.", ["s1"])],
+  customer_segments: [item("Örnek müşteri.", [], true)],
+  unique_value_proposition: [item("Örnek değer.")],
+  solution: [item("Örnek çözüm.")],
+  channels: [item("Örnek kanal.", [], true)],
+  revenue_streams: [],
+  cost_structure: [],
+  key_metrics: [item("Örnek metrik.")],
+  unfair_advantage: [],
+});
+const swot = () => ({
+  strengths: [item("Örnek güçlü yön.")],
+  weaknesses: [item("Örnek zayıf yön.", [], true)],
+  opportunities: [item("Örnek fırsat.", ["s1"])],
+  threats: [item("Örnek tehdit.", ["s1"])],
+});
+
+test("kanvas ve SWOT: isteğe bağlı, 9 kutu, madde sınırı ve kaynaklar raporda", async () => {
+  const { FullReportSchema, LeanCanvasSchema, SwotSchema } = await import("./index.ts");
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), canvas: canvas(), swot: swot() }).success, true);
+
+  const missingBox: Record<string, unknown> = canvas();
+  delete missingBox.unfair_advantage;
+  assert.equal(LeanCanvasSchema.safeParse(missingBox).success, false);
+  assert.equal(LeanCanvasSchema.safeParse({ ...canvas(), problem: Array(5).fill(item("Madde.")) }).success, false);
+  assert.equal(SwotSchema.safeParse({ ...swot(), threats: Array(6).fill(item("Madde.")) }).success, false);
+  // assumption alanı zorunlu
+  assert.equal(SwotSchema.safeParse({ ...swot(), strengths: [{ text: "Madde.", source_ids: [], flag: null }] }).success, false);
+
+  const unknownCanvas = canvas();
+  unknownCanvas.problem[0].source_ids = ["s9"];
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), canvas: unknownCanvas }).success, false);
+  const unknownSwot = swot();
+  unknownSwot.threats[0].source_ids = ["s9"];
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), swot: unknownSwot }).success, false);
+});

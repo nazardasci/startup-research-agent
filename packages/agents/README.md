@@ -122,6 +122,23 @@ Bölümlerden biri üretilemezse rapor onsuz yazılır ve `errors`'a not düşü
 detaylı rapora denemek için: `npm run deep-once --workspace=@sra/worker -- --plan <rapor_id>`
 (`--save` olmadan veritabanına yazmaz).
 
+## `runStrategyAgent(input)`: iş modeli kanvası ve SWOT
+
+Yol haritasından sonra (worker'da, aynı model zinciriyle) tek çağrıyla iki ek bölüm üretir;
+ikisi de `FullReport`'ta isteğe bağlıdır (`canvas`, `swot`):
+
+- **Lean Canvas**: 9 kutu (problem, müşteri segmentleri, benzersiz değer önerisi, çözüm, kanallar,
+  gelir akışları, maliyet yapısı, temel metrikler, haksız avantaj), kutu başına en fazla 4 madde.
+- **SWOT**: güçlü/zayıf yönler, fırsatlar, tehditler; her biri en fazla 5 madde. Fırsat ve
+  tehditler mümkünse pazar, rakip, patent ve hibe bulgularına dayanır.
+- Kod kuralları: maddeler kaynak kontrolünden geçer; kaynaksız rakamlı ya da sayısı bulgularda
+  olmayan madde atılır. Kaynaksız ya da modelin "varsayım" dediği madde `assumption: true` olur
+  (arayüz soluk ve rozetli gösterir). Modelin yazdığı `[idea]`, `[assumption]` gibi etiketler silinir.
+- Yarıdan azı dolu kanvas ya da 2'den az çeyreği dolu SWOT rapora girmez (hata notu yazılır).
+
+Var olan detaylı rapora denemek için: `npm run deep-once --workspace=@sra/worker -- --canvas <rapor_id>`
+(`--save` ile yazar ve önbellekteki çevirileri ve PDF'leri sıfırlar; `--out <dosya>`: rapor JSON).
+
 ## Maliyet tahmini: `estimateCostUsd(credits, usage)`
 
 `getModel(role, env, onFallback, onUsage)`: `onUsage` her başarılı çağrının token

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runScanAgent, searchWeb, detectLanguage } from "@sra/agents";
+import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb, detectLanguage } from "@sra/agents";
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
@@ -88,6 +88,7 @@ const finish = await runScanJob(job, {
   runPreliminary: runPreliminaryAgent,
   runFull: runFullReportAgent,
   runPlan: runPlanAgent,
+  runStrategy: runStrategyAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
 });
 await store.finishJob(job.id, finish);

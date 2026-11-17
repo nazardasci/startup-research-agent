@@ -424,8 +424,14 @@ test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor 
   // Başarılı: plan adımı aramaları sayar, genişletilmiş rapor ve yeni kaynak yazılır
   const store = new FakeStore();
   let planInput: PlanInput | undefined;
+  let strategyInput: FullReport | undefined;
   const deps = makeDeps(store, async (input) => ({ output: output(input.agent), errors: [] }), {
     runFull: async () => fullResult(),
+    // Kanvas adımı yol haritası eklenmiş raporu alır
+    runStrategy: async (input) => {
+      strategyInput = input.report;
+      return { report: { ...input.report, swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] } }, errors: [] };
+    },
     runPlan: async (input, d) => {
       planInput = input;
       await d.search!("örnek sorgu", { maxResults: 4 });
@@ -444,6 +450,8 @@ test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor 
   assert.equal(planInput?.locale, "tr");
   const saved = store.fullReports[0].content as FullReport;
   assert.ok(saved.roadmap);
+  assert.ok(saved.swot);
+  assert.ok(strategyInput?.roadmap);
   assert.deepEqual(
     store.sources.map((s) => s.id),
     ["s1", "s2"],
@@ -456,9 +464,13 @@ test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor 
     runPlan: async () => {
       throw new Error("örnek plan hatası");
     },
+    runStrategy: async () => {
+      throw new Error("örnek kanvas hatası");
+    },
   });
   const failFinish = await processJob(job({ type: "deep", budget_usd: 1 }), failDeps);
   assert.equal(failFinish.status, "done");
   assert.equal(failing.fullReports.length, 1);
   assert.equal((failing.fullReports[0].content as FullReport).roadmap, undefined);
+  assert.equal((failing.fullReports[0].content as FullReport).swot, undefined);
 });

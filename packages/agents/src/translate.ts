@@ -207,6 +207,9 @@ export function translateFullReport(
     report.contacts.interview_questions.forEach((_, i) => textField(report.contacts!.interview_questions, i, fields));
     textField(report.contacts, "first_message", fields);
   }
+  // Kanvas ve SWOT maddeleri
+  if (report.canvas) for (const list of Object.values(report.canvas)) sentences(list);
+  if (report.swot) for (const list of Object.values(report.swot)) sentences(list);
   report.errors.forEach((_, i) => textField(report.errors, i, fields));
   return translateFields(report, fields, locale, deps);
 }

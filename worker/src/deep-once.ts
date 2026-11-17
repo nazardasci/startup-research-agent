@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { FullReportSchema, IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
@@ -19,6 +19,8 @@ import { createSupabaseStore, loadAgentOutputs, round4, type JobFinish, type Job
 //   npm run deep-once --workspace=@sra/worker -- --plan <full_report_id> [--save]
 //     (var olan detaylı rapora yol haritası ve iletişim bölümlerini üretir; --out <dosya>: genişletilmiş rapor JSON;
 //      --save olmadan sadece dener ve özet yazar)
+//   npm run deep-once --workspace=@sra/worker -- --canvas <full_report_id> [--save] [--out dosya]
+//     (var olan detaylı rapora iş modeli kanvası ve SWOT üretir; --save önbellekteki çeviri ve PDF'leri sıfırlar)
 //
 // Anahtar yazdırmaz. Bütçe sınırı normal işteki gibi uygulanır (1 USD).
 
@@ -51,6 +53,7 @@ const deps: ScanJobDeps = {
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   runFull: runFullReportAgent,
   runPlan: runPlanAgent,
+  runStrategy: runStrategyAgent,
 };
 
 /** Yeni deep işi: "Kabul et"i taklit eder ve tüm derin araştırmayı çalıştırır */
@@ -228,6 +231,71 @@ async function planOnly(reportId: string, save: boolean) {
     .update({ content: extended, translations: {}, pdf_paths: {} })
     .eq("id", reportId);
   if (updateError) throw new Error(`Rapor güncellenemedi: ${updateError.message}`);
+}
+
+/**
+ * Var olan detaylı rapora iş modeli kanvası ve SWOT bölümlerini üretir.
+ * --save ile rapora yazar; önbellekteki çeviriler ve PDF yolları sıfırlanır.
+ */
+async function canvasOnly(reportId: string, save: boolean) {
+  const { data: row, error } = await db
+    .from("reports")
+    .select("id, kind, content, job_id, jobs ( * )")
+    .eq("id", reportId)
+    .eq("kind", "full")
+    .maybeSingle();
+  if (error || !row?.job_id) throw new Error(`Detaylı rapor bulunamadı: ${reportId}`);
+  const job = row.jobs as unknown as JobRow;
+  const report = FullReportSchema.parse(row.content);
+  const definition = IdeaDefinitionSchema.parse((await store.loadJobContext(job)).definition);
+  const { outputs } = await loadAgentOutputs(db, job.id);
+  const started = Date.now();
+  const usage: string[] = [];
+  const model = getModel(
+    "main",
+    process.env,
+    (e, from, to) => log.warn("kanvas modeli yedeğe geçti", { from: from.modelId, to: to.modelId }),
+    (u) => usage.push(`${u.provider.split(".")[0]}/${u.modelId}`),
+    (e, m, attempt, delayMs) => log.warn("kanvas modeli yeniden deneniyor", { model: m.modelId, attempt, wait_s: delayMs / 1000 }),
+  );
+  const result = await runStrategyAgent({ definition, outputs, report, locale: report.language }, { model });
+  const extended = result.report;
+  const show = (items: { text: string; source_ids: string[]; assumption: boolean }[] = []) =>
+    items.map((i) => `${i.assumption ? "(varsayım) " : ""}${i.text}${i.source_ids.length ? ` [${i.source_ids.join(",")}]` : ""}`);
+  console.log(
+    JSON.stringify(
+      {
+        report: reportId,
+        saved: save,
+        duration_s: Math.round((Date.now() - started) / 1000),
+        models: [...new Set(usage)],
+        calls: usage.length,
+        errors: result.errors,
+        canvas: extended.canvas
+          ? Object.fromEntries(Object.entries(extended.canvas).map(([box, items]) => [box, show(items)]))
+          : null,
+        swot: extended.swot ? Object.fromEntries(Object.entries(extended.swot).map(([q, items]) => [q, show(items)])) : null,
+        source_check: extended.source_check,
+      },
+      null,
+      2,
+    ),
+  );
+  const out = arg("--out");
+  if (out) writeFileSync(out, JSON.stringify(extended, null, 2));
+  if (!save) return;
+  if (!extended.canvas && !extended.swot) throw new Error("Kanvas ve SWOT üretilemedi; rapor değiştirilmedi");
+  const { error: updateError } = await db
+    .from("reports")
+    .update({ content: extended, translations: {}, pdf_paths: {} })
+    .eq("id", reportId);
+  if (updateError) throw new Error(`Rapor güncellenemedi: ${updateError.message}`);
+}
+
+const canvasArg = arg("--canvas");
+if (canvasArg) {
+  await canvasOnly(canvasArg, process.argv.includes("--save"));
+  process.exit(0);
 }
 
 const planArg = arg("--plan");

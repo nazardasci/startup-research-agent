@@ -14,6 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 // Raporun arayüz dilindeki içeriği: gerekirse çevirir ve
 // reports.translations[locale]'e yazar (ikinci açılışta tekrar çevrilmez).
 // Rapor kullanıcının kendi oturumuyla okunur (RLS); yazma service role ile.
+// Paylaşım linkinde (giriş yok) sunucu linki doğruladıktan sonra okuma da
+// service role ile yapılır (asAdmin).
 // Model: getModel("main") (Gemini Flash -> Flash-Lite -> Groq). Kullanılan
 // modeller kayda ve sunucu loguna yazılır; arayüzde gösterilmez.
 // Kullanıcı beklediği için bir deneme en fazla ATTEMPT_TIMEOUT_MS sürer
@@ -28,17 +30,21 @@ export type TranslationOutcome =
 // Aynı rapor aynı anda iki kez çevrilmesin (iki sekme, React'in çift efekti)
 const inFlight = new Map<string, Promise<TranslationOutcome>>();
 
-export function ensureTranslation(reportId: string, locale: ReportLocale): Promise<TranslationOutcome> {
+export function ensureTranslation(
+  reportId: string,
+  locale: ReportLocale,
+  options: { asAdmin?: boolean } = {},
+): Promise<TranslationOutcome> {
   const key = `${reportId}:${locale}`;
   const running = inFlight.get(key);
   if (running) return running;
-  const promise = translate(reportId, locale).finally(() => inFlight.delete(key));
+  const promise = translate(reportId, locale, options.asAdmin === true).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
 
-async function translate(reportId: string, locale: ReportLocale): Promise<TranslationOutcome> {
-  const supabase = await createClient();
+async function translate(reportId: string, locale: ReportLocale, asAdmin: boolean): Promise<TranslationOutcome> {
+  const supabase = asAdmin ? createAdminClient() : await createClient();
   const { data: row, error } = await supabase
     .from("reports")
     .select("id, kind, content, translations")

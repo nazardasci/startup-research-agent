@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 
 // Rapor arayüz dilinde değilse ilk açılışta çeviriyi başlatır
 // (POST /api/reports/[id]/translate) ve bu sırada kısa bir durum gösterir.
+// Paylaşım sayfasında endpoint /api/share/<token>/translate olur.
 // Çeviri bitince sayfa yenilenir (onDone verilmişse o çağrılır). Çeviri
 // başarısız olursa rapor orijinal dilinde (children) gösterilir.
 
@@ -17,10 +18,12 @@ type State = "translating" | "failed";
 
 export default function ReportTranslator({
   reportId,
+  endpoint,
   onDone,
   children,
 }: {
   reportId: string;
+  endpoint?: string;
   onDone?: () => void | Promise<void>;
   /** Orijinal dildeki rapor (sadece çeviri başarısız olursa gösterilir) */
   children: ReactNode;
@@ -34,7 +37,7 @@ export default function ReportTranslator({
   const run = useCallback(async () => {
     setState("translating");
     try {
-      const response = await fetch(`/api/reports/${reportId}/translate`, {
+      const response = await fetch(endpoint ?? `/api/reports/${reportId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ locale }),
@@ -45,7 +48,7 @@ export default function ReportTranslator({
     } catch {
       setState("failed");
     }
-  }, [reportId, locale, onDone, router]);
+  }, [reportId, endpoint, locale, onDone, router]);
 
   useEffect(() => {
     // Geliştirmede efekt iki kez çalışır; çeviri bir kez başlatılır

@@ -320,6 +320,53 @@ export const ContactsSchema = z.object({
   first_message: text(),
 });
 
+// ---------- İş modeli kanvası ve SWOT (detaylı rapor, ek bölümler) ----------
+// Bulgulardan türetilen kısa maddeler. Kanıtı zayıf (kaynaksız ya da modelin
+// "varsayım" dediği) maddeler assumption: true taşır; arayüz soluk ve rozetli
+// gösterir. Rakam sadece kaynaklı maddede olabilir. Eski raporlarda yok.
+
+export const StrategyItemSchema = ReportSentenceSchema.extend({
+  /** Kanıtı zayıf: doğrulanması gereken varsayım */
+  assumption: z.boolean(),
+});
+
+export const LeanCanvasBoxIdSchema = z.enum([
+  "problem",
+  "customer_segments",
+  "unique_value_proposition",
+  "solution",
+  "channels",
+  "revenue_streams",
+  "cost_structure",
+  "key_metrics",
+  "unfair_advantage",
+]);
+
+const canvasBox = () => z.array(StrategyItemSchema).max(4);
+
+export const LeanCanvasSchema = z.object({
+  problem: canvasBox(),
+  customer_segments: canvasBox(),
+  unique_value_proposition: canvasBox(),
+  solution: canvasBox(),
+  channels: canvasBox(),
+  revenue_streams: canvasBox(),
+  cost_structure: canvasBox(),
+  key_metrics: canvasBox(),
+  unfair_advantage: canvasBox(),
+});
+
+export const SwotQuadrantIdSchema = z.enum(["strengths", "weaknesses", "opportunities", "threats"]);
+
+const swotQuadrant = () => z.array(StrategyItemSchema).max(5);
+
+export const SwotSchema = z.object({
+  strengths: swotQuadrant(),
+  weaknesses: swotQuadrant(),
+  opportunities: swotQuadrant(),
+  threats: swotQuadrant(),
+});
+
 export const SourceCheckSummarySchema = z.object({
   sentences: z.int().nonnegative(),
   flagged: z.int().nonnegative(),
@@ -343,6 +390,10 @@ export const FullReportSchema = z
     roadmap: RoadmapSchema.optional(),
     /** Kimlerle iletişime geçmeli (eski raporlarda yok) */
     contacts: ContactsSchema.optional(),
+    /** Lean Canvas (eski raporlarda yok) */
+    canvas: LeanCanvasSchema.optional(),
+    /** SWOT analizi (eski raporlarda yok) */
+    swot: SwotSchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
@@ -371,6 +422,12 @@ export const FullReportSchema = z
       });
       checkSentences(report.roadmap.mvp_features, ["roadmap", "mvp_features"]);
       checkSentences(report.roadmap.deferred, ["roadmap", "deferred"]);
+    }
+    if (report.canvas) {
+      for (const box of LeanCanvasBoxIdSchema.options) checkSentences(report.canvas[box], ["canvas", box]);
+    }
+    if (report.swot) {
+      for (const quadrant of SwotQuadrantIdSchema.options) checkSentences(report.swot[quadrant], ["swot", quadrant]);
     }
     report.contacts?.institutions.forEach((inst, i) => {
       check(inst.source_id, ["contacts", "institutions", i, "source_id"]);
@@ -423,3 +480,8 @@ export type InstitutionType = z.infer<typeof InstitutionTypeSchema>;
 export type ContactInstitution = z.infer<typeof ContactInstitutionSchema>;
 export type ContactRole = z.infer<typeof ContactRoleSchema>;
 export type Contacts = z.infer<typeof ContactsSchema>;
+export type StrategyItem = z.infer<typeof StrategyItemSchema>;
+export type LeanCanvasBoxId = z.infer<typeof LeanCanvasBoxIdSchema>;
+export type LeanCanvas = z.infer<typeof LeanCanvasSchema>;
+export type SwotQuadrantId = z.infer<typeof SwotQuadrantIdSchema>;
+export type Swot = z.infer<typeof SwotSchema>;
