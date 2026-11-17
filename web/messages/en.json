@@ -446,5 +446,19 @@
     "translatingBody": "This report was written in another language. Translation can take a minute or two; it is saved, so you won't wait next time.",
     "failed": "The report could not be translated; it is shown in its original language.",
     "retry": "Translate again"
+  },
+  "AppStatus": {
+    "error": {
+      "title": "Something went wrong",
+      "description": "This page could not be loaded right now. Please try again in a moment.",
+      "retry": "Try again",
+      "home": "Back to dashboard"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "description": "The idea or report you are looking for does not exist or is not yours.",
+      "home": "Back to dashboard",
+      "reports": "Go to reports"
+    }
   }
 }

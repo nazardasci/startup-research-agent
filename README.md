@@ -88,6 +88,38 @@ npm run lint
 npm test
 ```
 
+## Demo için çalıştırma / Running the demo
+
+İki terminal gerekir / Two terminals (kök dizinde / from the root):
+
+| Terminal | Komut / Command | Ne yapar / What it does |
+|---|---|---|
+| Local (2) | `npm run dev` | Web uygulaması: http://localhost:3000/tr |
+| Local (4) | `npm run worker` | Araştırma işlerini (tarama, derin araştırma, rapor) kuyruktan alıp çalıştırır |
+
+Worker çalışmıyorsa fikirler "kuyrukta" bekler; web tek başına rapor üretmez. /
+Without the worker, jobs stay queued.
+
+Gerekli anahtarlar / Required keys (değerleri `.env.example` dosyalarını kopyalayıp doldurun; içerikleri paylaşmayın, ekrana yazdırmayın):
+
+- `web/.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TAVILY_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`
+- `worker/.env.local`: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TAVILY_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`
+
+Veritabanı: `supabase/migrations/` altındaki tüm SQL dosyaları Supabase SQL Editor'de sırayla çalıştırılmış olmalı. /
+All migrations must be applied.
+
+Model yedekleri / Model fallbacks (anahtar dışında ayar gerekmez):
+
+- Ana ajan (ön rapor, detaylı rapor, rapor çevirisi): **Gemini Flash** → meşgul (503), kota dolu (429) veya zaman aşımında 2 kez yeniden dener → **Gemini Flash-Lite** → **Groq** (`openai/gpt-oss-120b`). Gemini kotası dolarsa iş durmaz, yedek modelle devam eder; kullanılan model raporun kaydına ve worker loguna yazılır.
+- Alt ajanlar ve fikir tanımı: **Groq**; Groq hata verirse istek **Gemini** ile tekrarlanır.
+- Yedeğe geçiş işi yavaşlatabilir (Gemini Flash meşgulken detaylı rapor birkaç dakika uzar). Modeller isteğe bağlı olarak `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL` ile değiştirilebilir (`worker/.env.example`).
+
+Demo sırasında / During the demo:
+
+- Rapor arayüz dilinden farklı bir dilde üretildiyse ilk açılışta çevrilir ("Rapor Türkçeye çevriliyor…"); çeviri saklanır, ikinci açılış anında gelir.
+- PDF arayüz dilinde üretilir ve dil başına bir kez saklanır.
+- Derin araştırma (Kabul et) ücretsiz katmanlarda birkaç dakikadan 15 dakikaya kadar sürebilir; demoda hazır bir detaylı rapor göstermek daha güvenlidir.
+
 ## Klasör yapısı / Project structure
 
 ```

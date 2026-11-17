@@ -11,14 +11,15 @@ import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 // Detaylı raporun PDF'i (@react-pdf/renderer): kapak (fikir adı, tarih, puan),
 // içindekiler, bölümler, tablolar, puan dökümü ve kaynakça. Açık zemin,
 // yazdırılabilir. Etiketler raporun dilinde (tr.json / en.json), metinler
-// rapordan aynen. Türkçe karakterler için Figtree TTF gömülür (public/fonts).
+// rapordan aynen. Türkçe karakterler için Noto Sans TTF gömülür (public/fonts;
+// Figtree'de "ş" sonrası fazladan boşluk görünüyordu).
 
 const FONT_DIR = join(process.cwd(), "public", "fonts");
 Font.register({
-  family: "Figtree",
+  family: "Noto Sans",
   fonts: [
-    { src: join(FONT_DIR, "Figtree-Regular.ttf") },
-    { src: join(FONT_DIR, "Figtree-Bold.ttf"), fontWeight: 700 },
+    { src: join(FONT_DIR, "NotoSans-Regular.ttf") },
+    { src: join(FONT_DIR, "NotoSans-Bold.ttf"), fontWeight: 700 },
   ],
 });
 // Sözcükleri bölme (Türkçe için yanlış tirelemeyi önler)
@@ -34,7 +35,7 @@ const SOFT = "#f3f4f6";
 const LINK = "#0e7490";
 
 const s = StyleSheet.create({
-  page: { paddingTop: 48, paddingBottom: 56, paddingHorizontal: 48, fontFamily: "Figtree", fontSize: 10, color: INK, lineHeight: 1.45 },
+  page: { paddingTop: 48, paddingBottom: 56, paddingHorizontal: 48, fontFamily: "Noto Sans", fontSize: 10, color: INK, lineHeight: 1.45 },
   brand: { fontSize: 10, color: MUTED, marginBottom: 120 },
   coverKind: { fontSize: 12, color: LINK, fontWeight: 700, marginBottom: 8 },
   coverTitle: { fontSize: 26, fontWeight: 700, lineHeight: 1.2, marginBottom: 16 },
@@ -60,8 +61,8 @@ const s = StyleSheet.create({
   footer: { position: "absolute", bottom: 24, left: 48, right: 48, fontSize: 8, color: MUTED },
 });
 
-/** Fontta olmayan karakterler (Figtree'de ₺ yok; formül için Σ'siz pdfDoc.formula) */
-const pdfText = (text: string) => text.replace(/₺/g, "TL");
+/** Fontta olmayan karakterler (Noto Sans'ta → ve ≈ yok) */
+const pdfText = (text: string) => text.replace(/→/g, "->").replace(/≈/g, "~");
 
 function translators(locale: Locale) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ReportPage" });

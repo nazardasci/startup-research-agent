@@ -446,5 +446,19 @@
     "translatingBody": "Rapor başka bir dilde üretildi. Çeviri bir iki dakika sürebilir; kaydedilir, bir sonraki açılışta beklemezsiniz.",
     "failed": "Rapor çevrilemedi; orijinal dilinde gösteriliyor.",
     "retry": "Yeniden çevir"
+  },
+  "AppStatus": {
+    "error": {
+      "title": "Bir şeyler ters gitti",
+      "description": "Bu sayfa şu an yüklenemedi. Biraz sonra tekrar dene.",
+      "retry": "Tekrar dene",
+      "home": "Ana panele dön"
+    },
+    "notFound": {
+      "title": "Sayfa bulunamadı",
+      "description": "Aradığın fikir veya rapor yok ya da sana ait değil.",
+      "home": "Ana panele dön",
+      "reports": "Raporlara git"
+    }
   }
 }
