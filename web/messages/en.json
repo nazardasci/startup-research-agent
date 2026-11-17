@@ -440,5 +440,11 @@
   "ReportsPage": {
     "title": "Reports",
     "description": "Your preliminary and detailed reports, newest first."
+  },
+  "ReportTranslation": {
+    "translating": "Translating the report into English…",
+    "translatingBody": "This report was written in another language. Translation can take a minute or two; it is saved, so you won't wait next time.",
+    "failed": "The report could not be translated; it is shown in its original language.",
+    "retry": "Translate again"
   }
 }

@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 // "PDF indir": sunucu PDF'i üretip Storage'a yükler (daha önce üretildiyse
-// tekrar üretmez) ve kısa süreli imzalı bir indirme adresi döner.
+// tekrar üretmez) ve kısa süreli imzalı bir indirme adresi döner. PDF arayüz
+// dilindedir; her dil ayrı dosyadır.
 
 export default function PdfDownloadButton({ reportId }: { reportId: string }) {
   const t = useTranslations("ReportPage.pdf");
+  const locale = useLocale();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
 
@@ -18,7 +20,11 @@ export default function PdfDownloadButton({ reportId }: { reportId: string }) {
     setPending(true);
     setError(false);
     try {
-      const response = await fetch(`/api/reports/${reportId}/pdf`, { method: "POST" });
+      const response = await fetch(`/api/reports/${reportId}/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale }),
+      });
       const body = (await response.json().catch(() => null)) as { url?: string } | null;
       if (!response.ok || !body?.url) throw new Error("pdf");
       window.location.assign(body.url);

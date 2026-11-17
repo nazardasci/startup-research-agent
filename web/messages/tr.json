@@ -440,5 +440,11 @@
   "ReportsPage": {
     "title": "Raporlar",
     "description": "Ön raporların ve detaylı raporların, en yenisi üstte."
+  },
+  "ReportTranslation": {
+    "translating": "Rapor Türkçeye çevriliyor…",
+    "translatingBody": "Rapor başka bir dilde üretildi. Çeviri bir iki dakika sürebilir; kaydedilir, bir sonraki açılışta beklemezsiniz.",
+    "failed": "Rapor çevrilemedi; orijinal dilinde gösteriliyor.",
+    "retry": "Yeniden çevir"
   }
 }

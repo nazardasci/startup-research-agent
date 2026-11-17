@@ -7,6 +7,7 @@ import {
   type PreliminaryReport,
   type Source,
 } from "@sra/shared";
+import { localizeContent, type ReportLocale } from "../reports/localize.ts";
 
 // İlerleme ekranının saf (React'siz) yardımcıları: veritabanı satırlarını
 // normalleştirme, Realtime/yenileme sonuçlarını birleştirme, kart özetleri.
@@ -20,7 +21,7 @@ export const AGENTS = ["market", "competitors", "patents", "grants"] as const sa
 // Bütçe ve maliyet arayüzde gösterilmez (sınırı worker uygular); bu yüzden okunmaz.
 export const JOB_COLUMNS = "id, type, status, created_at, started_at, finished_at";
 export const RUN_COLUMNS = "agent, status, output, duration_s, updated_at";
-export const REPORT_COLUMNS = "id, job_id, score, content, created_at";
+export const REPORT_COLUMNS = "id, job_id, score, content, translations, created_at";
 
 export type JobSnapshot = {
   id: string;
@@ -112,22 +113,32 @@ export type ReportSnapshot = {
   /** Kodun hesapladığı toplam puan (reports.score) */
   score: number;
   band: ScoreBand;
+  /** Arayüz dilindeki içerik (çeviri yoksa orijinal) */
   content: PreliminaryReport;
+  /** Rapor arayüz dilinde değil ve çevirisi henüz yok */
+  needsTranslation: boolean;
   created_at: string;
 };
 
-/** reports satırı; içerik şemaya uymuyorsa ya da puan yoksa null (kart gösterilmez) */
-export function toReport(row: Record<string, unknown> | null | undefined): ReportSnapshot | null {
+/**
+ * reports satırı; içerik şemaya uymuyorsa ya da puan yoksa null (kart gösterilmez).
+ * locale verilirse içerik o dilde döner (reports.translations önbelleği).
+ */
+export function toReport(row: Record<string, unknown> | null | undefined, locale?: ReportLocale): ReportSnapshot | null {
   if (!row || row.score == null) return null;
   const parsed = PreliminaryReportSchema.safeParse(row.content);
   if (!parsed.success) return null;
+  const local = locale
+    ? localizeContent(parsed.data, row.translations, locale, PreliminaryReportSchema)
+    : { content: parsed.data, needsTranslation: false };
   const score = num(row.score);
   return {
     id: String(row.id),
     job_id: (row.job_id as string | null) ?? null,
     score,
     band: scoreBand(score),
-    content: parsed.data,
+    content: local.content,
+    needsTranslation: local.needsTranslation,
     created_at: String(row.created_at),
   };
 }

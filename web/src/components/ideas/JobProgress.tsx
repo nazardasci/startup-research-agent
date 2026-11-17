@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -18,11 +18,13 @@ import {
 import type { AgentName } from "@sra/shared";
 import { DecisionArea, type DecisionState } from "@/components/ideas/DecisionPanel";
 import PreliminaryReportCard from "@/components/ideas/PreliminaryReportCard";
+import ReportTranslator from "@/components/reports/ReportTranslator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import type { ReportLocale } from "@/lib/reports/localize";
 import { createClient } from "@/lib/supabase/client";
 import {
   AGENTS,
@@ -94,6 +96,7 @@ export default function JobProgress({
 }) {
   const page = useTranslations("IdeaDetailPage");
   const t = useTranslations("IdeaDetailPage.progress");
+  const locale = useLocale() as ReportLocale;
   const [job, setJob] = useState(initialJob);
   const [runs, setRuns] = useState(initialRuns);
   const [report, setReport] = useState(initialReport);
@@ -140,7 +143,7 @@ export default function JobProgress({
       if (cancelled) return;
       if (reportResult?.data) {
         if (deep) setFullReportId(String(reportResult.data.id));
-        else setReport(toReport(reportResult.data));
+        else setReport(toReport(reportResult.data, locale));
       }
       const failed = Boolean(jobResult.error || runsResult.error || reportResult?.error);
       if (failed) console.warn("[JobProgress] durum okunamadı", jobResult.error ?? runsResult.error);
@@ -193,7 +196,17 @@ export default function JobProgress({
       stopPolling();
       void supabase.removeChannel(channel);
     };
-  }, [jobId, terminal, deep]);
+  }, [jobId, terminal, deep, locale]);
+
+  // Ön rapor arayüz dilinde değilse çevrilir; bitince çeviri okunur
+  const reloadReport = useCallback(async () => {
+    if (!report) return;
+    const { data, error } = await createClient().from("reports").select(REPORT_COLUMNS).eq("id", report.id).maybeSingle();
+    if (error || !data) throw new Error("report");
+    const next = toReport(data, locale);
+    if (!next || next.needsTranslation) throw new Error("translation");
+    setReport(next);
+  }, [report, locale]);
 
   const duration = (seconds: number | null) => {
     if (seconds == null) return t("noValue");
@@ -277,9 +290,7 @@ export default function JobProgress({
       )}
 
       {!deep && report && decision && (
-        <PreliminaryReportCard report={report}>
-          <DecisionArea reportId={report.id} pivots={report.content.pivots} decision={decision} />
-        </PreliminaryReportCard>
+        <PreliminaryCard report={report} reload={reloadReport} decision={decision} />
       )}
 
       <h2 className="sr-only">{t("agentsHeading")}</h2>
@@ -397,5 +408,27 @@ function AgentCard({
         </div>
       )}
     </li>
+  );
+}
+
+function PreliminaryCard({
+  report,
+  reload,
+  decision,
+}: {
+  report: ReportSnapshot;
+  reload: () => Promise<void>;
+  decision: DecisionState;
+}) {
+  const card = (
+    <PreliminaryReportCard report={report}>
+      <DecisionArea reportId={report.id} pivots={report.content.pivots} decision={decision} />
+    </PreliminaryReportCard>
+  );
+  if (!report.needsTranslation) return card;
+  return (
+    <ReportTranslator key={report.id} reportId={report.id} onDone={reload}>
+      {card}
+    </ReportTranslator>
   );
 }

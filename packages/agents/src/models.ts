@@ -268,6 +268,8 @@ export function getModel(
   onFallback: FallbackListener = logFallback,
   onUsage?: UsageListener,
   onRetry?: RetryListener,
+  /** Zincir ayarı (ör. kullanıcı beklerken kısa deneme süresi) */
+  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> = {},
 ): AgentModel {
   const gemini = withUsage(geminiModel(env), onUsage);
   if (resolveProvider(role, env) === "google") {
@@ -278,7 +280,7 @@ export function getModel(
         { model: withUsage(geminiModel(env, true), onUsage), retries: 2 },
         { model: withUsage(groqModel(env), onUsage), retries: 2 },
       ],
-      { onFallback, onRetry },
+      { ...chain, onFallback, onRetry },
     );
   }
   return withFallback(withUsage(groqModel(env), onUsage), gemini, onFallback);

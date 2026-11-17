@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
 import ActionNote from "@/components/app/ActionNote";
 import PageHeader from "@/components/app/PageHeader";
@@ -8,6 +8,7 @@ import Loading from "@/components/Loading";
 import JobProgress from "@/components/ideas/JobProgress";
 import { improveRoundsLeft } from "@/lib/ideas/decision";
 import { JOB_COLUMNS, mergeRuns, REPORT_COLUMNS, RUN_COLUMNS, toJob, toReport, toRun } from "@/lib/jobs/progress";
+import type { ReportLocale } from "@/lib/reports/localize";
 import { createClient } from "@/lib/supabase/server";
 
 // Fikir detayı: başlık, son versiyonun tarama işinin canlı ilerlemesi, ön rapor
@@ -81,7 +82,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   if (deepRunsError || fullError) throw new Error("Derin araştırma durumu yüklenemedi");
   const fullReportId = fullRow ? String(fullRow.id) : null;
   const runs = mergeRuns({}, (runRows ?? []).map(toRun));
-  const report = toReport(reportRow);
+  const report = toReport(reportRow, (await getLocale()) as ReportLocale);
 
   const { data: decisionRow } = report
     ? await supabase.from("decisions").select("id").eq("report_id", report.id).maybeSingle()

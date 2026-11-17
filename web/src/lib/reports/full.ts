@@ -1,17 +1,24 @@
 import "server-only";
 import { FullReportSchema, type FullReport } from "@sra/shared";
+import { localizeContent, pdfPathFor, type ReportLocale } from "@/lib/reports/localize";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
 import { createClient } from "@/lib/supabase/server";
 
 // Detaylı rapor (reports, kind "full"): sayfa ve PDF route'u aynı okumayı kullanır.
 // RLS: kullanıcı sadece kendi fikrinin raporunu okur.
+// İçerik arayüz dilinde döner (önbellekteki çeviri); çeviri yoksa orijinal
+// döner ve needsTranslation true olur.
 
 export type FullReportRecord = {
   id: string;
   kind: "full";
   score: number;
   band: ScoreBand;
+  /** Arayüz dilindeki içerik (çeviri yoksa orijinal) */
   content: FullReport;
+  /** Rapor bu dilde değil ve çevirisi henüz yok */
+  needsTranslation: boolean;
+  /** Bu dilin PDF'i (reports.pdf_paths[locale]) */
   pdfPath: string | null;
   createdAt: string;
   ideaId: string;
@@ -28,16 +35,17 @@ type Row = {
   kind: string;
   score: number | string | null;
   content: unknown;
-  pdf_path: string | null;
+  translations: unknown;
+  pdf_paths: unknown;
   created_at: string;
   idea_versions: { idea_id: string; ideas: { title: string } | null } | null;
 };
 
-export async function getReport(id: string): Promise<ReportLookup> {
+export async function getReport(id: string, locale: ReportLocale): Promise<ReportLookup> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("reports")
-    .select("id, kind, score, content, pdf_path, created_at, idea_versions ( idea_id, ideas ( title ) )")
+    .select("id, kind, score, content, translations, pdf_paths, created_at, idea_versions ( idea_id, ideas ( title ) )")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error("Rapor yüklenemedi");
@@ -47,6 +55,7 @@ export async function getReport(id: string): Promise<ReportLookup> {
   const parsed = FullReportSchema.safeParse(row.content);
   if (row.kind !== "full" || row.score === null || !parsed.success) return { status: "notFound" };
   const score = Number(row.score);
+  const local = localizeContent(parsed.data, row.translations, locale, FullReportSchema);
   return {
     status: "full",
     report: {
@@ -54,8 +63,9 @@ export async function getReport(id: string): Promise<ReportLookup> {
       kind: "full",
       score,
       band: getScoreBand(score),
-      content: parsed.data,
-      pdfPath: row.pdf_path,
+      content: local.content,
+      needsTranslation: local.needsTranslation,
+      pdfPath: pdfPathFor(row.pdf_paths, locale),
       createdAt: row.created_at,
       ideaId: row.idea_versions.idea_id,
       ideaTitle: row.idea_versions.ideas?.title ?? "",
@@ -71,4 +81,3 @@ export function hostOf(url: string): string {
     return url;
   }
 }
-
