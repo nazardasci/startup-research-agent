@@ -11,6 +11,7 @@ import {
 } from "@sra/shared";
 import type { DefineLocale } from "../define.ts";
 import { generateObjectInLanguage, languageInstruction } from "../language.ts";
+import { gatherSourcesAgentically } from "./agentic.ts";
 import { getModel, type AgentModel } from "../models.ts";
 import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
@@ -48,6 +49,8 @@ export type ScanAgentDeps = {
   search?: SearchFn;
   signal?: AbortSignal;
   now?: () => Date;
+  /** Model kendi arama sorgularini secer (su an sadece market ajani). */
+  agentic?: boolean;
 };
 
 export type ScanAgentResult = {
@@ -376,13 +379,34 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   const queries = agentQueries(input.agent, input.definition, mode);
   const maxResults = mode === "deep" ? DEEP_MAX_RESULTS : SCAN_MAX_RESULTS;
 
-  const settled = await Promise.allSettled(
+  // Market ajani: model aramalarini kendisi secer. Hata olursa ya da kaynak gelmezse sabit sorgulara donulur.
+  let agenticSources: Source[] = [];
+  if (deps.agentic && input.agent === "market") {
+    try {
+      agenticSources = await gatherSourcesAgentically({
+        model: deps.model ?? getModel("fast"),
+        search,
+        task: spec.task,
+        queryHints: queries,
+        idPrefix: spec.idPrefix,
+        includeDomains: spec.includeDomains,
+        maxSearches: mode === "deep" ? 4 : 3,
+        maxResults,
+        signal: deps.signal,
+      });
+    } catch (error) {
+      if (deps.signal?.aborted) throw error;
+      agenticSources = [];
+    }
+  }
+
+  const settled: PromiseSettledResult<Source[]>[] = agenticSources.length ? [] : await Promise.allSettled(
     queries.map((q) =>
       abortable(search(q, { maxResults, includeDomains: spec.includeDomains }), deps.signal),
     ),
   );
   const failed = settled.flatMap((r, i) => (r.status === "rejected" ? [{ query: queries[i], reason: r.reason }] : []));
-  if (failed.length === settled.length) {
+  if (settled.length > 0 && failed.length === settled.length) {
     throw new Error(`${input.agent}: tüm aramalar başarısız`, { cause: failed[0].reason });
   }
   const errors = failed.map((f) => msg.searchFailed(f.query));
@@ -390,6 +414,10 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   // İki aramanın sonuçları birleşir, aynı adres tek kaynak olur, id'ler yeniden verilir
   const seen = new Set<string>();
   const sources: Source[] = [];
+  for (const s of agenticSources) {
+    seen.add(s.url);
+    sources.push(s);
+  }
   for (const r of settled) {
     if (r.status !== "fulfilled") continue;
     for (const s of r.value) {

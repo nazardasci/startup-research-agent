@@ -25,7 +25,7 @@ const store = createSupabaseStore(db);
 const deps: ScanJobDeps = {
   store,
   log,
-  runAgent: runScanAgent,
+  runAgent: (input, agentDeps) => runScanAgent(input, { ...agentDeps, agentic: true }),
   search: searchWeb,
   makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runPreliminary: runPreliminaryAgent,
