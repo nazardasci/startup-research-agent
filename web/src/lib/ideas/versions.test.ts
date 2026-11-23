@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Criterion, IdeaDefinition, ReportFlag } from "@sra/shared";
-import { improveRoundsLeft, isDailyLimitReached } from "./decision.ts";
+import { MAX_IMPROVE_ROUNDS, improveRoundsLeft, isDailyLimitReached } from "./decision.ts";
 import { compareReports, definitionChanges, pivotReasons } from "./versions.ts";
 
 // Bütün puanlar ve metinler ÖRNEKTİR.
@@ -95,6 +95,7 @@ test("pivot gerekçesi: bağ yoksa uydurmaz, en zayıf kriteri işaretler", () =
 });
 
 test("tur ve günlük limit sınırları", () => {
+  assert.equal(MAX_IMPROVE_ROUNDS, 2); // docs/database.md: en fazla 2 tur
   assert.deepEqual([0, 1, 2, 3].map(improveRoundsLeft), [2, 1, 0, 0]);
   assert.equal(isDailyLimitReached(2, 3), false);
   assert.equal(isDailyLimitReached(3, 3), true);
