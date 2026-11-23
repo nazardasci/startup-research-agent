@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfDayIso } from "@/lib/ideas/day";
+import { isDailyLimitReached } from "@/lib/ideas/decision";
 
 // İş (jobs) açmanın ortak kuralları: /api/ideas (ilk tarama) ve
 // /api/ideas/[id]/decision (iyileştirme taraması, derin araştırma).
@@ -32,7 +33,7 @@ export async function checkDailyQuota(supabase: SupabaseClient, userId: string, 
     supabase.from("jobs").select("id", { count: "exact", head: true }).gte("created_at", startOfDayIso(new Date())),
   ]);
   if (profileError || countError || count === null || !profile) return { ok: false, error: "createFailed" };
-  if (count >= profile.daily_report_limit) return { ok: false, error: "dailyLimit", limit: profile.daily_report_limit };
+  if (isDailyLimitReached(count, profile.daily_report_limit)) return { ok: false, error: "dailyLimit", limit: profile.daily_report_limit };
   return { ok: true, reportLanguage: locale ?? (profile.report_language === "en" ? "en" : "tr") };
 }
 

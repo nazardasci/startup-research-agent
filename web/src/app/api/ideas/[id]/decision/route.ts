@@ -3,6 +3,8 @@ import { IdeaDefinitionSchema, type IdeaDefinition } from "@sra/shared";
 import { z } from "zod";
 import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type Locale } from "@/lib/ideas/jobs";
 import { MAX_IMPROVE_ROUNDS } from "@/lib/ideas/decision";
+import { definitionChanges } from "@/lib/ideas/versions";
+import { isTerminal } from "@/lib/jobs/progress";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 //   improve -> pivot ya da serbest metinden yeni tanım (tanım adımı, Groq) ->
 //              yeni idea_version + yeni scan işi; en fazla 2 tur (ideas.improve_rounds)
 //   accept  -> decisions + ideas.status "accepted" + "deep" iş kuyruğa
+//   retry   -> son versiyonun taraması rapor üretemediyse aynı versiyona yeni
+//              scan işi (karar yazılmaz, iyileştirme turu harcanmaz)
 // Karar sadece fikrin son versiyonunun ön raporu için ve bir kez verilir
 // (decisions_report_id_key). Önce karar yazılır (kilit gibi); sonraki adım
 // başarısız olursa karar ve yeni kayıtlar service role ile geri alınır.
@@ -25,6 +29,7 @@ const BodySchema = z.discriminatedUnion("choice", [
     locale: z.enum(["tr", "en"]),
     change: z.string().trim().min(3).max(1000),
   }),
+  z.object({ choice: z.literal("retry"), locale: z.enum(["tr", "en"]) }),
 ]);
 
 export type DecisionError =
@@ -35,6 +40,8 @@ export type DecisionError =
   | "noRoundsLeft"
   | "dailyLimit"
   | "improveFailed"
+  | "noChange"
+  | "scanRunning"
   | "failed";
 
 function fail(error: DecisionError, status: number, extra: Record<string, unknown> = {}) {
@@ -100,6 +107,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !z.uuid().safeParse(ideaId).success) return fail("invalidInput", 400);
   const body = parsed.data;
+  if (body.choice === "retry") return retryScan(supabase, ideaId, userId, body.locale);
 
   // RLS: sadece kendi fikri, versiyonları ve raporları okunur
   const [{ data: idea }, { data: latest }, { data: report }] = await Promise.all([
@@ -182,6 +190,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
       });
       if (result.status !== "definition") return fail("improveFailed", 422);
       definition = result.definition;
+      // Tanım aynı kaldıysa tur ve tarama hakkı boşa gitmesin
+      if (definitionChanges(current.data, definition).length === 0) return fail("noChange", 422);
     } catch (error) {
       console.error("[decision] improve define failed:", JSON.stringify(describeError(error)));
       return fail("improveFailed", 502);
@@ -196,7 +206,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
       .single();
     if (versionError || !version) {
       await undoDecision(decision.id);
-      return fail(versionError?.code === UNIQUE_VIOLATION ? "alreadyDecided" : "failed", 500);
+      return versionError?.code === UNIQUE_VIOLATION ? fail("alreadyDecided", 409) : fail("failed", 500);
     }
     const [{ error: approveError }, { error: jobError }, { error: roundError }] = await Promise.all([
       admin.from("idea_versions").update({ approved_at: new Date().toISOString() }).eq("id", version.id),
@@ -213,6 +223,56 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
     return Response.json({ ok: true }, { status: 201 });
   } catch (error) {
     console.error("[decision] failed:", JSON.stringify(describeError(error)));
+    return fail("failed", 500);
+  }
+}
+
+/** Rapor üretemeyen son taramayı yeniler; fikir bu durumda karar verilemeden kilitli kalırdı */
+async function retryScan(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ideaId: string,
+  userId: string,
+  locale: Locale,
+) {
+  try {
+    const [{ data: idea }, { data: latest }] = await Promise.all([
+      supabase.from("ideas").select("status").eq("id", ideaId).maybeSingle(),
+      supabase
+        .from("idea_versions")
+        .select("id, jobs ( id, type, status, created_at )")
+        .eq("idea_id", ideaId)
+        .order("version_no", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (!idea || !latest) return fail("notFound", 404);
+    if (idea.status !== "draft") return fail("alreadyDecided", 409);
+    const scans = (latest.jobs as { id: string; type: string; status: string; created_at: string }[])
+      .filter((job) => job.type === "scan")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    if (!scans.length) return fail("notFound", 404);
+    if (scans.some((job) => !isTerminal(job.status))) return fail("scanRunning", 409);
+    const { data: report } = await supabase
+      .from("reports")
+      .select("id")
+      .eq("job_id", scans[0].id)
+      .eq("kind", "preliminary")
+      .maybeSingle();
+    if (report) return fail("alreadyDecided", 409);
+
+    const quota = await checkDailyQuota(supabase, userId, locale);
+    if (!quota.ok) {
+      return quota.error === "dailyLimit" ? fail("dailyLimit", 429, { limit: quota.limit }) : fail("failed", 500);
+    }
+    const { error } = await insertJob(
+      createAdminClient(),
+      { idea_version_id: latest.id, type: "scan", budget_usd: SCAN_BUDGET_USD },
+      quota.reportLanguage,
+    );
+    if (error) return fail("failed", 500);
+    return Response.json({ ok: true }, { status: 201 });
+  } catch (error) {
+    console.error("[decision] retry failed:", JSON.stringify(describeError(error)));
     return fail("failed", 500);
   }
 }

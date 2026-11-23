@@ -318,11 +318,11 @@
       "improve": "Improve",
       "accept": "Accept",
       "roundsLeft": "{count, plural, one {# improvement round left.} other {# improvement rounds left.}}",
-      "noRoundsLeft": "You have used all improvement rounds (at most 2).",
+      "noRoundsLeft": "You have used both improvement rounds. You can accept or reject this version.",
       "rejectConfirm": "The idea will be archived and your decision saved for this report. Are you sure?",
       "rejectYes": "Yes, reject",
       "cancel": "Cancel",
-      "improveLegend": "Pick a pivot suggestion or describe your own change.",
+      "improveLegend": "Pick a pivot suggestion or write your own change. Each suggestion shows the related criterion and its rationale from the report.",
       "customOption": "My own change",
       "customLabel": "What should change in the idea?",
       "customPlaceholder": "E.g. focus only on students at my own university",
@@ -341,10 +341,18 @@
         "noRoundsLeft": "You have used all improvement rounds (at most 2).",
         "dailyLimit": "You have used today's scans ({limit}). You can try again tomorrow.",
         "improveFailed": "We couldn't build a new definition from this change. Try wording it differently.",
-        "failed": "Your decision couldn't be saved. Try again."
+        "failed": "Your decision couldn't be saved. Try again.",
+        "noChange": "This change did not alter the definition, so no round was used. Try a more specific change.",
+        "scanRunning": "A scan is already running for this version. Refresh the page."
       },
       "acceptedReadyTitle": "You accepted this idea.",
-      "acceptedReadyBody": "The detailed report is ready; open it with the button above."
+      "acceptedReadyBody": "The detailed report is ready; open it with the button above.",
+      "improveTitle": "Improve the idea",
+      "pivotLinked": "Related criterion: {criterion} ({value}/5)",
+      "pivotWeakest": "Not tied to a specific criterion. The report's weakest criterion: {criterion} ({value}/5)",
+      "retryTitle": "This scan did not produce a report.",
+      "retryBody": "You can scan this version again. It counts toward your daily limit but does not use an improvement round.",
+      "retry": "Retry the scan"
     },
     "jobBodyDeep": {
       "queued": "The deep research is in the queue. You'll see progress here once the agents start.",
@@ -352,6 +360,47 @@
       "done": "The deep research and the detailed report are complete.",
       "partial": "Part of the deep research was completed; missing sections are noted in the report.",
       "failed": "The deep research couldn't be completed."
+    },
+    "versions": {
+      "title": "Version history",
+      "tabs": "Idea versions",
+      "tab": "v{number}",
+      "score": "Score",
+      "band": "Band",
+      "decision": "Decision",
+      "noScore": "No score",
+      "noBand": "None",
+      "change": "Requested change",
+      "definition": "Show definition",
+      "noDefinition": "This version's definition could not be read.",
+      "empty": "Not specified",
+      "noDecision": "No decision yet",
+      "scanning": "Scan in progress",
+      "noReport": "No report produced",
+      "choice": {
+        "reject": "Rejected",
+        "improve": "Improved",
+        "accept": "Accepted"
+      },
+      "date": "Date"
+    },
+    "compare": {
+      "title": "v{from} → v{to} comparison",
+      "total": "Total score",
+      "criteria": "By criterion",
+      "up": "up {value}",
+      "down": "down {value}",
+      "same": "No change",
+      "flagsAdded": "Flags added",
+      "flagsRemoved": "Flags removed",
+      "noFlagChange": "Flags did not change.",
+      "pivot": "Pivot summary",
+      "changes": "What changed in the definition",
+      "noChanges": "The definition fields did not change.",
+      "before": "Before",
+      "after": "After",
+      "empty": "Not specified",
+      "evidenceNote": "Some agents returned no result in at least one of these reports. Part of the score difference may come from missing evidence rather than the change to the idea."
     }
   },
   "ReportPage": {

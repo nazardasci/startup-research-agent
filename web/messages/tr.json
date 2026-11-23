@@ -318,11 +318,11 @@
       "improve": "İyileştir",
       "accept": "Kabul et",
       "roundsLeft": "{count, plural, one {# iyileştirme turun kaldı.} other {# iyileştirme turun kaldı.}}",
-      "noRoundsLeft": "İyileştirme hakkın doldu (en fazla 2 tur).",
+      "noRoundsLeft": "İki iyileştirme turunu da kullandın. Bu sürümü kabul edebilir ya da eleyebilirsin.",
       "rejectConfirm": "Fikir arşivlenecek ve bu rapor için karar kaydedilecek. Emin misin?",
       "rejectYes": "Evet, ele",
       "cancel": "Vazgeç",
-      "improveLegend": "Bir pivot önerisi seç ya da kendi değişikliğini yaz.",
+      "improveLegend": "Bir pivot önerisi seç ya da kendi değişikliğini yaz. Her önerinin altında rapordaki ilgili kriter ve gerekçesi var.",
       "customOption": "Kendi önerim",
       "customLabel": "Fikirde ne değişsin?",
       "customPlaceholder": "Örn. sadece kendi üniversitemdeki öğrencilere odaklan",
@@ -341,10 +341,18 @@
         "noRoundsLeft": "İyileştirme hakkın doldu (en fazla 2 tur).",
         "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
         "improveFailed": "Değişikliğe göre yeni tanım çıkaramadık. Başka bir ifadeyle tekrar dene.",
-        "failed": "Kararın kaydedilemedi. Tekrar dene."
+        "failed": "Kararın kaydedilemedi. Tekrar dene.",
+        "noChange": "Bu değişiklik tanımı değiştirmedi, tur harcanmadı. Daha somut bir değişiklik yaz.",
+        "scanRunning": "Bu sürüm için bir tarama zaten sürüyor. Sayfayı yenile."
       },
       "acceptedReadyTitle": "Bu fikri kabul ettin.",
-      "acceptedReadyBody": "Detaylı rapor hazır; yukarıdaki butonla açabilirsin."
+      "acceptedReadyBody": "Detaylı rapor hazır; yukarıdaki butonla açabilirsin.",
+      "improveTitle": "Fikri iyileştir",
+      "pivotLinked": "İlgili kriter: {criterion} ({value}/5)",
+      "pivotWeakest": "Belirli bir kritere bağlanamadı. Raporun en zayıf kriteri: {criterion} ({value}/5)",
+      "retryTitle": "Bu tarama rapor üretemedi.",
+      "retryBody": "Aynı sürümü yeniden tarayabilirsin. Günlük hakkından düşer, iyileştirme turu harcamaz.",
+      "retry": "Taramayı yeniden dene"
     },
     "jobBodyDeep": {
       "queued": "Derin araştırma sırada. Ajanlar başladığında ilerlemeyi burada göreceksin.",
@@ -352,6 +360,47 @@
       "done": "Derin araştırma ve detaylı rapor tamamlandı.",
       "partial": "Derin araştırmanın bir kısmı tamamlandı; eksik kalan bölümler raporda belirtildi.",
       "failed": "Derin araştırma tamamlanamadı."
+    },
+    "versions": {
+      "title": "Sürüm geçmişi",
+      "tabs": "Fikir sürümleri",
+      "tab": "v{number}",
+      "score": "Puan",
+      "band": "Bant",
+      "decision": "Karar",
+      "noScore": "Puan yok",
+      "noBand": "Yok",
+      "change": "İstenen değişiklik",
+      "definition": "Tanımı göster",
+      "noDefinition": "Bu sürümün tanımı okunamadı.",
+      "empty": "Belirtilmedi",
+      "noDecision": "Karar verilmedi",
+      "scanning": "Tarama sürüyor",
+      "noReport": "Rapor üretilemedi",
+      "choice": {
+        "reject": "Elendi",
+        "improve": "İyileştirildi",
+        "accept": "Kabul edildi"
+      },
+      "date": "Tarih"
+    },
+    "compare": {
+      "title": "v{from} → v{to} karşılaştırması",
+      "total": "Toplam puan",
+      "criteria": "Kriter bazında",
+      "up": "{value} arttı",
+      "down": "{value} azaldı",
+      "same": "Değişmedi",
+      "flagsAdded": "Eklenen bayraklar",
+      "flagsRemoved": "Kalkan bayraklar",
+      "noFlagChange": "Bayraklar değişmedi.",
+      "pivot": "Pivot özeti",
+      "changes": "Tanımda değişenler",
+      "noChanges": "Tanım alanları değişmedi.",
+      "before": "Önce",
+      "after": "Sonra",
+      "empty": "Belirtilmedi",
+      "evidenceNote": "Bu raporlardan en az birinde bazı ajanlar sonuç veremedi. Puan farkının bir kısmı fikirdeki değişimden değil, eksik kanıttan kaynaklanıyor olabilir."
     }
   },
   "ReportPage": {

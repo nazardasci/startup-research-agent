@@ -16,13 +16,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AgentName } from "@sra/shared";
-import { DecisionArea, type DecisionState } from "@/components/ideas/DecisionPanel";
+import { DecisionArea, RetryScan, type DecisionState } from "@/components/ideas/DecisionPanel";
 import PreliminaryReportCard from "@/components/ideas/PreliminaryReportCard";
+import VersionComparison, { type ComparisonBase } from "@/components/ideas/VersionComparison";
 import ReportTranslator from "@/components/reports/ReportTranslator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Link, useRouter } from "@/i18n/navigation";
+import { pivotReasons } from "@/lib/ideas/versions";
 import { cn } from "@/lib/utils";
 import type { ReportLocale } from "@/lib/reports/localize";
 import { createClient } from "@/lib/supabase/client";
@@ -86,6 +88,7 @@ export default function JobProgress({
   initialRunTexts = {},
   decision,
   versionNo,
+  comparison,
 }: {
   initialJob: JobSnapshot;
   initialRuns: Runs;
@@ -96,6 +99,8 @@ export default function JobProgress({
   initialRunTexts?: Record<string, string>;
   decision?: DecisionState;
   versionNo: number | null;
+  /** Önceki sürüm: yeni ön rapor gelince karşılaştırma kartı */
+  comparison?: ComparisonBase;
 }) {
   const page = useTranslations("IdeaDetailPage");
   const t = useTranslations("IdeaDetailPage.progress");
@@ -332,6 +337,12 @@ export default function JobProgress({
         </Link>
       )}
 
+      {!deep && terminal && !report && decision?.ideaStatus === "draft" && <RetryScan ideaId={decision.ideaId} />}
+
+      {!deep && report && comparison && versionNo != null && (
+        <VersionComparison base={comparison} report={report} versionNo={versionNo} />
+      )}
+
       {!deep && report && decision && (
         <PreliminaryCard report={report} reload={reloadReport} decision={decision} />
       )}
@@ -468,7 +479,7 @@ function PreliminaryCard({
 }) {
   const card = (
     <PreliminaryReportCard report={report}>
-      <DecisionArea reportId={report.id} pivots={report.content.pivots} decision={decision} />
+      <DecisionArea reportId={report.id} reasons={pivotReasons(report.content)} decision={decision} />
     </PreliminaryReportCard>
   );
   if (!report.needsTranslation) return card;
