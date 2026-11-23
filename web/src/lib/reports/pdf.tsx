@@ -1,9 +1,7 @@
 import "server-only";
-import { join } from "node:path";
 import {
   Circle,
   Document,
-  Font,
   Link,
   Page,
   Path,
@@ -32,6 +30,7 @@ import tr from "../../../messages/tr.json";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 import { reportHighlights } from "@/lib/reports/highlights";
 import { officialUrl } from "@/lib/reports/links";
+import { PDF_FONT_FAMILY, preparePdfFonts } from "@/lib/reports/pdf-fonts";
 import { pdfText, ringArc, samePages, shortUrl, type SectionPages } from "@/lib/reports/pdf-layout";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
 
@@ -44,17 +43,6 @@ import { getScoreBand, type ScoreBand } from "@/lib/score";
 //   Altbilgi: fikir adı ve "x / y". Üstbilgi yok.
 // Etiketler raporun dilinde (tr.json / en.json), metinler rapordan aynen; yeni
 // sayı üretilmez. Türkçe karakterler için Noto Sans TTF gömülür (public/fonts).
-
-const FONT_DIR = join(process.cwd(), "public", "fonts");
-Font.register({
-  family: "Noto Sans",
-  fonts: [
-    { src: join(FONT_DIR, "NotoSans-Regular.ttf") },
-    { src: join(FONT_DIR, "NotoSans-Bold.ttf"), fontWeight: 700 },
-  ],
-});
-// Sözcükleri bölme (Türkçe için yanlış tirelemeyi önler)
-Font.registerHyphenationCallback((word) => [word]);
 
 const MESSAGES = { tr, en } as const;
 type Locale = keyof typeof MESSAGES;
@@ -74,7 +62,7 @@ const MISSING = "#b91c1c";
 const BAND: Record<ScoreBand, string> = { good: "#047857", medium: "#b45309", weak: "#b91c1c" };
 
 const s = StyleSheet.create({
-  page: { paddingTop: 48, paddingBottom: 60, paddingHorizontal: 48, fontFamily: "Noto Sans", fontSize: 10, color: INK, lineHeight: 1.5 },
+  page: { paddingTop: 48, paddingBottom: 60, paddingHorizontal: 48, fontFamily: PDF_FONT_FAMILY, fontSize: 10, color: INK, lineHeight: 1.5 },
   footer: {
     position: "absolute",
     bottom: 26,
@@ -87,7 +75,9 @@ const s = StyleSheet.create({
     fontSize: 8,
     color: FAINT,
   },
-  footerPage: { position: "absolute", bottom: 26, left: 48, right: 48, paddingTop: 6, fontSize: 8, color: FAINT, textAlign: "right" },
+  footerPage: { position: "absolute", bottom: 34, right: 48, width: 56 },
+  // Sayfadan miras kalan lineHeight, render ile üretilen Text'i hiç çizdirmiyor
+  footerPageText: { fontSize: 8, lineHeight: 1, color: FAINT, textAlign: "right" },
   brand: { fontSize: 9, color: FAINT, marginBottom: 44 },
   coverKind: { fontSize: 10.5, color: LINK, fontWeight: 700, marginBottom: 6 },
   coverTitle: { fontSize: 27, fontWeight: 700, lineHeight: 1.2, marginBottom: 8 },
@@ -749,10 +739,14 @@ function Footer({ title, landscape = false }: { title: string; landscape?: boole
       <Text style={[s.footer, landscape ? { left: 36, right: 36, bottom: 18 } : {}]} fixed>
         {pdfText(title).slice(0, 80)}
       </Text>
-      <Text
-        style={[s.footerPage, landscape ? { left: 36, right: 36, bottom: 18 } : {}]}
+      <View
+        style={[s.footerPage, landscape ? { right: 36, bottom: 26 } : {}]}
         fixed
-        render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
+        render={(props) => {
+          // View tipi totalPages'i bildirmiyor; çalışma anında geliyor
+          const { pageNumber, totalPages } = props as typeof props & { totalPages: number };
+          return <Text style={s.footerPageText}>{`${pageNumber} / ${totalPages}`}</Text>;
+        }}
       />
     </>
   );
@@ -899,6 +893,7 @@ const MAX_PASSES = 3;
  * numaraları oturana kadar yeniden çizer (normalde iki geçiş).
  */
 export async function renderReportPdf(report: FullReportRecord): Promise<Buffer> {
+  await preparePdfFonts();
   let pages: SectionPages = {};
   let buffer: Buffer | null = null;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
