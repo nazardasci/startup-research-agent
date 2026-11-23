@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon } from "lucide-react";
+import CriterionBar from "@/components/CriterionBar";
 import ScoreRing from "@/components/ScoreRing";
 import { linksForIds, type ReportSnapshot, type SourceLink } from "@/lib/jobs/progress";
 import { SCORE_WEIGHTS } from "@/lib/score";
@@ -19,19 +20,23 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
 
   return (
     <section aria-labelledby="report-title" className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-6">
-        <div className="flex max-w-prose flex-col gap-2">
-          <h2 id="report-title" className="font-heading text-lg font-semibold text-foreground">
-            {t("title")}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t("scoreNote")}</p>
-        </div>
+      <h2 id="report-title" className="font-heading text-xl font-semibold text-foreground">
+        {t("title")}
+      </h2>
+      <div className="grid gap-6 border-b border-border pb-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-8">
         <ScoreRing score={report.score} />
+        <div className="flex max-w-[72ch] flex-col gap-1.5 sm:border-l sm:border-border sm:pl-8">
+          <h3 className="text-sm text-muted-foreground">
+            {t("recommendation")}:{" "}
+            <span className="font-heading text-base font-semibold text-foreground">{t(`choice.${content.recommendation}`)}</span>
+          </h3>
+          <p className="leading-relaxed text-foreground">{content.recommendation_rationale}</p>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-muted-foreground">{t("summary")}</h3>
-        <p className="max-w-prose text-foreground">{content.summary}</p>
+        <p className="max-w-[72ch] text-foreground">{content.summary}</p>
         {content.missing_agents.length > 0 && (
           <p className="text-sm text-muted-foreground">
             {t("missingAgents", {
@@ -83,19 +88,14 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
             const links = linksForIds(content.sources, score.source_ids);
             return (
               <li key={score.criterion} className="flex flex-col gap-2 py-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="grid items-center gap-x-4 gap-y-1.5 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
                   <span className="font-medium text-foreground">{t(`criterion.${score.criterion}`)}</span>
-                  <span className="text-sm text-muted-foreground">
-                    <span className="font-mono tabular-nums text-foreground">
-                      {t("criterionValue", { value: score.value, max: 5 })}
-                    </span>
-                    <span className="mx-1.5" aria-hidden="true">
-                      ·
-                    </span>
+                  <CriterionBar value={score.value} label={t("criterionValue", { value: score.value, max: 5 })} />
+                  <span className="text-sm text-muted-foreground tabular-nums sm:text-right">
                     {t("weight", { weight: percent(SCORE_WEIGHTS[score.criterion]) })}
                   </span>
                 </div>
-                <p className="max-w-prose text-sm text-foreground">{score.rationale}</p>
+                <p className="max-w-[72ch] text-sm text-foreground">{score.rationale}</p>
                 {links.length > 0 && (
                   <ul className="flex flex-wrap gap-1.5" aria-label={t("sources")}>
                     {links.map((link) => (
@@ -111,13 +111,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
         </ul>
       </div>
 
-      <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
-        <h3 className="text-sm text-muted-foreground">
-          {t("recommendation")}:{" "}
-          <span className="font-medium text-foreground">{t(`choice.${content.recommendation}`)}</span>
-        </h3>
-        <p className="max-w-prose text-sm text-foreground">{content.recommendation_rationale}</p>
-      </div>
+      <p className="max-w-[72ch] text-sm text-muted-foreground">{t("scoreNote")}</p>
 
       {children}
     </section>

@@ -15,7 +15,8 @@
      menü öğesi, kaynak etiketleri ve odak halkası. Her yere serpiştirmeyin.
    - Camgöbeği zemin üzerinde metin koyu (--primary-foreground) olmalı;
      beyaz metin AA kontrastını geçmez.
-   - Puan renkleri (--score-*) SADECE fizibilite puanında kullanılır.
+   - Puan renkleri (--score-*) SADECE fizibilite puanında ve rapordaki durum
+     etiketlerinde (ör. "Tarih teyit edilmeli") kullanılır.
    - Parlama (.glow) sadece ana butonda ve puan halkasında.
    - Bölümler gölgeyle değil, ince çizgi (--line) veya yüzey tonuyla ayrılır.
 
@@ -212,5 +213,73 @@
 @media (prefers-reduced-motion: no-preference) {
   .brain-pulse {
     animation: brain-pulse 3.6s ease-in-out infinite;
+  }
+}
+
+/* Detaylı rapor: içindekiler ve kaynak çipleriyle yumuşak kaydırma */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-report]) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Kaynak çipinden gelinen kaynakça satırı kısa süre vurgulanır */
+@keyframes source-flash {
+  0%, 60% { background-color: rgb(34 211 238 / 0.16); box-shadow: inset 2px 0 0 var(--brand); }
+  100% { background-color: transparent; box-shadow: inset 2px 0 0 transparent; }
+}
+.source-flash {
+  animation: source-flash 2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .source-flash {
+    animation: none;
+    background-color: rgb(34 211 238 / 0.16);
+  }
+}
+
+/* Yazdırma: açık zemin, araç çubuğu ve içindekiler gizli, tablolar tam boy */
+@media print {
+  :root {
+    color-scheme: light;
+    --night: #ffffff;
+    --surface-1: #ffffff;
+    --surface-2: #f1f4f9;
+    --line: #cbd3e1;
+    --text: #111827;
+    --text-muted: #4b5563;
+    --brand: #0e7490;
+    --brand-hover: #0e7490;
+    --destructive: #b91c1c;
+    --score-good: #047857;
+    --score-medium: #92400e;
+    --score-weak: #b91c1c;
+    --input: #94a3b8;
+    --glow: none;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+  [data-report] * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-table {
+    max-height: none;
+    overflow: visible;
+  }
+  .report-table table {
+    min-width: 0;
+  }
+  .report-table th {
+    position: static;
+  }
+  [data-report] tr,
+  [data-report] li {
+    break-inside: avoid;
+  }
+  [data-report] h2,
+  [data-report] h3 {
+    break-after: avoid;
   }
 }

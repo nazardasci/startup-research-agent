@@ -44,7 +44,12 @@ export async function signedPdfUrl(
     if (report.needsTranslation) {
       const translated = await ensureTranslation(report.id, locale, options);
       if (translated.status !== "ok" || translated.kind !== "full") return { status: "notFound" };
-      report = { ...report, content: translated.content, needsTranslation: false };
+      report = {
+        ...report,
+        content: translated.content,
+        ideaTitle: translated.texts[report.ideaTitle] ?? report.ideaTitle,
+        needsTranslation: false,
+      };
     }
     path = `${ownerId}/${report.id}.${locale}.pdf`;
     const pdf = await renderReportPdf(report);

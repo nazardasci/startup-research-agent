@@ -16,6 +16,7 @@ import {
 } from "@sra/shared";
 import en from "../../../messages/en.json";
 import tr from "../../../messages/tr.json";
+import { officialUrl } from "@/lib/reports/links";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 
 // Detaylı raporun PDF'i (@react-pdf/renderer): kapak (fikir adı, tarih, puan),
@@ -378,10 +379,14 @@ function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
           ]}
           rows={contacts.institutions.map((inst) => [
             <View key="n">
-              <Link src={inst.url} style={s.link}>
-                {pdfText(inst.name)}
-              </Link>
-              <Text style={s.badge}>{hostOf(inst.url)}</Text>
+              {officialUrl(inst.url) ? (
+                <Link src={inst.url} style={s.link}>
+                  {pdfText(inst.name)}
+                </Link>
+              ) : (
+                <Text>{pdfText(inst.name)}</Text>
+              )}
+              <Text style={s.badge}>{officialUrl(inst.url) ? hostOf(inst.url) : t("plan.noOfficialSite")}</Text>
             </View>,
             <Text key="t">{t(`plan.institutionType.${inst.type}`)}</Text>,
             <Text key="w">

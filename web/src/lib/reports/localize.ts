@@ -31,3 +31,33 @@ export function pdfPathFor(pdfPaths: unknown, locale: ReportLocale): string | nu
   const value = (pdfPaths as Record<string, unknown>)[locale];
   return typeof value === "string" && value ? value : null;
 }
+
+/**
+ * Rapor dışı kısa metinlerin önbelleği (fikir başlığı, ajan kartı özetleri):
+ * reports.translations[locale].texts = { "orijinal metin": "çeviri" }.
+ * Henüz üretilmediyse null. Anahtar orijinal metin olduğu için metin
+ * değişirse eski çeviri kendiliğinden kullanılmaz.
+ */
+export function cachedTexts(translations: unknown, locale: ReportLocale): Record<string, string> | null {
+  if (!translations || typeof translations !== "object") return null;
+  const entry = (translations as Record<string, unknown>)[locale];
+  if (!entry || typeof entry !== "object") return null;
+  const texts = (entry as { texts?: unknown }).texts;
+  if (!texts || typeof texts !== "object" || Array.isArray(texts)) return null;
+  return Object.fromEntries(
+    Object.entries(texts).filter((pair): pair is [string, string] => typeof pair[1] === "string"),
+  );
+}
+
+/** İçerik + kısa metinler; ikisinden biri eksikse needsTranslation true */
+export function localizeWithTexts<T extends { language: string }>(
+  content: T,
+  translations: unknown,
+  locale: ReportLocale,
+  schema: z.ZodType<T>,
+): Localized<T> & { texts: Record<string, string> } {
+  const local = localizeContent(content, translations, locale, schema);
+  if (content.language === locale) return { ...local, texts: {} };
+  const texts = cachedTexts(translations, locale);
+  return { ...local, needsTranslation: local.needsTranslation || texts === null, texts: texts ?? {} };
+}

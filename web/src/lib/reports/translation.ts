@@ -4,10 +4,18 @@ import {
   getModel,
   translateFullReport,
   translatePreliminaryReport,
+  translateTexts,
   type UsageRecord,
 } from "@sra/agents";
-import { FullReportSchema, PreliminaryReportSchema, type FullReport, type PreliminaryReport } from "@sra/shared";
-import { localizeContent, type ReportLocale } from "@/lib/reports/localize";
+import {
+  AgentOutputSchema,
+  FullReportSchema,
+  PreliminaryReportSchema,
+  type FullReport,
+  type PreliminaryReport,
+} from "@sra/shared";
+import { translatableSummary } from "@/lib/jobs/progress";
+import { cachedTexts, localizeContent, type ReportLocale } from "@/lib/reports/localize";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,6 +24,8 @@ import { createClient } from "@/lib/supabase/server";
 // Rapor kullanıcının kendi oturumuyla okunur (RLS); yazma service role ile.
 // Paylaşım linkinde (giriş yok) sunucu linki doğruladıktan sonra okuma da
 // service role ile yapılır (asAdmin).
+// Fikir başlığı ve ajan kartı özetleri de aynı girişte, translations[locale].texts
+// altında saklanır (özel isimler translateTexts kuralıyla korunur).
 // Model: getModel("main") (Gemini Flash -> Flash-Lite -> Groq). Kullanılan
 // modeller kayda ve sunucu loguna yazılır; arayüzde gösterilmez.
 // Kullanıcı beklediği için bir deneme en fazla ATTEMPT_TIMEOUT_MS sürer
@@ -23,8 +33,8 @@ import { createClient } from "@/lib/supabase/server";
 const ATTEMPT_TIMEOUT_MS = 45_000;
 
 export type TranslationOutcome =
-  | { status: "ok"; kind: "full"; content: FullReport; translated: boolean }
-  | { status: "ok"; kind: "preliminary"; content: PreliminaryReport; translated: boolean }
+  | { status: "ok"; kind: "full"; content: FullReport; translated: boolean; texts: Record<string, string> }
+  | { status: "ok"; kind: "preliminary"; content: PreliminaryReport; translated: boolean; texts: Record<string, string> }
   | { status: "notFound" };
 
 // Aynı rapor aynı anda iki kez çevrilmesin (iki sekme, React'in çift efekti)
@@ -47,7 +57,7 @@ async function translate(reportId: string, locale: ReportLocale, asAdmin: boolea
   const supabase = asAdmin ? createAdminClient() : await createClient();
   const { data: row, error } = await supabase
     .from("reports")
-    .select("id, kind, content, translations")
+    .select("id, kind, job_id, content, translations, pdf_paths, idea_versions ( ideas ( title ) )")
     .eq("id", reportId)
     .maybeSingle();
   if (error) throw new Error(`Rapor okunamadı: ${error.message}`);
@@ -81,20 +91,82 @@ async function translate(reportId: string, locale: ReportLocale, asAdmin: boolea
     { attemptTimeoutMs: ATTEMPT_TIMEOUT_MS },
   );
 
+  const finish = async (language: string, translations: unknown) => {
+    if (language === locale) return {};
+    return cachedTexts(translations, locale) ?? (await translateShortTexts(supabase, row, translations, locale, model));
+  };
+
   if (kind === "full") {
     const content = parsed.data as FullReport;
     const local = localizeContent(content, row.translations, locale, FullReportSchema);
-    if (!local.needsTranslation) return { status: "ok", kind, content: local.content, translated: false };
+    if (!local.needsTranslation) {
+      const texts = await finish(content.language, row.translations);
+      return { status: "ok", kind, content: local.content, translated: false, texts };
+    }
     const result = await translateFullReport(content, locale, { model });
-    await save(reportId, locale, row.translations, result, usage, started);
-    return { status: "ok", kind, content: result.report, translated: true };
+    const translations = await save(reportId, locale, row.translations, result, usage, started);
+    const texts = await finish(content.language, translations);
+    return { status: "ok", kind, content: result.report, translated: true, texts };
   }
   const content = parsed.data as PreliminaryReport;
   const local = localizeContent(content, row.translations, locale, PreliminaryReportSchema);
-  if (!local.needsTranslation) return { status: "ok", kind, content: local.content, translated: false };
+  if (!local.needsTranslation) {
+    const texts = await finish(content.language, row.translations);
+    return { status: "ok", kind, content: local.content, translated: false, texts };
+  }
   const result = await translatePreliminaryReport(content, locale, { model });
-  await save(reportId, locale, row.translations, result, usage, started);
-  return { status: "ok", kind, content: result.report, translated: true };
+  const translations = await save(reportId, locale, row.translations, result, usage, started);
+  const texts = await finish(content.language, translations);
+  return { status: "ok", kind, content: result.report, translated: true, texts };
+}
+
+type ShortTextRow = {
+  id: string;
+  job_id: string | null;
+  pdf_paths: unknown;
+  idea_versions: unknown;
+};
+
+/**
+ * Fikir başlığı + ajan özetlerini çevirip önbelleğe yazar. Kurala uymayan
+ * çeviride orijinal saklanır (sayfa aynı metni tekrar tekrar çevirmeye çalışmasın).
+ * Başlık değiştiyse bu dilin eski PDF'i bırakılır (kapakta eski başlık kalmasın).
+ */
+async function translateShortTexts(
+  supabase: ReturnType<typeof createAdminClient> | Awaited<ReturnType<typeof createClient>>,
+  row: ShortTextRow,
+  translations: unknown,
+  locale: ReportLocale,
+  model: ReturnType<typeof getModel>,
+): Promise<Record<string, string>> {
+  const version = row.idea_versions as { ideas: { title: string } | null } | null;
+  const title = version?.ideas?.title ?? null;
+  const wanted = new Set<string>(title ? [title] : []);
+  if (row.job_id) {
+    const { data: runs, error } = await supabase.from("agent_runs").select("output").eq("job_id", row.job_id);
+    if (error) throw new Error(`Ajan çıktıları okunamadı: ${error.message}`);
+    for (const run of runs ?? []) {
+      const output = AgentOutputSchema.safeParse(run.output);
+      if (output.success) translatableSummary(output.data).forEach((line) => wanted.add(line));
+    }
+  }
+  const items = [...wanted].map((text, i) => ({ id: `x${i + 1}`, text }));
+  const result = items.length ? await translateTexts(items, locale, { model }) : { texts: new Map<string, string>() };
+  const texts = Object.fromEntries(items.map((item) => [item.text, result.texts.get(item.id) ?? item.text]));
+
+  const all = (translations && typeof translations === "object" ? translations : {}) as Record<string, unknown>;
+  const entry = (all[locale] && typeof all[locale] === "object" ? all[locale] : {}) as Record<string, unknown>;
+  const update: Record<string, unknown> = { translations: { ...all, [locale]: { ...entry, texts } } };
+  if (title && texts[title] !== title && row.pdf_paths && typeof row.pdf_paths === "object") {
+    const paths = { ...(row.pdf_paths as Record<string, unknown>) };
+    if (locale in paths) {
+      delete paths[locale];
+      update.pdf_paths = paths;
+    }
+  }
+  const { error } = await createAdminClient().from("reports").update(update).eq("id", row.id);
+  if (error) throw new Error(`Kısa metin çevirisi kaydedilemedi: ${error.message}`);
+  return texts;
 }
 
 async function save(
@@ -128,4 +200,5 @@ async function save(
       duration_s: Math.round((Date.now() - started) / 100) / 10,
     }),
   );
+  return translations;
 }

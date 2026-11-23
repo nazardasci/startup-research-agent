@@ -15,7 +15,7 @@ export default function AppSidebar() {
   const t = useTranslations("Nav");
 
   return (
-    <aside className="flex flex-col border-b border-border bg-rail md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0">
+    <aside className="flex flex-col border-b border-border bg-rail md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0 print:hidden">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 md:px-5 md:pt-6 md:pb-6">
         <Brand className="text-lg sm:text-lg" />
         <LocaleSwitcherSlot className="md:hidden" />

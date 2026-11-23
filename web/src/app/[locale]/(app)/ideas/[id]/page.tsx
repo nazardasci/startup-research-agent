@@ -8,7 +8,7 @@ import Loading from "@/components/Loading";
 import JobProgress from "@/components/ideas/JobProgress";
 import { improveRoundsLeft } from "@/lib/ideas/decision";
 import { JOB_COLUMNS, mergeRuns, REPORT_COLUMNS, RUN_COLUMNS, toJob, toReport, toRun } from "@/lib/jobs/progress";
-import type { ReportLocale } from "@/lib/reports/localize";
+import { cachedTexts, type ReportLocale } from "@/lib/reports/localize";
 import { createClient } from "@/lib/supabase/server";
 
 // Fikir detayı: başlık, son versiyonun tarama işinin canlı ilerlemesi, ön rapor
@@ -73,7 +73,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: deepRunRows, error: deepRunsError }, { data: fullRow, error: fullError }] = deepJob
     ? await Promise.all([
         supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", deepJob.id),
-        supabase.from("reports").select("id").eq("job_id", deepJob.id).eq("kind", "full").maybeSingle(),
+        supabase.from("reports").select("id, translations").eq("job_id", deepJob.id).eq("kind", "full").maybeSingle(),
       ])
     : [
         { data: [], error: null },
@@ -82,7 +82,10 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   if (deepRunsError || fullError) throw new Error("Derin araştırma durumu yüklenemedi");
   const fullReportId = fullRow ? String(fullRow.id) : null;
   const runs = mergeRuns({}, (runRows ?? []).map(toRun));
-  const report = toReport(reportRow, (await getLocale()) as ReportLocale);
+  const locale = (await getLocale()) as ReportLocale;
+  const report = toReport(reportRow, locale);
+  const deepTexts = fullRow ? (cachedTexts(fullRow.translations, locale) ?? {}) : {};
+  const title = report?.texts[idea.title] ?? deepTexts[idea.title] ?? idea.title;
 
   const { data: decisionRow } = report
     ? await supabase.from("decisions").select("id").eq("report_id", report.id).maybeSingle()
@@ -91,7 +94,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <PageHeader
-        title={idea.title}
+        title={title}
         description={t("createdAt", { date: format.dateTime(new Date(idea.created_at), { dateStyle: "long" }) })}
       />
 
@@ -102,6 +105,7 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
             initialJob={deepJob}
             initialRuns={mergeRuns({}, (deepRunRows ?? []).map(toRun))}
             initialFullReportId={fullReportId}
+            initialRunTexts={deepTexts}
             versionNo={latest?.version_no ?? null}
           />
         </section>

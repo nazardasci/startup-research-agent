@@ -100,24 +100,25 @@ export default function DecisionPanel({
       )}
 
       {mode === "idle" && (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="destructive" size="lg" disabled={busy} onClick={() => setMode("confirmReject")}>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Button variant="destructive" size="lg" className="h-11" disabled={busy} onClick={() => setMode("confirmReject")}>
             {t("reject")}
           </Button>
           <Button
             variant="outline"
             size="lg"
+            className="h-11"
             disabled={busy || roundsLeft === 0}
             aria-describedby={`${ids}-rounds`}
             onClick={() => setMode("improve")}
           >
             {t("improve")}
           </Button>
-          <Button size="lg" disabled={busy} onClick={() => void submit("accept")}>
+          <Button size="lg" className="h-11" disabled={busy} onClick={() => void submit("accept")}>
             {pending === "accept" && <Spinner />}
             {t("accept")}
           </Button>
-          <p id={`${ids}-rounds`} className="w-full text-sm text-muted-foreground">
+          <p id={`${ids}-rounds`} className="text-sm text-muted-foreground sm:col-span-3">
             {roundsLeft > 0 ? t("roundsLeft", { count: roundsLeft }) : t("noRoundsLeft")}
           </p>
         </div>

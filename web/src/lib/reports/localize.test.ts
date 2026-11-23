@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { localizeContent, pdfPathFor } from "./localize.ts";
+import { localizeContent, localizeWithTexts, pdfPathFor } from "./localize.ts";
 
 // Örnek şema ve içerik (ÖRNEK VERİ)
 const Schema = z.object({ language: z.enum(["tr", "en"]), summary: z.string() });
@@ -31,4 +31,17 @@ test("pdfPathFor dil başına yolu verir", () => {
   assert.equal(pdfPathFor({ tr: "u/r.tr.pdf" }, "tr"), "u/r.tr.pdf");
   assert.equal(pdfPathFor({ tr: "u/r.tr.pdf" }, "en"), null);
   assert.equal(pdfPathFor(null, "tr"), null);
+});
+
+test("kısa metin önbelleği yoksa içerik çevrilmiş olsa da çeviri istenir", () => {
+  const withoutTexts = { en: { content: en } };
+  assert.equal(localizeWithTexts(tr, withoutTexts, "en", Schema).needsTranslation, true);
+  const withTexts = { en: { content: en, texts: { "Örnek başlık": "Example title" } } };
+  const local = localizeWithTexts(tr, withTexts, "en", Schema);
+  assert.equal(local.needsTranslation, false);
+  assert.equal(local.texts["Örnek başlık"], "Example title");
+});
+
+test("içerik arayüz dilindeyse kısa metin çevirisi istenmez", () => {
+  assert.deepEqual(localizeWithTexts(tr, {}, "tr", Schema), { content: tr, needsTranslation: false, texts: {} });
 });

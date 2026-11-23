@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { EyeIcon } from "lucide-react";
-import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
 import FullReportView from "@/components/reports/FullReportView";
 import PdfDownloadButton from "@/components/reports/PdfDownloadButton";
@@ -40,30 +39,20 @@ async function SharedReport({ params }: { params: Promise<{ token: string }> }) 
   if (!shared) return <InvalidShare />;
 
   const t = await getTranslations("SharePage");
-  const format = await getFormatter();
   const { report } = shared;
   const actions = <PdfDownloadButton reportId={report.id} endpoint={`/api/share/${token}/pdf`} />;
-  return (
-    <>
-      <PageHeader
-        title={t("title")}
-        description={t("meta", {
-          idea: report.ideaTitle,
-          date: format.dateTime(new Date(report.createdAt), { dateStyle: "long" }),
-        })}
-      />
-      <p className="-mt-4 mb-8 flex items-center gap-2 text-sm text-muted-foreground">
-        <EyeIcon className="size-4" aria-hidden="true" />
-        {t("readOnly")}
-      </p>
-      {report.needsTranslation ? (
-        <ReportTranslator reportId={report.id} endpoint={`/api/share/${token}/translate`}>
-          <FullReportView report={report} actions={actions} />
-        </ReportTranslator>
-      ) : (
-        <FullReportView report={report} actions={actions} />
-      )}
-    </>
+  const note = (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <EyeIcon className="size-4" aria-hidden="true" />
+      {t("readOnly")}
+    </p>
+  );
+  return report.needsTranslation ? (
+    <ReportTranslator reportId={report.id} endpoint={`/api/share/${token}/translate`}>
+      <FullReportView report={report} actions={actions} note={note} />
+    </ReportTranslator>
+  ) : (
+    <FullReportView report={report} actions={actions} note={note} />
   );
 }
 

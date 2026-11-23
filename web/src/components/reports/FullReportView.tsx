@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, FlagIcon, SearchXIcon, TriangleAlertIcon } from "lucide-react";
 import { computeScore } from "@sra/agents/score";
 import type {
   Contacts,
@@ -14,29 +14,44 @@ import type {
   Swot,
   SwotQuadrantId,
 } from "@sra/shared";
+import CriterionBar from "@/components/CriterionBar";
 import ScoreRing from "@/components/ScoreRing";
 import CopyButton from "@/components/reports/CopyButton";
+import ReportInteractions from "@/components/reports/ReportInteractions";
+import ReportToc from "@/components/reports/ReportToc";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
+import { reportHighlights } from "@/lib/reports/highlights";
+import { officialUrl } from "@/lib/reports/links";
 import { cn } from "@/lib/utils";
 
-// Detaylı rapor sayfası: solda içindekiler, sağda bölümler sırayla; rakip,
-// patent ve hibe tabloları; puan dökümü (formülle); sonda kaynakça.
-// [s3] etiketleri kaynakçadaki satıra gider. Kaynak kontrolünde işaretlenen
-// cümleler gri, küçük ve uyarı simgesiyle gösterilir.
+// Detaylı rapor sayfası: üstte özet (puan, karar, 3 risk, 3 kilit bulgu, araç
+// çubuğu); altında solda içindekiler, sağda bölümler; sonda kaynakça.
+// [sN] çipleri kaynakçadaki satıra gider (açılır kutu: ReportInteractions).
+// Kaynak kontrolünde işaretlenen cümleler gri, küçük ve uyarı simgesiyle gösterilir.
 // Ek bölümler (yeni raporlarda): iş modeli kanvası, SWOT, uygulama planı /
 // yol haritası ve kimlerle iletişime geçmeli. Eski raporlarda yoklar; sayfa
 // onlarsız açılır.
-// actions: başlıktaki butonlar (sahibin sayfasında geri, paylaş, PDF;
+// actions: araç çubuğundaki butonlar (sahibin sayfasında geri, paylaş, PDF;
 // paylaşım sayfasında sadece PDF). Bileşen sahibin bilgisini göstermez.
 // Metinler ajan çıktılarından; toplam puanı kod hesapladı (reports.score).
 
 const sectionAnchor = (id: string) => `section-${id}`;
 const sourceAnchor = (id: string) => `src-${id}`;
 const BIBLIOGRAPHY = "bibliography";
+/** Okuma sütunu: yaklaşık 72 karakter */
+const READING = "max-w-[72ch]";
 
-export default function FullReportView({ report, actions }: { report: FullReportRecord; actions: ReactNode }) {
+export default function FullReportView({
+  report,
+  actions,
+  note,
+}: {
+  report: FullReportRecord;
+  actions: ReactNode;
+  /** Başlığın altındaki kısa not (paylaşım sayfasında "salt okunur") */
+  note?: ReactNode;
+}) {
   const t = useTranslations("ReportPage");
-  const format = useFormatter();
   const { content } = report;
   const anchors = [
     ...content.sections.map((s) => ({ id: sectionAnchor(s.id), label: t(`sections.${s.id}`) })),
@@ -46,113 +61,152 @@ export default function FullReportView({ report, actions }: { report: FullReport
     ...(content.contacts ? [{ id: sectionAnchor("contacts"), label: t("sections.contacts") }] : []),
     { id: BIBLIOGRAPHY, label: t("bibliography") },
   ];
+  const citationSources = content.sources.map((s) => ({ id: s.id, title: s.title, host: hostOf(s.url) }));
 
   return (
-    <div data-wide className="flex flex-col gap-8 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-      <nav aria-labelledby="toc-title" className="lg:sticky lg:top-6 lg:self-start">
-        <p id="toc-title" className="mb-2 text-sm font-medium text-muted-foreground">
-          {t("toc")}
-        </p>
-        <ol className="flex flex-col gap-1 border-l border-border text-sm">
-          {anchors.map((a) => (
-            <li key={a.id}>
-              <a
-                href={`#${a.id}`}
-                className="-ml-px block border-l border-transparent py-1 pl-3 text-muted-foreground hover:border-brand hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {a.label}
-              </a>
-            </li>
+    <div data-wide data-report className="flex flex-col gap-10">
+      <ReportHero report={report} actions={actions} note={note} />
+
+      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12 print:block">
+        <ReportToc items={anchors} />
+
+        <article className="flex min-w-0 flex-col gap-14">
+          {content.sections.map((section) => (
+            <Section key={section.id} id={sectionAnchor(section.id)} title={t(`sections.${section.id}`)}>
+              <Paragraphs section={section} />
+              {section.id === "competitors" && <CompetitorTable report={content} />}
+              {section.id === "patents" && <PatentTable report={content} />}
+              {section.id === "grants" && <GrantTable report={content} />}
+              {section.id === "score" && <ScoreBreakdown report={content} />}
+            </Section>
           ))}
-        </ol>
-      </nav>
 
-      <article className="flex min-w-0 flex-col gap-10">
-        <header className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-6">
-            <ScoreRing score={report.score} />
-            <div className="flex flex-wrap items-start gap-2">{actions}</div>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {t("flaggedNote", { count: content.source_check.flagged })}
-          </p>
-          {content.missing_agents.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {t("missingAgents", {
-                agents: format.list(
-                  content.missing_agents.map((a) => t(`agents.${a}`)),
-                  { type: "conjunction" },
-                ),
-              })}
-            </p>
+          {content.canvas && (
+            <Section id={sectionAnchor("canvas")} title={t("sections.canvas")}>
+              <CanvasView canvas={content.canvas} />
+            </Section>
           )}
-        </header>
+          {content.swot && (
+            <Section id={sectionAnchor("swot")} title={t("sections.swot")}>
+              <SwotView swot={content.swot} />
+            </Section>
+          )}
+          {content.roadmap && (
+            <Section id={sectionAnchor("roadmap")} title={t("sections.roadmap")}>
+              <RoadmapView roadmap={content.roadmap} report={content} />
+            </Section>
+          )}
+          {content.contacts && (
+            <Section id={sectionAnchor("contacts")} title={t("sections.contacts")}>
+              <ContactsView contacts={content.contacts} />
+            </Section>
+          )}
 
-        {content.sections.map((section) => (
-          <Section key={section.id} id={sectionAnchor(section.id)} title={t(`sections.${section.id}`)}>
-            <Paragraphs section={section} />
-            {section.id === "competitors" && <CompetitorTable report={content} />}
-            {section.id === "patents" && <PatentTable report={content} />}
-            {section.id === "grants" && <GrantTable report={content} />}
-            {section.id === "score" && <ScoreBreakdown report={content} />}
+          <Section id={BIBLIOGRAPHY} title={t("bibliography")}>
+            <Bibliography report={content} />
           </Section>
-        ))}
-
-        {content.canvas && (
-          <Section id={sectionAnchor("canvas")} title={t("sections.canvas")}>
-            <CanvasView canvas={content.canvas} />
-          </Section>
-        )}
-        {content.swot && (
-          <Section id={sectionAnchor("swot")} title={t("sections.swot")}>
-            <SwotView swot={content.swot} />
-          </Section>
-        )}
-        {content.roadmap && (
-          <Section id={sectionAnchor("roadmap")} title={t("sections.roadmap")}>
-            <RoadmapView roadmap={content.roadmap} report={content} />
-          </Section>
-        )}
-        {content.contacts && (
-          <Section id={sectionAnchor("contacts")} title={t("sections.contacts")}>
-            <ContactsView contacts={content.contacts} />
-          </Section>
-        )}
-
-        <Section id={BIBLIOGRAPHY} title={t("bibliography")}>
-          <ol className="flex flex-col gap-3 text-sm">
-            {content.sources.map((source) => (
-              <li key={source.id} id={sourceAnchor(source.id)} className="flex scroll-mt-6 gap-3 target:rounded-sm target:ring-1 target:ring-brand">
-                <span className="w-9 shrink-0 font-mono text-muted-foreground">[{source.id}]</span>
-                <span className="min-w-0">
-                  <a
-                    href={source.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="break-words text-brand hover:text-brand-hover focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    {source.title}
-                    <ExternalLinkIcon className="ml-1 inline size-3" aria-hidden="true" />
-                    <span className="sr-only">{t("opensInNewTab")}</span>
-                  </a>
-                  <span className="block text-muted-foreground">
-                    {hostOf(source.url)} ·{" "}
-                    {t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      </article>
+        </article>
+      </div>
+      <ReportInteractions sources={citationSources} />
     </div>
+  );
+}
+
+function ReportHero({
+  report,
+  actions,
+  note,
+}: {
+  report: FullReportRecord;
+  actions: ReactNode;
+  note?: ReactNode;
+}) {
+  const t = useTranslations("ReportPage");
+  const format = useFormatter();
+  const { content } = report;
+  const { verdict, risks, findings } = reportHighlights(content);
+  return (
+    <header className="flex flex-col gap-8 border-b border-border pb-10">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="flex max-w-3xl min-w-0 flex-col gap-2">
+          <p className="text-sm text-muted-foreground">
+            {t("title")} · {format.dateTime(new Date(report.createdAt), { dateStyle: "long" })}
+          </p>
+          <h1
+            id="report-heading"
+            tabIndex={-1}
+            className="text-3xl font-semibold tracking-tight text-balance text-foreground outline-none sm:text-4xl"
+          >
+            {report.ideaTitle || t("title")}
+          </h1>
+          {note}
+        </div>
+        <div role="group" aria-label={t("hero.toolbar")} className="flex flex-wrap items-start gap-2 print:hidden">
+          {actions}
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-10">
+        <ScoreRing score={report.score} />
+        {verdict && (
+          <div className="flex max-w-[72ch] flex-col gap-1.5 md:border-l md:border-border md:pl-10">
+            <h2 className="text-sm font-medium text-muted-foreground">{t("hero.verdict")}</h2>
+            <p className="font-heading text-lg leading-snug font-medium text-foreground">
+              <Sentence sentence={verdict} />
+            </p>
+          </div>
+        )}
+      </div>
+
+      {(risks.length > 0 || findings.length > 0) && (
+        <div className="grid gap-8 md:grid-cols-2 md:gap-12">
+          {risks.length > 0 && <HeroList title={t("hero.risks")} items={risks} icon />}
+          {findings.length > 0 && <HeroList title={t("hero.findings")} items={findings} />}
+        </div>
+      )}
+
+      {content.missing_agents.length > 0 && (
+        <p className={cn(READING, "text-sm text-muted-foreground")}>
+          {t("missingAgents", {
+            agents: format.list(
+              content.missing_agents.map((a) => t(`agents.${a}`)),
+              { type: "conjunction" },
+            ),
+          })}
+        </p>
+      )}
+    </header>
+  );
+}
+
+function HeroList({ title, items, icon = false }: { title: string; items: ReportSentence[]; icon?: boolean }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      <ol className="flex flex-col gap-3 text-sm leading-relaxed text-foreground">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-3">
+            {icon ? (
+              <FlagIcon className="mt-1 size-3.5 shrink-0 text-score-medium" aria-hidden="true" />
+            ) : (
+              <span aria-hidden="true" className="w-3.5 shrink-0 font-mono text-muted-foreground">
+                {i + 1}
+              </span>
+            )}
+            <span className="min-w-0">
+              <Sentence sentence={item} />
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-6 flex-col gap-4">
-      <h2 id={`${id}-title`} className="border-b border-border pb-2 font-heading text-xl font-semibold text-foreground">
+    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-16 flex-col gap-5 lg:scroll-mt-6">
+      <h2 id={`${id}-title`} className="font-heading text-2xl font-semibold tracking-tight text-foreground">
         {title}
       </h2>
       {children}
@@ -166,9 +220,9 @@ function Paragraphs({ section }: { section: FullReportSection }) {
     return section.id === "score" ? null : <p className="text-sm text-muted-foreground">{t("noText")}</p>;
   }
   return (
-    <div className="flex max-w-prose flex-col gap-3 text-foreground">
+    <div className={cn(READING, "flex flex-col gap-5 text-foreground")}>
       {section.paragraphs.map((paragraph, i) => (
-        <p key={i} className="leading-relaxed">
+        <p key={i} className="leading-7">
           {paragraph.map((sentence, j) => (
             <Sentence key={j} sentence={sentence} />
           ))}
@@ -206,54 +260,135 @@ function Citations({ ids }: { ids: string[] }) {
         <a
           key={id}
           href={`#${sourceAnchor(id)}`}
+          data-cite={id}
           aria-label={t("sourceRef", { id })}
-          className="ml-0.5 align-super font-mono text-[0.7rem] text-brand hover:text-brand-hover focus-visible:outline-2 focus-visible:outline-ring"
+          className="source-tag ml-1 align-[0.08em] no-underline hover:border-brand hover:bg-brand/20"
         >
-          [{id}]
+          {id}
         </a>
       ))}
     </>
   );
 }
 
+function Bibliography({ report }: { report: FullReport }) {
+  const t = useTranslations("ReportPage");
+  const format = useFormatter();
+  return (
+    <div className="flex flex-col gap-4">
+      <p className={cn(READING, "text-sm text-muted-foreground")}>
+        {t("flaggedNote", { count: report.source_check.flagged })}
+      </p>
+      <ol className="flex flex-col divide-y divide-border border-y border-border text-sm">
+        {report.sources.map((source) => (
+          <li
+            key={source.id}
+            id={sourceAnchor(source.id)}
+            tabIndex={-1}
+            className="flex scroll-mt-20 gap-3 rounded-sm px-1 py-3 outline-none lg:scroll-mt-8"
+          >
+            <span className="w-9 shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">{source.id}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="font-medium text-foreground">{hostOf(source.url)}</span>
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-words text-brand hover:text-brand-hover"
+              >
+                {source.title}
+                <ExternalLinkIcon className="ml-1 inline size-3" aria-hidden="true" />
+                <span className="sr-only">{t("opensInNewTab")}</span>
+              </a>
+              <span className="truncate text-xs text-muted-foreground" title={source.url}>
+                {source.url.replace(/^https?:\/\/(www\.)?/, "")}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 // ---------- Tablolar ----------
 
-function Table({ head, children, caption }: { head: string[]; children: ReactNode; caption: string }) {
+type Column = string | { label: string; numeric: true };
+
+/**
+ * Kaydırma alanı hem yatay (dar ekran) hem dikey: başlık satırı bu alanın
+ * içinde yapışkan kalır. Klavyeyle kaydırılabilsin diye odaklanabilir bölge.
+ */
+function Table({ head, children, caption }: { head: Column[]; children: ReactNode; caption: string }) {
   return (
-    <div className="overflow-x-auto rounded-lg ring-1 ring-border">
-      <table className="w-full min-w-xl text-left text-sm">
+    <div
+      role="region"
+      aria-label={caption}
+      tabIndex={0}
+      className="report-table max-h-[75dvh] overflow-auto rounded-lg ring-1 ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-left text-sm [&_tbody_td]:border-b [&_tbody_td]:border-border/70 [&_tbody_tr:last-child_td]:border-b-0">
         <caption className="sr-only">{caption}</caption>
-        <thead className="bg-surface-2 text-xs text-muted-foreground">
+        <thead className="text-xs text-muted-foreground">
           <tr>
-            {head.map((h) => (
-              <th key={h} scope="col" className="px-3 py-2 font-medium">
-                {h}
-              </th>
-            ))}
+            {head.map((column) => {
+              const label = typeof column === "string" ? column : column.label;
+              return (
+                <th
+                  key={label}
+                  scope="col"
+                  className={cn(
+                    "sticky top-0 z-10 border-b border-border bg-surface-2 px-3 py-2.5 font-medium whitespace-nowrap",
+                    typeof column !== "string" && "text-right",
+                  )}
+                >
+                  {label}
+                </th>
+              );
+            })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border align-top text-foreground">{children}</tbody>
+        <tbody className="align-top text-foreground">{children}</tbody>
       </table>
     </div>
   );
 }
 
-const cellClass = "px-3 py-2";
+const cellClass = "px-3 py-2.5";
+const numericCell = "px-3 py-2.5 text-right tabular-nums";
 
 function Missing({ children }: { children: ReactNode }) {
   return <span className="text-muted-foreground">{children}</span>;
+}
+
+/** "Bulunamadı": renk + simge + metin */
+function NotFound({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-destructive">
+      <SearchXIcon className="size-3.5" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** "Tarih teyit edilmeli": renk + simge + metin */
+function VerifyDate({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-score-medium/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-score-medium">
+      <TriangleAlertIcon className="size-3" aria-hidden="true" />
+      {children}
+    </span>
+  );
 }
 
 function NameLink({ url, children }: { url: string | null; children: ReactNode }) {
   const t = useTranslations("ReportPage");
   if (!url) return <span className="font-medium">{children}</span>;
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="font-medium text-brand hover:text-brand-hover focus-visible:outline-2 focus-visible:outline-ring"
-    >
+    <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:text-brand-hover">
       {children}
       <ExternalLinkIcon className="ml-1 inline size-3" aria-hidden="true" />
       <span className="sr-only">{t("opensInNewTab")}</span>
@@ -267,7 +402,13 @@ function CompetitorTable({ report }: { report: FullReport }) {
   return (
     <Table
       caption={t("sections.competitors")}
-      head={[t("table.name"), t("table.product"), t("table.price"), t("table.pricingModel"), t("table.difference")]}
+      head={[
+        t("table.name"),
+        t("table.product"),
+        { label: t("table.price"), numeric: true },
+        t("table.pricingModel"),
+        t("table.difference"),
+      ]}
     >
       {report.competitors.map((c) => (
         <tr key={c.name}>
@@ -276,8 +417,8 @@ function CompetitorTable({ report }: { report: FullReport }) {
             <Citations ids={[c.source_id]} />
           </td>
           <td className={cellClass}>{c.product ?? <Missing>{t("notStated")}</Missing>}</td>
-          <td className={cellClass}>{c.price ?? <Missing>{t("notFound")}</Missing>}</td>
-          <td className={cellClass}>{c.pricing_model ?? <Missing>{t("notFound")}</Missing>}</td>
+          <td className={numericCell}>{c.price ?? <NotFound>{t("notFound")}</NotFound>}</td>
+          <td className={cellClass}>{c.pricing_model ?? <NotFound>{t("notFound")}</NotFound>}</td>
           <td className={cellClass}>{c.difference ?? <Missing>{t("notStated")}</Missing>}</td>
         </tr>
       ))}
@@ -312,23 +453,21 @@ function GrantTable({ report }: { report: FullReport }) {
   const t = useTranslations("ReportPage");
   if (!report.grants.length) return <p className="text-sm text-muted-foreground">{t("noGrants")}</p>;
   return (
-    <Table caption={t("sections.grants")} head={[t("table.program"), t("table.amount"), t("table.deadline")]}>
+    <Table
+      caption={t("sections.grants")}
+      head={[t("table.program"), { label: t("table.amount"), numeric: true }, t("table.deadline")]}
+    >
       {report.grants.map((g) => (
         <tr key={g.program}>
           <td className={cellClass}>
             <NameLink url={g.url}>{g.program}</NameLink>
             <Citations ids={[g.source_id]} />
           </td>
-          <td className={cellClass}>{g.amount ?? <Missing>{t("notStated")}</Missing>}</td>
+          <td className={numericCell}>{g.amount ?? <Missing>{t("notStated")}</Missing>}</td>
           <td className={cellClass}>
             <span className="flex flex-wrap items-center gap-2">
               {g.deadline ?? <Missing>{t("notStated")}</Missing>}
-              {!g.deadline_verified && (
-                <span className="inline-flex items-center gap-1 rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs text-muted-foreground">
-                  <TriangleAlertIcon className="size-3" aria-hidden="true" />
-                  {t("verifyDate")}
-                </span>
-              )}
+              {!g.deadline_verified && <VerifyDate>{t("verifyDate")}</VerifyDate>}
             </span>
           </td>
         </tr>
@@ -342,23 +481,30 @@ function ScoreBreakdown({ report }: { report: FullReport }) {
   const format = useFormatter();
   const { score, items } = computeScore(report.scores);
   const percent = (w: number) => format.number(w, { style: "percent", maximumFractionDigits: 0 });
+  const points = (p: number) => format.number(p, { maximumFractionDigits: 1 });
   return (
     <div className="flex flex-col gap-3">
       <Table
         caption={t("sections.score")}
-        head={[t("table.criterion"), t("table.value"), t("table.weight"), t("table.points"), t("table.rationale")]}
+        head={[
+          t("table.criterion"),
+          t("table.value"),
+          { label: t("table.weight"), numeric: true },
+          { label: t("table.points"), numeric: true },
+          t("table.rationale"),
+        ]}
       >
         {items.map((item) => {
           const entry = report.scores.find((s) => s.criterion === item.criterion)!;
           return (
             <tr key={item.criterion}>
-              <td className={cn(cellClass, "font-medium")}>{t(`criterion.${item.criterion}`)}</td>
-              <td className={cn(cellClass, "font-mono tabular-nums")}>{t("criterionValue", { value: item.value })}</td>
-              <td className={cn(cellClass, "font-mono tabular-nums")}>{percent(item.weight)}</td>
-              <td className={cn(cellClass, "font-mono tabular-nums")}>
-                {format.number(item.points, { maximumFractionDigits: 1 })}
+              <td className={cn(cellClass, "font-medium whitespace-nowrap")}>{t(`criterion.${item.criterion}`)}</td>
+              <td className={cn(cellClass, "w-40 min-w-36")}>
+                <CriterionBar value={item.value} label={t("criterionValue", { value: item.value })} />
               </td>
-              <td className={cellClass}>
+              <td className={cn(numericCell, "font-mono")}>{percent(item.weight)}</td>
+              <td className={cn(numericCell, "font-mono")}>{points(item.points)}</td>
+              <td className={cn(cellClass, "min-w-64")}>
                 {entry.rationale}
                 <Citations ids={entry.source_ids} />
               </td>
@@ -369,12 +515,14 @@ function ScoreBreakdown({ report }: { report: FullReport }) {
           <td className={cn(cellClass, "font-medium")} colSpan={3}>
             {t("total")}
           </td>
-          <td className={cn(cellClass, "font-mono font-semibold tabular-nums")}>{score}</td>
+          <td className={cn(numericCell, "font-mono font-semibold")}>{score}</td>
           <td className={cellClass} />
         </tr>
       </Table>
-      <p className="font-mono text-sm text-foreground">{t("formula")}</p>
-      <p className="max-w-prose text-sm text-muted-foreground">{t("formulaNote")}</p>
+      <p className="font-mono text-sm break-words text-foreground">
+        {t("formula", { sum: items.map((item) => points(item.points)).join(" + "), total: score })}
+      </p>
+      <p className={cn(READING, "text-sm text-muted-foreground")}>{t("formulaNote")}</p>
     </div>
   );
 }
@@ -414,18 +562,18 @@ function RoadmapView({ roadmap, report }: { roadmap: Roadmap; report: FullReport
   const grants = new Map(report.grants.map((g) => [g.program, g]));
   return (
     <div className="flex flex-col gap-6">
-      <ol className="flex flex-col gap-4 border-l-2 border-border pl-5 sm:pl-6">
+      <ol className="flex flex-col gap-8 border-l-2 border-border pl-5 sm:pl-6">
         {roadmap.phases.map((phase, i) => (
           <li key={phase.id} className="relative">
             <span
               aria-hidden="true"
-              className="absolute top-5 -left-[2.05rem] flex size-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-background sm:-left-[2.3rem]"
+              className="absolute top-0 -left-[2.05rem] flex size-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-background sm:-left-[2.3rem]"
             >
               {i + 1}
             </span>
-            <article className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-5">
+            <article className="flex flex-col gap-4 pb-2">
               <header>
-                <p className="text-xs font-medium tracking-wide text-brand uppercase">{t(`plan.period.${phase.id}`)}</p>
+                <p className="text-sm text-muted-foreground">{t(`plan.period.${phase.id}`)}</p>
                 <h3 className="font-heading text-lg font-semibold text-foreground">{t(`plan.phase.${phase.id}`)}</h3>
                 {phase.goal.length > 0 && (
                   <p className="mt-1 leading-relaxed text-foreground">
@@ -482,10 +630,7 @@ function RoadmapView({ roadmap, report }: { roadmap: Roadmap; report: FullReport
                             {grant?.deadline ? t("plan.deadline", { date: grant.deadline }) : t("plan.noDeadline")}
                           </span>
                           {grant?.deadline && !grant.deadline_verified && (
-                            <span className="inline-flex items-center gap-1 rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs text-muted-foreground">
-                              <TriangleAlertIcon className="size-3" aria-hidden="true" />
-                              {t("verifyDate")}
-                            </span>
+                            <VerifyDate>{t("verifyDate")}</VerifyDate>
                           )}
                         </li>
                       );
@@ -531,7 +676,7 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.institutions")}</h3>
-        <p className="max-w-prose text-sm text-muted-foreground">{t("plan.institutionsNote")}</p>
+        <p className="max-w-[72ch] text-sm text-muted-foreground">{t("plan.institutionsNote")}</p>
         {contacts.institutions.length ? (
           <Table
             caption={t("plan.institutions")}
@@ -540,8 +685,14 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
             {contacts.institutions.map((inst) => (
               <tr key={inst.name}>
                 <td className={cellClass}>
-                  <NameLink url={inst.url}>{inst.name}</NameLink>
-                  <span className="block text-xs text-muted-foreground">{hostOf(inst.url)}</span>
+                  <NameLink url={officialUrl(inst.url)}>{inst.name}</NameLink>
+                  {officialUrl(inst.url) ? (
+                    <span className="block text-xs text-muted-foreground">{hostOf(inst.url)}</span>
+                  ) : (
+                    <span className="mt-0.5 block">
+                      <NotFound>{t("plan.noOfficialSite")}</NotFound>
+                    </span>
+                  )}
                 </td>
                 <td className={cellClass}>{t(`plan.institutionType.${inst.type}`)}</td>
                 <td className={cellClass}>
@@ -564,7 +715,7 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
       {contacts.roles.length > 0 && (
         <div className="flex flex-col gap-3">
           <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.roles")}</h3>
-          <p className="max-w-prose text-sm text-muted-foreground">{t("plan.rolesNote")}</p>
+          <p className="max-w-[72ch] text-sm text-muted-foreground">{t("plan.rolesNote")}</p>
           <ul className="divide-y divide-border border-y border-border">
             {contacts.roles.map((role) => (
               <li key={role.role} className="flex items-start justify-between gap-4 py-3">
@@ -595,7 +746,7 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
       {contacts.interview_questions.length > 0 && (
         <div className="flex flex-col gap-3">
           <h3 className="font-heading text-base font-semibold text-foreground">{t("plan.questions")}</h3>
-          <ol className="flex max-w-prose list-decimal flex-col gap-1.5 pl-5 text-foreground">
+          <ol className="flex max-w-[72ch] list-decimal flex-col gap-1.5 pl-5 text-foreground">
             {contacts.interview_questions.map((q, i) => (
               <li key={i}>{q}</li>
             ))}
@@ -609,7 +760,7 @@ function ContactsView({ contacts }: { contacts: Contacts }) {
           <CopyButton text={contacts.first_message} />
         </div>
         <p className="text-sm text-muted-foreground">{t("plan.messageNote")}</p>
-        <p className="max-w-prose rounded-lg bg-card p-4 leading-relaxed whitespace-pre-line text-foreground ring-1 ring-foreground/10">
+        <p className="max-w-[72ch] border-l-2 border-border pl-4 leading-relaxed whitespace-pre-line text-foreground">
           {contacts.first_message}
         </p>
       </div>
@@ -629,7 +780,7 @@ function StrategyList({ items }: { items: StrategyItem[] }) {
           {item.assumption && (
             <span
               title={t("strategy.assumptionHint")}
-              className="mr-1.5 inline-block rounded-sm bg-surface-2 px-1 py-px align-[1px] text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border"
+              className="mr-1.5 inline-block rounded-sm bg-surface-2 px-1 py-px align-[1px] text-[0.7rem] font-medium text-muted-foreground ring-1 ring-border"
             >
               {t("strategy.assumption")}
             </span>
@@ -661,7 +812,7 @@ function CanvasView({ canvas }: { canvas: LeanCanvas }) {
   const t = useTranslations("ReportPage");
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-prose text-sm text-muted-foreground">{t("strategy.canvasNote")}</p>
+      <p className="max-w-[72ch] text-sm text-muted-foreground">{t("strategy.canvasNote")}</p>
       <div className="grid gap-px overflow-hidden rounded-xl bg-border ring-1 ring-border sm:grid-cols-2 xl:grid-cols-10">
         {CANVAS_LAYOUT.map(({ id, n, place }) => (
           <section
@@ -696,7 +847,7 @@ function SwotView({ swot }: { swot: Swot }) {
   const t = useTranslations("ReportPage");
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-prose text-sm text-muted-foreground">{t("strategy.swotNote")}</p>
+      <p className="max-w-[72ch] text-sm text-muted-foreground">{t("strategy.swotNote")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {SWOT_ORDER.map((id) => (
           <section

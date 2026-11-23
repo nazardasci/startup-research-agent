@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
-import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
 import { ArrowLeftIcon } from "lucide-react";
 import FullReportView from "@/components/reports/FullReportView";
@@ -42,7 +41,6 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const t = await getTranslations("ReportPage");
-  const format = await getFormatter();
   const { report } = lookup;
   // Sahibin butonları: fikre dön, paylaş, PDF
   const actions = (
@@ -56,21 +54,12 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
     </>
   );
   return (
-    <>
-      <PageHeader
-        title={t("title")}
-        description={t("meta", {
-          idea: report.ideaTitle,
-          date: format.dateTime(new Date(report.createdAt), { dateStyle: "long" }),
-        })}
-      />
-      {report.needsTranslation ? (
-        <ReportTranslator reportId={report.id}>
-          <FullReportView report={report} actions={actions} />
-        </ReportTranslator>
-      ) : (
+    report.needsTranslation ? (
+      <ReportTranslator reportId={report.id}>
         <FullReportView report={report} actions={actions} />
-      )}
-    </>
+      </ReportTranslator>
+    ) : (
+      <FullReportView report={report} actions={actions} />
+    )
   );
 }

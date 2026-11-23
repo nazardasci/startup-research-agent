@@ -1,6 +1,6 @@
 import "server-only";
 import { FullReportSchema, type FullReport } from "@sra/shared";
-import { localizeContent, pdfPathFor, type ReportLocale } from "@/lib/reports/localize";
+import { localizeWithTexts, pdfPathFor, type ReportLocale } from "@/lib/reports/localize";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -60,7 +60,8 @@ export async function getReport(
   const parsed = FullReportSchema.safeParse(row.content);
   if (row.kind !== "full" || row.score === null || !parsed.success) return { status: "notFound" };
   const score = Number(row.score);
-  const local = localizeContent(parsed.data, row.translations, locale, FullReportSchema);
+  const title = row.idea_versions.ideas?.title ?? "";
+  const local = localizeWithTexts(parsed.data, row.translations, locale, FullReportSchema);
   return {
     status: "full",
     report: {
@@ -70,10 +71,11 @@ export async function getReport(
       band: getScoreBand(score),
       content: local.content,
       needsTranslation: local.needsTranslation,
-      pdfPath: pdfPathFor(row.pdf_paths, locale),
+      // Çeviri eksikse eski PDF kullanılmaz (başlığı eski dilde kalabilir)
+      pdfPath: local.needsTranslation ? null : pdfPathFor(row.pdf_paths, locale),
       createdAt: row.created_at,
       ideaId: row.idea_versions.idea_id,
-      ideaTitle: row.idea_versions.ideas?.title ?? "",
+      ideaTitle: local.texts[title] ?? title,
     },
   };
 }

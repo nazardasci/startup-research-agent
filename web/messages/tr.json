@@ -423,7 +423,7 @@
       "feasibility": "Uygulanabilirlik"
     },
     "criterionValue": "{value}/5",
-    "formula": "Puan = Σ ağırlık × (kriter puanı − 1) / 4 × 100",
+    "formula": "Puan = Σ ağırlık × (kriter puanı − 1) / 4 × 100 = {sum} = {total}",
     "formulaNote": "Kriter puanlarını (1-5) ana ajan, derin araştırmanın kaynaklı bulgularına göre önerdi; toplam puanı bu formülle kod hesapladı.",
     "total": "Toplam",
     "accessed": "Erişim: {date}",
@@ -491,7 +491,8 @@
       "messageNote": "[Köşeli parantez] içindeki yerleri kişiselleştir.",
       "copy": "Kopyala",
       "copied": "Kopyalandı",
-      "copyFailed": "Kopyalanamadı"
+      "copyFailed": "Kopyalanamadı",
+      "noOfficialSite": "Resmi site bulunamadı"
     },
     "strategy": {
       "canvasNote": "Lean Canvas: maddeler bulgulardan türetildi. Soluk ve “Varsayım” rozetli maddelerin kanıtı zayıf; görüşmelerle doğrulayın.",
@@ -542,6 +543,13 @@
       "error": "İşlem yapılamadı. Tekrar dene.",
       "close": "Kapat",
       "loading": "Linkler yükleniyor…"
+    },
+    "backToTop": "Başa dön",
+    "hero": {
+      "toolbar": "Rapor işlemleri",
+      "verdict": "Öneri",
+      "risks": "Öne çıkan riskler",
+      "findings": "Kilit bulgular"
     }
   },
   "ReportsPage": {

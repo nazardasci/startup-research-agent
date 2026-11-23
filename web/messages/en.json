@@ -423,7 +423,7 @@
       "feasibility": "Feasibility"
     },
     "criterionValue": "{value}/5",
-    "formula": "Score = Σ weight × (criterion score − 1) / 4 × 100",
+    "formula": "Score = Σ weight × (criterion score − 1) / 4 × 100 = {sum} = {total}",
     "formulaNote": "The lead agent proposed the criterion scores (1-5) from the deep research's sourced findings; code computed the total with this formula.",
     "total": "Total",
     "accessed": "Accessed: {date}",
@@ -491,7 +491,8 @@
       "messageNote": "Personalize the parts in [square brackets].",
       "copy": "Copy",
       "copied": "Copied",
-      "copyFailed": "Could not copy"
+      "copyFailed": "Could not copy",
+      "noOfficialSite": "Official site not found"
     },
     "strategy": {
       "canvasNote": "Lean Canvas: items are derived from the findings. Faded items with an “Assumption” badge have weak evidence; validate them in interviews.",
@@ -542,6 +543,13 @@
       "error": "Something went wrong. Try again.",
       "close": "Close",
       "loading": "Loading links…"
+    },
+    "backToTop": "Back to top",
+    "hero": {
+      "toolbar": "Report actions",
+      "verdict": "Recommendation",
+      "risks": "Top risks",
+      "findings": "Key findings"
     }
   },
   "ReportsPage": {

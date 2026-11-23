@@ -22,7 +22,7 @@ import ReportTranslator from "@/components/reports/ReportTranslator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { ReportLocale } from "@/lib/reports/localize";
 import { createClient } from "@/lib/supabase/client";
@@ -83,6 +83,7 @@ export default function JobProgress({
   initialRuns,
   initialReport = null,
   initialFullReportId = null,
+  initialRunTexts = {},
   decision,
   versionNo,
 }: {
@@ -91,12 +92,16 @@ export default function JobProgress({
   initialReport?: ReportSnapshot | null;
   /** Derin araştırma işinin detaylı raporu (reports, kind "full") */
   initialFullReportId?: string | null;
+  /** Derin işin ajan özetlerinin çevirileri */
+  initialRunTexts?: Record<string, string>;
   decision?: DecisionState;
   versionNo: number | null;
 }) {
   const page = useTranslations("IdeaDetailPage");
   const t = useTranslations("IdeaDetailPage.progress");
   const locale = useLocale() as ReportLocale;
+  const router = useRouter();
+  const [deepTexts, setDeepTexts] = useState(initialRunTexts);
   const [job, setJob] = useState(initialJob);
   const [runs, setRuns] = useState(initialRuns);
   const [report, setReport] = useState(initialReport);
@@ -206,7 +211,45 @@ export default function JobProgress({
     const next = toReport(data, locale);
     if (!next || next.needsTranslation) throw new Error("translation");
     setReport(next);
-  }, [report, locale]);
+    router.refresh(); // sayfa başlığı da çevrilmiş haliyle gelsin
+  }, [report, locale, router]);
+
+  // Derin işin kart özetleri detaylı raporun önbelleğinden gelir; yoksa çevrilir.
+  // Kartlar beklemez: çeviri bitene kadar orijinal metin görünür.
+  useEffect(() => {
+    if (!deep || !fullReportId) return;
+    let cancelled = false;
+    const read = async () => {
+      const { data, error } = await createClient()
+        .from("reports")
+        .select(`language:content->>language, texts:translations->${locale}->texts`)
+        .eq("id", fullReportId)
+        .maybeSingle();
+      if (error || !data) throw new Error("texts");
+      return data as unknown as { language: string | null; texts: Record<string, string> | null };
+    };
+    void (async () => {
+      try {
+        let row = await read();
+        if (row.language === locale) return;
+        if (!row.texts) {
+          const response = await fetch(`/api/reports/${fullReportId}/translate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ locale }),
+          });
+          if (!response.ok) throw new Error("translate");
+          row = await read();
+        }
+        if (!cancelled && row.texts) setDeepTexts(row.texts);
+      } catch (error) {
+        console.warn("[JobProgress] ajan özetleri çevrilemedi", error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [deep, fullReportId, locale]);
 
   const duration = (seconds: number | null) => {
     if (seconds == null) return t("noValue");
@@ -302,6 +345,7 @@ export default function JobProgress({
             run={runs[agent]}
             jobFinished={terminal}
             durationLabel={duration(runSeconds(runs[agent], now))}
+            texts={deep ? deepTexts : (report?.texts ?? {})}
           />
         ))}
       </ul>
@@ -331,11 +375,13 @@ function AgentCard({
   run,
   jobFinished,
   durationLabel,
+  texts,
 }: {
   agent: AgentName;
   run: RunSnapshot | undefined;
   jobFinished: boolean;
   durationLabel: string;
+  texts: Record<string, string>;
 }) {
   const t = useTranslations("IdeaDetailPage.progress");
   const Icon = AGENT_ICONS[agent];
@@ -343,7 +389,7 @@ function AgentCard({
   const status: RunStatus = run?.status ?? (jobFinished ? "failed" : "waiting");
   const output = run?.output ?? null;
   const finished = status === "done" || status === "partial";
-  const lines = output ? summaryLines(output) : [];
+  const lines = output ? summaryLines(output).map((line) => texts[line] ?? line) : [];
   const links = output ? sourceLinks(output) : [];
   const headingId = `agent-${agent}`;
 

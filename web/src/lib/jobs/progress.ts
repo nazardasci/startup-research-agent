@@ -7,7 +7,7 @@ import {
   type PreliminaryReport,
   type Source,
 } from "@sra/shared";
-import { localizeContent, type ReportLocale } from "../reports/localize.ts";
+import { localizeWithTexts, type ReportLocale } from "../reports/localize.ts";
 
 // İlerleme ekranının saf (React'siz) yardımcıları: veritabanı satırlarını
 // normalleştirme, Realtime/yenileme sonuçlarını birleştirme, kart özetleri.
@@ -117,6 +117,8 @@ export type ReportSnapshot = {
   content: PreliminaryReport;
   /** Rapor arayüz dilinde değil ve çevirisi henüz yok */
   needsTranslation: boolean;
+  /** Fikir başlığı ve ajan özetlerinin çevirileri (orijinal metin -> çeviri) */
+  texts: Record<string, string>;
   created_at: string;
 };
 
@@ -129,8 +131,8 @@ export function toReport(row: Record<string, unknown> | null | undefined, locale
   const parsed = PreliminaryReportSchema.safeParse(row.content);
   if (!parsed.success) return null;
   const local = locale
-    ? localizeContent(parsed.data, row.translations, locale, PreliminaryReportSchema)
-    : { content: parsed.data, needsTranslation: false };
+    ? localizeWithTexts(parsed.data, row.translations, locale, PreliminaryReportSchema)
+    : { content: parsed.data, needsTranslation: false, texts: {} };
   const score = num(row.score);
   return {
     id: String(row.id),
@@ -139,6 +141,7 @@ export function toReport(row: Record<string, unknown> | null | undefined, locale
     band: scoreBand(score),
     content: local.content,
     needsTranslation: local.needsTranslation,
+    texts: local.texts,
     created_at: String(row.created_at),
   };
 }
@@ -167,23 +170,30 @@ const unique = (values: (string | null)[]) => [...new Set(values.filter((v): v i
  * hibe programları; pazarda ilk bulgular.
  */
 export function summaryLines(output: AgentOutput): string[] {
+  const names = nameLines(output);
+  return (names.length ? names : output.findings.map((f) => f.claim)).slice(0, MAX_SUMMARY_LINES);
+}
+
+/** Tablodan gelen özel adlar (rakip, patent, program): çevrilmez */
+function nameLines(output: AgentOutput): string[] {
   const rows = output.table ?? [];
-  let lines: string[] = [];
-  if (output.agent === "competitors") {
-    lines = unique(rows.map((r) => text(r.name)));
-  } else if (output.agent === "patents") {
-    lines = unique(
+  if (output.agent === "competitors") return unique(rows.map((r) => text(r.name)));
+  if (output.agent === "grants") return unique(rows.map((r) => text(r.program)));
+  if (output.agent === "patents") {
+    return unique(
       rows.map((r) => {
         const number = text(r.patent_number);
         const title = text(r.title);
         return number && title ? `${number}: ${title}` : (number ?? title);
       }),
     );
-  } else if (output.agent === "grants") {
-    lines = unique(rows.map((r) => text(r.program)));
   }
-  if (!lines.length) lines = output.findings.map((f) => f.claim);
-  return lines.slice(0, MAX_SUMMARY_LINES);
+  return [];
+}
+
+/** Kart özetinin çevrilecek satırları (bulgu cümleleri; özel adlar hariç) */
+export function translatableSummary(output: AgentOutput): string[] {
+  return nameLines(output).length ? [] : summaryLines(output);
 }
 
 export type SourceLink = { url: string; title: string; host: string };
