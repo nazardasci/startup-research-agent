@@ -436,9 +436,7 @@
     "pdfDoc": {
       "cover": "Feasibility report",
       "date": "Date: {date}",
-      "score": "Feasibility score: {score}/100 ({band})",
-      "flaggedLegend": "Grey sentences starting with [!] were flagged by the source check.",
-      "formula": "Score = sum over criteria of weight × (criterion score − 1) / 4 × 100"
+      "flaggedLegend": "Grey sentences starting with [!] were flagged by the source check."
     },
     "plan": {
       "phase": {

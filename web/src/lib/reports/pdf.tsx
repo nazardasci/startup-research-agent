@@ -1,6 +1,19 @@
 import "server-only";
 import { join } from "node:path";
-import { Document, Font, Link, Page, renderToBuffer, StyleSheet, Text, View, type Styles } from "@react-pdf/renderer";
+import {
+  Circle,
+  Document,
+  Font,
+  Link,
+  Page,
+  Path,
+  renderToBuffer,
+  StyleSheet,
+  Svg,
+  Text,
+  View,
+  type Styles,
+} from "@react-pdf/renderer";
 import { createFormatter, createTranslator } from "next-intl";
 import { computeScore } from "@sra/agents/score";
 import {
@@ -16,15 +29,21 @@ import {
 } from "@sra/shared";
 import en from "../../../messages/en.json";
 import tr from "../../../messages/tr.json";
-import { officialUrl } from "@/lib/reports/links";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
+import { reportHighlights } from "@/lib/reports/highlights";
+import { officialUrl } from "@/lib/reports/links";
+import { pdfText, ringArc, samePages, shortUrl, type SectionPages } from "@/lib/reports/pdf-layout";
+import { getScoreBand, type ScoreBand } from "@/lib/score";
 
-// Detaylı raporun PDF'i (@react-pdf/renderer): kapak (fikir adı, tarih, puan),
-// içindekiler, bölümler, tablolar, puan dökümü, iş modeli kanvası ve SWOT
-// (her biri tek sayfa; kanvas sığarsa yatay), yol haritası, iletişim ve kaynakça. Açık zemin,
-// yazdırılabilir. Etiketler raporun dilinde (tr.json / en.json), metinler
-// rapordan aynen. Türkçe karakterler için Noto Sans TTF gömülür (public/fonts;
-// Figtree'de "ş" sonrası fazladan boşluk görünüyordu).
+// Detaylı raporun PDF'i (@react-pdf/renderer). Açık zemin, yazdırılabilir.
+//   Kapak: fikir, tarih, puan halkası + bant, öneri, 3 risk, 3 kilit bulgu.
+//   İçindekiler: sayfa numaralı. react-pdf ileri referans bilmediği için belge
+//   iki geçişte üretilir: ilki bölüm sayfalarını ölçer, ikincisi yazar.
+//   Bölümler akışta (başlık sayfa sonunda yalnız kalmaz); kanvas ve SWOT kendi
+//   sayfalarında; tablolarda başlık her sayfada tekrar eder, satır bölünmez.
+//   Altbilgi: fikir adı ve "x / y". Üstbilgi yok.
+// Etiketler raporun dilinde (tr.json / en.json), metinler rapordan aynen; yeni
+// sayı üretilmez. Türkçe karakterler için Noto Sans TTF gömülür (public/fonts).
 
 const FONT_DIR = join(process.cwd(), "public", "fonts");
 Font.register({
@@ -41,40 +60,68 @@ const MESSAGES = { tr, en } as const;
 type Locale = keyof typeof MESSAGES;
 
 const INK = "#111827";
-const MUTED = "#6b7280";
+const MUTED = "#4b5563";
+const FAINT = "#6b7280";
 const LINE = "#d1d5db";
+const HAIRLINE = "#e5e7eb";
 const SOFT = "#f3f4f6";
 const LINK = "#0e7490";
+const WARN = "#92400e";
+const WARN_BG = "#fef3c7";
+const MISSING = "#b91c1c";
+
+// Açık zeminde okunur puan renkleri (renk her yerde yazıyla birlikte)
+const BAND: Record<ScoreBand, string> = { good: "#047857", medium: "#b45309", weak: "#b91c1c" };
 
 const s = StyleSheet.create({
-  page: { paddingTop: 48, paddingBottom: 56, paddingHorizontal: 48, fontFamily: "Noto Sans", fontSize: 10, color: INK, lineHeight: 1.45 },
-  brand: { fontSize: 10, color: MUTED, marginBottom: 120 },
-  coverKind: { fontSize: 12, color: LINK, fontWeight: 700, marginBottom: 8 },
-  coverTitle: { fontSize: 26, fontWeight: 700, lineHeight: 1.2, marginBottom: 16 },
-  coverMeta: { fontSize: 11, color: MUTED, marginBottom: 32 },
-  scoreBox: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 16, width: 260 },
-  scoreNumber: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, marginBottom: 4 },
-  h1: { fontSize: 16, fontWeight: 700, marginBottom: 12 },
-  h2: { fontSize: 14, fontWeight: 700, marginTop: 8, marginBottom: 8, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: LINE },
-  paragraph: { marginBottom: 6 },
-  flagged: { color: MUTED, fontSize: 9 },
-  cite: { color: LINK, fontSize: 7, textDecoration: "none" },
+  page: { paddingTop: 48, paddingBottom: 60, paddingHorizontal: 48, fontFamily: "Noto Sans", fontSize: 10, color: INK, lineHeight: 1.5 },
+  footer: {
+    position: "absolute",
+    bottom: 26,
+    left: 48,
+    right: 48,
+    paddingTop: 6,
+    paddingRight: 60,
+    borderTopWidth: 0.5,
+    borderTopColor: LINE,
+    fontSize: 8,
+    color: FAINT,
+  },
+  footerPage: { position: "absolute", bottom: 26, left: 48, right: 48, paddingTop: 6, fontSize: 8, color: FAINT, textAlign: "right" },
+  brand: { fontSize: 9, color: FAINT, marginBottom: 44 },
+  coverKind: { fontSize: 10.5, color: LINK, fontWeight: 700, marginBottom: 6 },
+  coverTitle: { fontSize: 27, fontWeight: 700, lineHeight: 1.2, marginBottom: 8 },
+  coverMeta: { fontSize: 10.5, color: MUTED, marginBottom: 26 },
+  coverScore: { flexDirection: "row", alignItems: "center", gap: 22, paddingVertical: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: LINE, marginBottom: 22 },
+  ring: { width: 92, height: 92, position: "relative" },
+  ringValue: { position: "absolute", top: 25, left: 0, right: 0, textAlign: "center", fontSize: 24, fontWeight: 700, lineHeight: 1.1 },
+  ringMax: { position: "absolute", top: 55, left: 0, right: 0, textAlign: "center", fontSize: 8, color: MUTED },
+  label: { fontSize: 9, color: MUTED, fontWeight: 700, marginBottom: 3 },
+  verdict: { fontSize: 12, fontWeight: 700, lineHeight: 1.4 },
+  coverLists: { flexDirection: "row", gap: 24 },
+  coverListTitle: { fontSize: 11.5, fontWeight: 700, marginBottom: 8 },
+  coverItem: { flexDirection: "row", gap: 6, marginBottom: 8, fontSize: 9, lineHeight: 1.45 },
+  h1: { fontSize: 20, fontWeight: 700, marginBottom: 16 },
+  h2: { fontSize: 15, fontWeight: 700, lineHeight: 1.3, marginTop: 16, marginBottom: 8 },
+  paragraph: { marginBottom: 8 },
+  flagged: { color: FAINT, fontSize: 9 },
+  cite: { color: LINK, fontSize: 7.5, textDecoration: "none" },
   note: { color: MUTED, fontSize: 9, marginBottom: 6 },
-  tocItem: { marginBottom: 6, color: INK, textDecoration: "none", fontSize: 11 },
-  table: { borderWidth: 1, borderColor: LINE, borderRadius: 4, marginTop: 6, marginBottom: 10 },
-  row: { flexDirection: "row", borderTopWidth: 1, borderTopColor: LINE },
-  headRow: { flexDirection: "row", backgroundColor: SOFT },
-  cell: { padding: 4, fontSize: 8.5 },
-  headCell: { padding: 4, fontSize: 8, color: MUTED, fontWeight: 700 },
+  tocRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: HAIRLINE, fontSize: 11 },
+  tocLink: { color: INK, textDecoration: "none" },
+  table: { marginTop: 6, marginBottom: 12 },
+  row: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: HAIRLINE },
+  headRow: { flexDirection: "row", backgroundColor: SOFT, borderBottomWidth: 0.75, borderBottomColor: LINE },
+  cell: { paddingVertical: 5, paddingHorizontal: 4, fontSize: 8.5, lineHeight: 1.4 },
+  headCell: { paddingVertical: 5, paddingHorizontal: 4, fontSize: 8, color: MUTED, fontWeight: 700 },
   link: { color: LINK, textDecoration: "none" },
-  badge: { fontSize: 7.5, color: MUTED },
-  source: { flexDirection: "row", marginBottom: 5, fontSize: 8.5 },
-  sourceId: { width: 30, color: MUTED },
-  footer: { position: "absolute", bottom: 24, left: 48, right: 48, fontSize: 8, color: MUTED },
+  host: { fontSize: 7.5, color: FAINT },
+  missing: { color: MISSING, fontWeight: 700 },
+  warn: { color: WARN, backgroundColor: WARN_BG, fontSize: 7.5, fontWeight: 700, paddingHorizontal: 3, marginTop: 2, alignSelf: "flex-start" },
+  track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: HAIRLINE },
+  source: { flexDirection: "row", paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: HAIRLINE, fontSize: 8.5, lineHeight: 1.35 },
+  sourceId: { width: 30, color: FAINT },
 });
-
-/** Fontta olmayan karakterler (Noto Sans'ta → ve ≈ yok) */
-const pdfText = (text: string) => text.replace(/→/g, "->").replace(/≈/g, "~");
 
 function translators(locale: Locale) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ReportPage" });
@@ -106,14 +153,15 @@ function Sentence({ sentence }: { sentence: ReportSentence }) {
   );
 }
 
-type Column = { label: string; flex: number };
+type Column = { label: string; flex: number; numeric?: boolean };
 
+/** Başlık satırı her sayfada tekrar eder; satırlar sayfa arasında bölünmez */
 function Table({ columns, rows }: { columns: Column[]; rows: React.ReactNode[][] }) {
   return (
     <View style={s.table}>
-      <View style={s.headRow} fixed>
+      <View style={s.headRow} fixed minPresenceAhead={36}>
         {columns.map((c) => (
-          <Text key={c.label} style={[s.headCell, { flex: c.flex }]}>
+          <Text key={c.label} style={[s.headCell, { flex: c.flex }, c.numeric ? { textAlign: "right" } : {}]}>
             {c.label}
           </Text>
         ))}
@@ -121,7 +169,7 @@ function Table({ columns, rows }: { columns: Column[]; rows: React.ReactNode[][]
       {rows.map((cells, i) => (
         <View key={i} style={s.row} wrap={false}>
           {cells.map((cell, j) => (
-            <View key={j} style={[s.cell, { flex: columns[j].flex }]}>
+            <View key={j} style={[s.cell, { flex: columns[j].flex }, columns[j].numeric ? { textAlign: "right" } : {}]}>
               {cell}
             </View>
           ))}
@@ -132,8 +180,12 @@ function Table({ columns, rows }: { columns: Column[]; rows: React.ReactNode[][]
 }
 
 const plain = (value: string | null, fallback: string) => (
-  <Text style={value ? undefined : { color: MUTED }}>{pdfText(value ?? fallback)}</Text>
+  <Text style={value ? undefined : { color: FAINT }}>{pdfText(value ?? fallback)}</Text>
 );
+
+/** "Bulunamadı": renk + metin */
+const orMissing = (value: string | null, label: string) =>
+  value ? <Text>{pdfText(value)}</Text> : <Text style={s.missing}>{label}</Text>;
 
 const named = (name: string, url: string | null, sourceId: string) => (
   <Text>
@@ -148,6 +200,18 @@ const named = (name: string, url: string | null, sourceId: string) => (
   </Text>
 );
 
+function CriterionBar({ value, label }: { value: number; label: string }) {
+  const color = BAND[getScoreBand(((value - 1) / 4) * 100)];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 }}>
+      <View style={s.track}>
+        <View style={{ width: `${(value / 5) * 100}%`, height: 4, borderRadius: 2, backgroundColor: color }} />
+      </View>
+      <Text style={{ fontWeight: 700, lineHeight: 1 }}>{label}</Text>
+    </View>
+  );
+}
+
 function SectionTables({ id, report, tr: { t, format } }: { id: string; report: FullReport; tr: T }) {
   if (id === "competitors") {
     if (!report.competitors.length) return <Text style={s.note}>{t("noCompetitors")}</Text>;
@@ -156,15 +220,15 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
         columns={[
           { label: t("table.name"), flex: 1.2 },
           { label: t("table.product"), flex: 1.4 },
-          { label: t("table.price"), flex: 1 },
+          { label: t("table.price"), flex: 1, numeric: true },
           { label: t("table.pricingModel"), flex: 1 },
           { label: t("table.difference"), flex: 1.6 },
         ]}
         rows={report.competitors.map((c) => [
           named(c.name, c.url, c.source_id),
           plain(c.product, t("notStated")),
-          plain(c.price, t("notFound")),
-          plain(c.pricing_model, t("notFound")),
+          orMissing(c.price, t("notFound")),
+          orMissing(c.pricing_model, t("notFound")),
           plain(c.difference, t("notStated")),
         ])}
       />
@@ -176,7 +240,7 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
       <Table
         columns={[
           { label: t("table.title"), flex: 1.8 },
-          { label: t("table.patentNumber"), flex: 1 },
+          { label: t("table.patentNumber"), flex: 1.1 },
           { label: t("table.owner"), flex: 1 },
           { label: t("table.relevance"), flex: 1.8 },
         ]}
@@ -195,15 +259,15 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
       <Table
         columns={[
           { label: t("table.program"), flex: 2 },
-          { label: t("table.amount"), flex: 1.2 },
-          { label: t("table.deadline"), flex: 1.2 },
+          { label: t("table.amount"), flex: 1.2, numeric: true },
+          { label: t("table.deadline"), flex: 1.3 },
         ]}
         rows={report.grants.map((g) => [
           named(g.program, g.url, g.source_id),
           plain(g.amount, t("notStated")),
           <View key="deadline">
             {plain(g.deadline, t("notStated"))}
-            {!g.deadline_verified && <Text style={s.badge}>{`[!] ${t("verifyDate")}`}</Text>}
+            {!g.deadline_verified && <Text style={s.warn}>{t("verifyDate")}</Text>}
           </View>,
         ])}
       />
@@ -212,24 +276,25 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
   if (id === "score") {
     const { score, items } = computeScore(report.scores);
     const percent = (w: number) => format.number(w, { style: "percent", maximumFractionDigits: 0 });
+    const points = (p: number) => format.number(p, { maximumFractionDigits: 1 });
     return (
       <View>
         <Table
           columns={[
-            { label: t("table.criterion"), flex: 1.1 },
-            { label: t("table.value"), flex: 0.5 },
-            { label: t("table.weight"), flex: 0.6 },
-            { label: t("table.points"), flex: 0.5 },
-            { label: t("table.rationale"), flex: 3 },
+            { label: t("table.criterion"), flex: 1.15 },
+            { label: t("table.value"), flex: 1 },
+            { label: t("table.weight"), flex: 0.6, numeric: true },
+            { label: t("table.points"), flex: 0.55, numeric: true },
+            { label: t("table.rationale"), flex: 2.9 },
           ]}
           rows={[
             ...items.map((item) => {
               const entry = report.scores.find((x) => x.criterion === item.criterion)!;
               return [
                 <Text key="c" style={{ fontWeight: 700 }}>{t(`criterion.${item.criterion}`)}</Text>,
-                <Text key="v">{t("criterionValue", { value: item.value })}</Text>,
+                <CriterionBar key="v" value={item.value} label={t("criterionValue", { value: item.value })} />,
                 <Text key="w">{percent(item.weight)}</Text>,
-                <Text key="p">{format.number(item.points, { maximumFractionDigits: 1 })}</Text>,
+                <Text key="p">{points(item.points)}</Text>,
                 <Text key="r">
                   {pdfText(entry.rationale)}
                   <Citations ids={entry.source_ids} />
@@ -245,7 +310,9 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
             ],
           ]}
         />
-        <Text style={{ marginBottom: 4 }}>{t("pdfDoc.formula")}</Text>
+        <Text style={{ fontSize: 9, marginBottom: 4 }}>
+          {t("formula", { sum: items.map((item) => points(item.points)).join(" + "), total: score })}
+        </Text>
         <Text style={s.note}>{t("formulaNote")}</Text>
       </View>
     );
@@ -256,19 +323,21 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
 // ---------- Uygulama planı ve iletişim (yeni raporlarda) ----------
 
 const plan = StyleSheet.create({
-  phase: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 10, marginBottom: 10 },
-  period: { fontSize: 8, color: LINK, fontWeight: 700, marginBottom: 2 },
-  phaseTitle: { fontSize: 12, fontWeight: 700, marginBottom: 4 },
+  phase: { borderWidth: 0.75, borderColor: LINE, borderLeftWidth: 3, borderLeftColor: LINK, borderRadius: 4, padding: 10, marginBottom: 10 },
+  period: { fontSize: 8.5, color: MUTED, marginBottom: 1 },
+  phaseTitle: { fontSize: 12.5, fontWeight: 700, marginBottom: 4 },
+  columns: { flexDirection: "row", gap: 14 },
+  column: { flex: 1 },
   label: { fontSize: 8.5, color: MUTED, fontWeight: 700, marginTop: 6, marginBottom: 2 },
   item: { flexDirection: "row", marginBottom: 2 },
-  bullet: { width: 12, color: MUTED },
-  h3: { fontSize: 11, fontWeight: 700, marginTop: 8, marginBottom: 4 },
-  message: { borderWidth: 1, borderColor: LINE, borderRadius: 4, padding: 8, backgroundColor: SOFT },
+  bullet: { width: 11, color: FAINT },
+  h3: { fontSize: 11, fontWeight: 700, marginTop: 10, marginBottom: 4 },
+  message: { borderLeftWidth: 2, borderLeftColor: LINE, paddingLeft: 8 },
 });
 
-function Items({ items, ordered = false }: { items: (ReportSentence | string)[]; ordered?: boolean }) {
+function Items({ items, ordered = false, size }: { items: (ReportSentence | string)[]; ordered?: boolean; size?: number }) {
   return (
-    <View>
+    <View style={size ? { fontSize: size, lineHeight: 1.4 } : undefined}>
       {items.map((item, i) => (
         <View key={i} style={plan.item} wrap={false}>
           <Text style={plan.bullet}>{ordered ? `${i + 1}.` : "•"}</Text>
@@ -286,47 +355,53 @@ function RoadmapPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
   const grants = new Map(report.grants.map((g) => [g.program, g]));
   return (
     <View>
-      {roadmap.phases.map((phase) => (
+      {roadmap.phases.map((phase, index) => (
         <View key={phase.id} style={plan.phase} wrap={false}>
-          <Text style={plan.period}>{t(`plan.period.${phase.id}`).toUpperCase()}</Text>
-          <Text style={plan.phaseTitle}>{t(`plan.phase.${phase.id}`)}</Text>
+          <Text style={plan.period}>{t(`plan.period.${phase.id}`)}</Text>
+          <Text style={plan.phaseTitle}>{`${index + 1}. ${t(`plan.phase.${phase.id}`)}`}</Text>
           {phase.goal.length > 0 && (
-            <Text>
+            <Text style={{ fontSize: 9.5 }}>
               {phase.goal.map((sentence, i) => (
                 <Sentence key={i} sentence={sentence} />
               ))}
             </Text>
           )}
-          {phase.tasks.length > 0 && (
-            <>
-              <Text style={plan.label}>{t("plan.tasks")}</Text>
-              <Items items={phase.tasks} />
-            </>
-          )}
-          {phase.success_metrics.length > 0 && (
-            <>
-              <Text style={plan.label}>{`${t("plan.metrics")} (${t("plan.metricsNote")})`}</Text>
-              <Items items={phase.success_metrics} />
-            </>
-          )}
-          {phase.team.length > 0 && (
-            <>
-              <Text style={plan.label}>{t("plan.team")}</Text>
-              <Text>{pdfText(phase.team.join(" · "))}</Text>
-            </>
-          )}
-          {phase.risks.length > 0 && (
-            <>
-              <Text style={plan.label}>{t("plan.risks")}</Text>
-              <Items items={phase.risks} />
-            </>
-          )}
-          <Text style={plan.label}>{t("plan.budget")}</Text>
-          {phase.budget.length > 0 ? (
-            <Items items={phase.budget} />
-          ) : (
-            <Text style={{ color: MUTED }}>{t("plan.noBudget")}</Text>
-          )}
+          <View style={plan.columns}>
+            <View style={plan.column}>
+              {phase.tasks.length > 0 && (
+                <>
+                  <Text style={plan.label}>{t("plan.tasks")}</Text>
+                  <Items items={phase.tasks} size={8.5} />
+                </>
+              )}
+              {phase.team.length > 0 && (
+                <>
+                  <Text style={plan.label}>{t("plan.team")}</Text>
+                  <Text style={{ fontSize: 8.5 }}>{pdfText(phase.team.join(" · "))}</Text>
+                </>
+              )}
+            </View>
+            <View style={plan.column}>
+              {phase.success_metrics.length > 0 && (
+                <>
+                  <Text style={plan.label}>{`${t("plan.metrics")} (${t("plan.metricsNote")})`}</Text>
+                  <Items items={phase.success_metrics} size={8.5} />
+                </>
+              )}
+              {phase.risks.length > 0 && (
+                <>
+                  <Text style={plan.label}>{t("plan.risks")}</Text>
+                  <Items items={phase.risks} size={8.5} />
+                </>
+              )}
+              <Text style={plan.label}>{t("plan.budget")}</Text>
+              {phase.budget.length > 0 ? (
+                <Items items={phase.budget} size={8.5} />
+              ) : (
+                <Text style={{ color: FAINT, fontSize: 8.5 }}>{t("plan.noBudget")}</Text>
+              )}
+            </View>
+          </View>
           {phase.grants.length > 0 && (
             <>
               <Text style={plan.label}>{t("plan.grants")}</Text>
@@ -334,11 +409,11 @@ function RoadmapPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
                 const grant = grants.get(name);
                 const deadline = grant?.deadline ? t("plan.deadline", { date: grant.deadline }) : t("plan.noDeadline");
                 return (
-                  <Text key={name} style={{ marginBottom: 2 }}>
+                  <Text key={name} style={{ marginBottom: 2, fontSize: 8.5 }}>
                     {grant ? named(name, grant.url, grant.source_id) : pdfText(name)}
                     <Text style={{ color: MUTED }}>{` · ${pdfText(deadline)}`}</Text>
                     {grant?.deadline && !grant.deadline_verified && (
-                      <Text style={s.badge}>{` [!] ${t("verifyDate")}`}</Text>
+                      <Text style={{ color: WARN, fontWeight: 700 }}>{` · ${t("verifyDate")}`}</Text>
                     )}
                   </Text>
                 );
@@ -367,7 +442,7 @@ function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
   const contacts = report.contacts!;
   return (
     <View>
-      <Text style={plan.h3}>{t("plan.institutions")}</Text>
+      <Text style={plan.h3} minPresenceAhead={60}>{t("plan.institutions")}</Text>
       <Text style={s.note}>{t("plan.institutionsNote")}</Text>
       {contacts.institutions.length ? (
         <Table
@@ -377,25 +452,32 @@ function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
             { label: t("plan.table.why"), flex: 2.6 },
             { label: t("plan.table.phase"), flex: 0.9 },
           ]}
-          rows={contacts.institutions.map((inst) => [
-            <View key="n">
-              {officialUrl(inst.url) ? (
-                <Link src={inst.url} style={s.link}>
-                  {pdfText(inst.name)}
-                </Link>
-              ) : (
-                <Text>{pdfText(inst.name)}</Text>
-              )}
-              <Text style={s.badge}>{officialUrl(inst.url) ? hostOf(inst.url) : t("plan.noOfficialSite")}</Text>
-            </View>,
-            <Text key="t">{t(`plan.institutionType.${inst.type}`)}</Text>,
-            <Text key="w">
-              {inst.why.map((sentence, i) => (
-                <Sentence key={i} sentence={sentence} />
-              ))}
-            </Text>,
-            <Text key="p">{`${t(`plan.phase.${inst.phase}`)}\n${t(`plan.period.${inst.phase}`)}`}</Text>,
-          ])}
+          rows={contacts.institutions.map((inst) => {
+            const url = officialUrl(inst.url);
+            return [
+              <View key="n">
+                {url ? (
+                  <Link src={url} style={s.link}>
+                    {pdfText(inst.name)}
+                  </Link>
+                ) : (
+                  <Text style={{ fontWeight: 700 }}>{pdfText(inst.name)}</Text>
+                )}
+                {url ? (
+                  <Text style={s.host}>{hostOf(url)}</Text>
+                ) : (
+                  <Text style={[s.missing, { fontSize: 7.5 }]}>{t("plan.noOfficialSite")}</Text>
+                )}
+              </View>,
+              <Text key="t">{t(`plan.institutionType.${inst.type}`)}</Text>,
+              <Text key="w">
+                {inst.why.map((sentence, i) => (
+                  <Sentence key={i} sentence={sentence} />
+                ))}
+              </Text>,
+              <Text key="p">{`${t(`plan.phase.${inst.phase}`)}\n${t(`plan.period.${inst.phase}`)}`}</Text>,
+            ];
+          })}
         />
       ) : (
         <Text style={s.note}>{t("plan.noInstitutions")}</Text>
@@ -403,15 +485,15 @@ function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
 
       {contacts.roles.length > 0 && (
         <View>
-          <Text style={plan.h3}>{t("plan.roles")}</Text>
+          <Text style={plan.h3} minPresenceAhead={60}>{t("plan.roles")}</Text>
           <Text style={s.note}>{t("plan.rolesNote")}</Text>
           {contacts.roles.map((role) => (
-            <View key={role.role} style={{ marginBottom: 5 }} wrap={false}>
+            <View key={role.role} style={{ marginBottom: 6 }} wrap={false}>
               <Text>
                 <Text style={{ fontWeight: 700 }}>{pdfText(role.role)}</Text>
                 <Text style={{ color: MUTED }}>{` · ${t(`plan.phase.${role.phase}`)}`}</Text>
               </Text>
-              <Text style={{ color: MUTED }}>{pdfText(role.why)}</Text>
+              <Text style={{ color: MUTED, fontSize: 9 }}>{pdfText(role.why)}</Text>
               <Link src={role.linkedin_url} style={[s.link, { fontSize: 8.5 }]}>
                 {t("plan.linkedin", { role: role.search_keywords })}
               </Link>
@@ -436,16 +518,16 @@ function ContactsPdf({ report, tr: { t } }: { report: FullReport; tr: T }) {
   );
 }
 
-// ---------- İş modeli kanvası ve SWOT (her biri tek sayfa) ----------
+// ---------- İş modeli kanvası ve SWOT (her biri kendi sayfasında) ----------
 
 const strat = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: LINE, padding: 6 },
+  box: { borderWidth: 0.75, borderColor: LINE, padding: 6 },
   boxTitle: { fontSize: 8.5, fontWeight: 700, marginBottom: 4 },
   boxNumber: { color: LINK },
   item: { marginBottom: 3, fontSize: 7.5, lineHeight: 1.35 },
-  assumption: { color: MUTED, fontSize: 7 },
-  badge: { fontSize: 6, color: MUTED, fontWeight: 700 },
-  empty: { fontSize: 7, color: MUTED },
+  assumption: { color: FAINT },
+  badge: { color: FAINT, backgroundColor: SOFT, fontWeight: 700 },
+  empty: { fontSize: 7, color: FAINT },
   quadrant: { width: "48.5%", borderLeftWidth: 3, borderRadius: 4, padding: 10, marginBottom: 10 },
   quadrantTitle: { fontSize: 12, fontWeight: 700, marginBottom: 2 },
 });
@@ -455,8 +537,9 @@ function StrategyItems({ items, tr: { t }, size = 7.5 }: { items: StrategyItem[]
   return (
     <View>
       {items.map((item, i) => (
-        <Text key={i} style={[strat.item, { fontSize: size }, item.assumption ? [strat.assumption, { fontSize: size - 0.5 }] : {}]}>
-          {item.assumption && <Text style={strat.badge}>{`${t("strategy.assumption").toUpperCase()}  `}</Text>}
+        <Text key={i} style={[strat.item, { fontSize: size }, item.assumption ? strat.assumption : {}]}>
+          {item.assumption && <Text style={[strat.badge, { fontSize: size - 1 }]}>{` ${t("strategy.assumption")} `}</Text>}
+          {item.assumption && <Text> </Text>}
           <Sentence sentence={item} />
         </Text>
       ))}
@@ -559,7 +642,7 @@ function SwotPdf({ swot, tr }: { swot: Swot; tr: T }) {
       {SwotQuadrantIdSchema.options.map((id) => (
         <View key={id} style={[strat.quadrant, { borderLeftColor: SWOT_PDF[id].line, backgroundColor: SWOT_PDF[id].bg }]}>
           <Text style={[strat.quadrantTitle, { color: SWOT_PDF[id].ink }]}>{t(`strategy.quadrant.${id}`)}</Text>
-          <Text style={[s.badge, { marginBottom: 6 }]}>
+          <Text style={[s.host, { marginBottom: 6 }]}>
             {id === "strengths" || id === "weaknesses" ? t("strategy.internal") : t("strategy.external")}
           </Text>
           <StrategyItems items={swot[id]} tr={tr} size={9} />
@@ -569,14 +652,129 @@ function SwotPdf({ swot, tr }: { swot: Swot; tr: T }) {
   );
 }
 
+// ---------- Kapak, başlıklar, altbilgi ----------
+
+function ScoreRing({ score, color }: { score: number; color: string }) {
+  const size = 92;
+  const center = size / 2;
+  const radius = 40;
+  const arc = ringArc(score, center, radius);
+  return (
+    <View style={s.ring}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {score >= 100 ? (
+          <Circle cx={center} cy={center} r={radius} stroke={color} strokeWidth={7} fill="none" />
+        ) : (
+          <>
+            <Circle cx={center} cy={center} r={radius} stroke={HAIRLINE} strokeWidth={7} fill="none" />
+            {arc && <Path d={arc} stroke={color} strokeWidth={7} strokeLinecap="round" fill="none" />}
+          </>
+        )}
+      </Svg>
+      <Text style={s.ringValue}>{String(score)}</Text>
+      <Text style={s.ringMax}>/100</Text>
+    </View>
+  );
+}
+
+function CoverList({ title, items, marker }: { title: string; items: ReportSentence[]; marker?: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={s.coverListTitle}>{title}</Text>
+      {items.map((item, i) => (
+        <View key={i} style={s.coverItem} wrap={false}>
+          <Text style={{ width: 10, color: marker ?? FAINT, fontWeight: 700 }}>{marker ? "!" : String(i + 1)}</Text>
+          <Text style={{ flex: 1 }}>
+            <Sentence sentence={item} />
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Cover({ report, tr }: { report: FullReportRecord; tr: T }) {
+  const { t, score, format } = tr;
+  const { verdict, risks, findings } = reportHighlights(report.content);
+  const color = BAND[report.band];
+  return (
+    <View>
+      <Text style={s.brand}>Startup Research Agent</Text>
+      <Text style={s.coverKind}>{t("pdfDoc.cover")}</Text>
+      <Text style={s.coverTitle}>{pdfText(report.ideaTitle)}</Text>
+      <Text style={s.coverMeta}>{t("pdfDoc.date", { date: format.dateTime(new Date(report.createdAt), { dateStyle: "long" }) })}</Text>
+      <View style={s.coverScore}>
+        <View style={{ alignItems: "center", gap: 4 }}>
+          <ScoreRing score={report.score} color={color} />
+          <Text style={{ fontSize: 10, fontWeight: 700, color }}>{score(`bands.${report.band}`)}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.label}>{score("label")}</Text>
+          {verdict && (
+            <>
+              <Text style={[s.label, { marginTop: 4 }]}>{t("hero.verdict")}</Text>
+              <Text style={s.verdict}>
+                <Sentence sentence={verdict} />
+              </Text>
+            </>
+          )}
+        </View>
+      </View>
+      <View style={s.coverLists}>
+        {risks.length > 0 && <CoverList title={t("hero.risks")} items={risks} marker={WARN} />}
+        {findings.length > 0 && <CoverList title={t("hero.findings")} items={findings} />}
+      </View>
+    </View>
+  );
+}
+
+/** Bölüm başlığı: sayfa sonunda yalnız kalmaz; hemen ardındaki işaret sayfasını ölçer */
+function Heading({ id, title, onPage }: { id: string; title: string; onPage: (id: string, page: number) => void }) {
+  return (
+    <View wrap={false} minPresenceAhead={72}>
+      <Text style={s.h2}>{title}</Text>
+      <View
+        render={({ pageNumber }) => {
+          onPage(id, pageNumber);
+          return null;
+        }}
+      />
+    </View>
+  );
+}
+
+function Footer({ title, landscape = false }: { title: string; landscape?: boolean }) {
+  return (
+    <>
+      <Text style={[s.footer, landscape ? { left: 36, right: 36, bottom: 18 } : {}]} fixed>
+        {pdfText(title).slice(0, 80)}
+      </Text>
+      <Text
+        style={[s.footerPage, landscape ? { left: 36, right: 36, bottom: 18 } : {}]}
+        fixed
+        render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
+      />
+    </>
+  );
+}
+
 type ExtraSection = { id: "roadmap" | "contacts"; render: (tr: T) => React.ReactNode };
 
-function ReportDocument({ report, locale }: { report: FullReportRecord; locale: Locale }) {
+function ReportDocument({
+  report,
+  locale,
+  pages,
+  onPage,
+}: {
+  report: FullReportRecord;
+  locale: Locale;
+  /** Bir önceki geçişte ölçülen bölüm sayfaları (ilk geçişte boş) */
+  pages: SectionPages;
+  onPage: (id: string, page: number) => void;
+}) {
   const tr = translators(locale);
-  const { t, score, format } = tr;
+  const { t, format } = tr;
   const { content } = report;
-  const date = format.dateTime(new Date(report.createdAt), { dateStyle: "long" });
-  const band = score(`bands.${report.band}`);
   // Eski raporlarda ek bölümler yok
   const extras: ExtraSection[] = [
     ...(content.roadmap ? [{ id: "roadmap" as const, render: (x: T) => <RoadmapPdf report={content} tr={x} /> }] : []),
@@ -590,40 +788,33 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
   const strategyStart = content.sections.length + 1;
   const extrasStart = strategyStart + strategy.length;
   const bibliographyNumber = extrasStart + extras.length;
-  const footer = (
-    <Text style={s.footer} fixed>
-      {pdfText(report.ideaTitle).slice(0, 80)}
-    </Text>
-  );
+  const toc = [
+    ...content.sections.map((section) => ({ anchor: `section-${section.id}`, label: t(`sections.${section.id}`) })),
+    ...[...strategy, ...extras].map((extra) => ({ anchor: `section-${extra.id}`, label: t(`sections.${extra.id}`) })),
+    { anchor: "bibliography", label: t("bibliography") },
+  ];
+  const footer = <Footer title={report.ideaTitle} />;
 
   return (
-    <Document title={`${report.ideaTitle} - ${t("pdfDoc.cover")}`} author="Startup Research Agent" language={locale}>
+    <Document title={`${pdfText(report.ideaTitle)} - ${t("pdfDoc.cover")}`} author="Startup Research Agent" language={locale}>
       <Page size="A4" style={s.page}>
-        <Text style={s.brand}>Startup Research Agent</Text>
-        <Text style={s.coverKind}>{t("pdfDoc.cover")}</Text>
-        <Text style={s.coverTitle}>{pdfText(report.ideaTitle)}</Text>
-        <Text style={s.coverMeta}>{t("pdfDoc.date", { date })}</Text>
-        <View style={s.scoreBox}>
-          <Text style={s.scoreNumber}>{`${report.score}/100`}</Text>
-          <Text style={{ color: MUTED }}>{t("pdfDoc.score", { score: report.score, band })}</Text>
-        </View>
+        {footer}
+        <Cover report={report} tr={tr} />
       </Page>
 
       <Page size="A4" style={s.page}>
+        {footer}
         <Text style={s.h1}>{t("toc")}</Text>
-        {content.sections.map((section, i) => (
-          <Link key={section.id} src={`#section-${section.id}`} style={s.tocItem}>
-            {`${i + 1}. ${t(`sections.${section.id}`)}`}
-          </Link>
+        {toc.map((item, i) => (
+          <View key={item.anchor} style={s.tocRow}>
+            <Link src={`#${item.anchor}`} style={s.tocLink}>
+              {`${i + 1}. ${item.label}`}
+            </Link>
+            <Link src={`#${item.anchor}`} style={s.tocLink}>
+              {String(pages[item.anchor] ?? "")}
+            </Link>
+          </View>
         ))}
-        {[...strategy, ...extras].map((extra, i) => (
-          <Link key={extra.id} src={`#section-${extra.id}`} style={s.tocItem}>
-            {`${strategyStart + i}. ${t(`sections.${extra.id}`)}`}
-          </Link>
-        ))}
-        <Link src="#bibliography" style={s.tocItem}>
-          {`${bibliographyNumber}. ${t("bibliography")}`}
-        </Link>
         <Text style={[s.note, { marginTop: 16 }]}>{t("flaggedNote", { count: content.source_check.flagged })}</Text>
         {content.source_check.flagged > 0 && <Text style={s.note}>{t("pdfDoc.flaggedLegend")}</Text>}
       </Page>
@@ -631,8 +822,8 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
       <Page size="A4" style={s.page} wrap>
         {footer}
         {content.sections.map((section, i) => (
-          <View key={section.id} id={`section-${section.id}`} style={{ marginBottom: 14 }}>
-            <Text style={s.h2} minPresenceAhead={60}>{`${i + 1}. ${t(`sections.${section.id}`)}`}</Text>
+          <View key={section.id} id={`section-${section.id}`}>
+            <Heading id={`section-${section.id}`} title={`${i + 1}. ${t(`sections.${section.id}`)}`} onPage={onPage} />
             {section.paragraphs.length === 0 && section.id !== "score" && <Text style={s.note}>{t("noText")}</Text>}
             {section.paragraphs.map((paragraph, j) => (
               <Text key={j} style={s.paragraph}>
@@ -654,11 +845,11 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
             key={section.id}
             size="A4"
             orientation={landscape ? "landscape" : "portrait"}
-            style={[s.page, landscape ? { paddingHorizontal: 36, paddingTop: 36, paddingBottom: 44 } : {}]}
+            style={[s.page, landscape ? { paddingHorizontal: 36, paddingTop: 30, paddingBottom: 48 } : {}]}
           >
-            {footer}
+            <Footer title={report.ideaTitle} landscape={landscape} />
             <View id={`section-${section.id}`} style={{ flex: 1 }} wrap={false}>
-              <Text style={s.h2}>{`${strategyStart + i}. ${t(`sections.${section.id}`)}`}</Text>
+              <Heading id={`section-${section.id}`} title={`${strategyStart + i}. ${t(`sections.${section.id}`)}`} onPage={onPage} />
               <Text style={s.note}>{section.note}</Text>
               {section.id === "canvas" ? <CanvasPdf canvas={content.canvas!} tr={tr} /> : <SwotPdf swot={content.swot!} tr={tr} />}
             </View>
@@ -669,37 +860,62 @@ function ReportDocument({ report, locale }: { report: FullReportRecord; locale: 
       <Page size="A4" style={s.page} wrap>
         {footer}
         {extras.map((extra, i) => (
-          <View key={extra.id} id={`section-${extra.id}`} style={{ marginBottom: 14 }}>
-            <Text style={s.h2} minPresenceAhead={60}>
-              {`${extrasStart + i}. ${t(`sections.${extra.id}`)}`}
-            </Text>
+          <View key={extra.id} id={`section-${extra.id}`}>
+            <Heading id={`section-${extra.id}`} title={`${extrasStart + i}. ${t(`sections.${extra.id}`)}`} onPage={onPage} />
             {extra.render(tr)}
           </View>
         ))}
 
-        <View id="bibliography" break={extras.length > 0}>
-          <Text style={s.h2}>{`${bibliographyNumber}. ${t("bibliography")}`}</Text>
+        <View id="bibliography">
+          <Heading id="bibliography" title={`${bibliographyNumber}. ${t("bibliography")}`} onPage={onPage} />
+          <Text style={s.note} minPresenceAhead={40}>{t("flaggedNote", { count: content.source_check.flagged })}</Text>
           {content.sources.map((source) => (
             <View key={source.id} id={`src-${source.id}`} style={s.source} wrap={false}>
               <Text style={s.sourceId}>{`[${source.id}]`}</Text>
               <View style={{ flex: 1 }}>
-                <Link src={source.url} style={s.link}>
-                  {pdfText(source.title)}
-                </Link>
-                <Text style={{ color: MUTED }}>
-                  {`${hostOf(source.url)} · ${t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}`}
+                <Text>
+                  <Text style={{ fontWeight: 700 }}>{hostOf(source.url)}</Text>
+                  <Text style={{ color: FAINT, fontSize: 7.5 }}>
+                    {`  ·  ${t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}`}
+                  </Text>
                 </Text>
+                <Link src={source.url} style={s.link}>
+                  {pdfText(source.title) || hostOf(source.url)}
+                </Link>
+                <Text style={s.host}>{shortUrl(source.url)}</Text>
               </View>
             </View>
           ))}
         </View>
-
       </Page>
     </Document>
   );
 }
 
-/** Raporun PDF'ini üretir (etiketler raporun dilinde). */
-export function renderReportPdf(report: FullReportRecord): Promise<Buffer> {
-  return renderToBuffer(<ReportDocument report={report} locale={report.content.language} />);
+const MAX_PASSES = 3;
+
+/**
+ * Raporun PDF'ini üretir (etiketler raporun dilinde). İçindekilerdeki sayfa
+ * numaraları oturana kadar yeniden çizer (normalde iki geçiş).
+ */
+export async function renderReportPdf(report: FullReportRecord): Promise<Buffer> {
+  let pages: SectionPages = {};
+  let buffer: Buffer | null = null;
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    const measured: SectionPages = {};
+    buffer = await renderToBuffer(
+      <ReportDocument
+        report={report}
+        locale={report.content.language}
+        pages={pages}
+        onPage={(id, page) => {
+          measured[id] = page;
+        }}
+      />,
+    );
+    const settled = samePages(pages, measured);
+    pages = measured;
+    if (settled) break;
+  }
+  return buffer!;
 }

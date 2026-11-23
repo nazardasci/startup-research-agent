@@ -436,9 +436,7 @@
     "pdfDoc": {
       "cover": "Fizibilite raporu",
       "date": "Tarih: {date}",
-      "score": "Fizibilite puanı: {score}/100 ({band})",
-      "flaggedLegend": "[!] ile başlayan gri cümleler kaynak kontrolünde işaretlendi.",
-      "formula": "Puan = her kriter için ağırlık × (kriter puanı − 1) / 4 × 100 değerlerinin toplamı"
+      "flaggedLegend": "[!] ile başlayan gri cümleler kaynak kontrolünde işaretlendi."
     },
     "plan": {
       "phase": {
