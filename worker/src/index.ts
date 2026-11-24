@@ -22,10 +22,24 @@ const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_K
 });
 const store = createSupabaseStore(db);
 
+const agenticAgents = new Set(
+  (process.env.SRA_AGENTIC_AGENTS ?? "market,competitors,grants,patents")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+
 const deps: ScanJobDeps = {
   store,
   log,
-  runAgent: runScanAgent,
+  runAgent: (input, agentDeps) => runScanAgent(input, {
+      ...agentDeps,
+      agentic: agenticAgents.has(input.agent),
+      onSearch:
+        process.env.SRA_LOG_QUERIES === "1"
+          ? (agent, query, results) => log.info("arama sorgusu (hata ayiklama)", { agent, query, results })
+          : undefined,
+    }),
   search: searchWeb,
   makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runPreliminary: runPreliminaryAgent,
