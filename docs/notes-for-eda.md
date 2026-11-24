@@ -13,3 +13,47 @@
 1. `NOT_OFFICIAL` listesine arama servisi alan adlarını (`tavily.com` vb.) ekle.
 2. Kaynak kurumun kendi sitesi değilse (haber, liste, dizin sayfası) adresi resmi site gibi kaydetme. Uygun adres yoksa kurumu çıkar ya da adresi boş bırakacak şekilde şemayı güncelle (`packages/shared` iki tarafı da etkiler).
 3. Bu durum için `plan.test.ts` içine örnek veriyle bir test ekle.
+
+## Ajanların kendi araması (`real-subagents`): 24 Kasım 2026 testi
+
+Ortam: `main` (`2086d9f`), `npm install` sonrası `ai@7.0.173`. Test taraması "[Test tr] Kalan Ürün İndirimi" (pazar: global), dört ajan da ajan modunda, `SRA_LOG_QUERIES=1`. Sonuç `done`, puan 69, 87 sn, $0.137.
+
+### 1. `agentic.test.ts` içinde 4 test başarısız
+
+**Kök neden:** Bu testlerde sahte model `"q1"`, `"q2"` sorgularını gönderiyor. `search_web` aracının şeması ise `z.string().min(3)` istiyor. 2 karakterlik sorgu şemadan geçmediği için araç hiç çalışmıyor (`calls` 0, `onSearch` boş). "Sonra hata" ve "zaman aşımı" testlerinde de bu yüzden hiç kaynak toplanmıyor ve hata fırlatılıyor. Uzun sorgu kullanan ilk test geçiyor. Testlerin bir kopyasında sorguları `"query one"`, `"query two"` yapınca 7 testin 7'si geçti.
+
+**Öneri:** Testlerdeki sorguları en az 3 karakter yap (örn. `"query one"`). Ayrıca kısa sorgu kuralını sınayan bir test ekle: kısa sorgu aramaya gitmemeli.
+
+### 2. Market ajanı 2023 verisi arıyor
+
+**Belirti:** `"global cafe bakery market size 2023"`, `"global coffee shop consumers number 2023"`. Bu tarihte yıl 2026.
+
+**Neden:** `gatherSourcesAgentically` içinde modele bugünün tarihi verilmiyor. Model yılı kendi eğitim verisine göre tahmin ediyor. Market görevi "figures with their year" istediği için sorguya bir yıl ekliyor.
+
+**Öneri:** `instructions` içine güncel yılı ekle (`deps.now` zaten var), örneğin "Current year: 2026. Prefer the most recent data; do not put a year in the query unless needed." Bunu yıl kontrol eden bir testle güvenceye al.
+
+### 3. Hibe ajanı tek aramada durdu
+
+**Belirti:** grants sadece `"TÜBİTAK girişimcilik destek programı"` sorgusunu çalıştırdı. İkinci ipucu olan "Ar-Ge hibe destek programı başvuru" hiç aranmadı.
+
+**Neden:** Talimat "When you have enough sources, reply done" diyor. `includeDomains` ile gelen 5 sonuç modele yeterli göründü. Alt sınır yok.
+
+**Öneri:** Talimata "Run at least 2 searches" gibi bir alt sınır ekle. Ya da döngü bitince arama sayısı alt sınırın altındaysa, çalıştırılmamış sabit ipuçlarını ek sorgu olarak çalıştır.
+
+### 4. Groq hız sınırı ve araç çağrısı hatası
+
+**Belirti:** Tek taramada 7 kez Groq (`openai/gpt-oss-120b`) yerine Gemini'ye geçildi. 6'sı "Rate limit reached" (429), 1'i grants ajanında "Tool call validation failed" (400). Yedek modele geçiş çalıştı, tarama bozulmadı. Ama sorguların çoğunu Groq değil Gemini seçti, maliyet ve hız da buna göre değişiyor.
+
+**Neden:** Dört ajan aynı anda çok adımlı araç döngüsü çalıştırıyor. Her adım bütün konuşmayı yeniden gönderdiği için ücretsiz katmanın dakikalık token sınırı hızla doluyor. Araç çağrısı hatasında Groq, modelin ürettiği çağrıyı şemaya uymadığı için sunucuda reddediyor. Kısa sorgu (`min(3)`) ya da bozuk JSON olabilir. Log kesik olduğu için kesin değil.
+
+**Öneri:**
+- Ajan döngülerini aynı anda en fazla 2 olacak şekilde sırala ya da araya kısa gecikme koy.
+- Ajan döngüsü için doğrudan Gemini kullanmayı ya da Groq'ta daha küçük bir model denemeyi değerlendir.
+- Şemayı gevşet (`min(1)`). Kısa ya da boş sorguyu `execute` içinde reddedip modele "query too short" mesajı dön, böylece istek sağlayıcıda düşmez.
+- `describeError()` çıktısında hata mesajını tam logla.
+
+### 5. `scan-once` ajan modunu iletmiyor
+
+**Belirti:** `worker/src/scan-once.ts`, `runAgent: runScanAgent` kullanıyor. `agentic` ve `onSearch` yalnızca `worker/src/index.ts` içinde veriliyor. Bu yüzden `scan-once` sabit sorgularla çalışıyor ve `SRA_LOG_QUERIES=1` hiçbir şey yazmıyor. Bu testi index.ts'tekiyle aynı ayarları kullanan, depo dışında tek seferlik bir betikle yaptım.
+
+**Öneri:** `SRA_AGENTIC_AGENTS` ve `SRA_LOG_QUERIES` okuyan bağımlılık kurulumunu worker'da tek bir yardımcıya taşı (örn. `makeScanDeps()`). `index.ts`, `scan-once.ts` ve `deep-once.ts` bunu kullansın.
