@@ -49,7 +49,7 @@ export type ScanAgentDeps = {
   search?: SearchFn;
   signal?: AbortSignal;
   now?: () => Date;
-  /** Model kendi arama sorgularini secer (su an sadece market ajani). */
+  /** Model kendi arama sorgularini secer (ajan basina worker acar/kapatir). */
   agentic?: boolean;
   /** Hata ayiklama: market dongusunun her aramasini bildirir. Sadece istenirse loglanir. */
   onSearch?: (agent: string, query: string, resultCount: number) => void;
@@ -383,7 +383,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
 
   // Market ajani: model aramalarini kendisi secer. Hata olursa ya da kaynak gelmezse sabit sorgulara donulur.
   let agenticSources: Source[] = [];
-  if (deps.agentic && input.agent === "market") {
+  if (deps.agentic) {
     try {
       agenticSources = await gatherSourcesAgentically({
         model: deps.model ?? getModel("fast"),
