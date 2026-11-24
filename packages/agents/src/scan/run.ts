@@ -51,6 +51,8 @@ export type ScanAgentDeps = {
   now?: () => Date;
   /** Model kendi arama sorgularini secer (su an sadece market ajani). */
   agentic?: boolean;
+  /** Hata ayiklama: market dongusunun her aramasini bildirir. Sadece istenirse loglanir. */
+  onSearch?: (agent: string, query: string, resultCount: number) => void;
 };
 
 export type ScanAgentResult = {
@@ -393,6 +395,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         maxSearches: mode === "deep" ? 4 : 3,
         maxResults,
         signal: deps.signal,
+        onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,
       });
     } catch (error) {
       if (deps.signal?.aborted) throw error;

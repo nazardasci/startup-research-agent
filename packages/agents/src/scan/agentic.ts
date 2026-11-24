@@ -1,4 +1,4 @@
-﻿import { generateText, isStepCount, tool } from "ai";
+import { generateText, isStepCount, tool } from "ai";
 import { z } from "zod";
 import type { Source } from "@sra/shared";
 
@@ -19,6 +19,8 @@ export type GatherSourcesInput = {
   includeDomains?: string[];
   maxSearches: number;
   maxResults: number;
+  /** Debug hook: called after each search with the query and the number of results. */
+  onSearch?: (query: string, resultCount: number) => void;
   /** Own time limit for the loop, so a slow model cannot use up the whole job (default 40 s). */
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -47,6 +49,7 @@ export async function gatherSourcesAgentically(input: GatherSourcesInput): Promi
         maxResults: input.maxResults,
         includeDomains: input.includeDomains,
       });
+      input.onSearch?.(query, results.length);
       const added: { id: string; title: string; snippet: string }[] = [];
       for (const r of results) {
         if (seen.has(r.url)) continue;

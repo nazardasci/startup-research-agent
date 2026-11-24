@@ -25,7 +25,14 @@ const store = createSupabaseStore(db);
 const deps: ScanJobDeps = {
   store,
   log,
-  runAgent: (input, agentDeps) => runScanAgent(input, { ...agentDeps, agentic: true }),
+  runAgent: (input, agentDeps) => runScanAgent(input, {
+      ...agentDeps,
+      agentic: true,
+      onSearch:
+        process.env.SRA_LOG_QUERIES === "1"
+          ? (agent, query, results) => log.info("arama sorgusu (hata ayiklama)", { agent, query, results })
+          : undefined,
+    }),
   search: searchWeb,
   makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runPreliminary: runPreliminaryAgent,
