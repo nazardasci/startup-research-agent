@@ -3,7 +3,9 @@
 Startup Research Agent'ın telefon uygulaması: giriş/kayıt, raporlar listesi ve basit rapor detayı.
 Expo SDK 58 (React Native 0.88, React 19.3), TypeScript ve expo-router kullanır.
 
-- Ekranlar `src/app/` altında: `(auth)/login`, `(auth)/signup`, `(tabs)/ideas`, `(tabs)/reports`, `(tabs)/settings`, `report/[id]`.
+- Ekranlar `src/app/` altında: `(auth)/login`, `(auth)/signup`, `(tabs)/ideas`, `(tabs)/reports`, `(tabs)/settings`, `idea/new` (tanım akışı), `idea/[id]` (canlı ilerleme), `report/[id]`.
+- Fikir akışı web API'sini kullanır (`EXPO_PUBLIC_API_URL`): `POST /api/ideas/define` (tanım adımı) ve `POST /api/ideas` (onay, iş kuyruğa). İstekler kullanıcının Supabase oturum token'ıyla gider (`Authorization: Bearer`). Bu yüzden telefonda fikir girerken bilgisayarda web uygulaması (`npm run dev`) açık olmalı. Taramayı worker (`npm run worker`) çalıştırır.
+- İlerleme ekranı Supabase Realtime ile `jobs` ve `agent_runs`'ı dinler. Bağlantı koparsa 3 sn'de bir yeniler; uygulama arka plandan dönünce durumu yeniden okur. Satır biçimleri ve birleştirme kuralları web ile ortak: `web/src/lib/jobs/progress.ts` ve `web/src/lib/ideas/answers.ts` doğrudan içe aktarılır (React'siz saf dosyalar).
 - Veri Supabase'ten publishable key ile okunur; RLS sayesinde kullanıcı sadece kendi raporlarını görür. Oturum `expo-secure-store` içinde saklanır.
 - Ortak şemalar `packages/shared`'den gelir (giriş/kayıt doğrulaması dahil). Puan bandı `@sra/agents/score`'dan alınır.
 - Metinler web ile aynıdır: `web/messages/*.json` doğrudan kullanılır. Sadece mobile özgü metinler `mobile/messages/*.json` içinde, `Mobile` alanındadır. Yeni metin eklerken iki dili birlikte güncelleyin.

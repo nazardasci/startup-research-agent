@@ -7,8 +7,20 @@
     },
     "ideas": {
       "title": "Ideas",
+      "listTitle": "My ideas",
       "emptyTitle": "No ideas yet",
-      "emptyBody": "Writing and scanning ideas on mobile is coming soon. For now, add ideas in the web app and follow their reports here."
+      "emptyBody": "Write your idea above and tap Research; you can follow its progress here.",
+      "open": "Open {title}",
+      "row": "{title}, {date}, {status}",
+      "status": {
+        "queued": "Queued",
+        "scanning": "Scanning",
+        "reportReady": "Preliminary report ready",
+        "noReport": "No preliminary report",
+        "failed": "Scan failed",
+        "accepted": "Accepted",
+        "rejected": "Rejected"
+      }
     },
     "reports": {
       "refreshHint": "Pull down to refresh",
@@ -45,6 +57,25 @@
       "body": "These values are missing from mobile/.env: {names}. Follow the steps in mobile/README.md and restart Expo."
     },
     "loadError": "Couldn't connect. Check your internet connection and try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "flow": {
+      "title": "New idea",
+      "unreachable": "Couldn’t reach the web server ({url}). Is the web app (npm run dev) running on the computer, and is the phone on the same Wi-Fi?",
+      "rejectedHint": "You can edit the text and try again.",
+      "dailyLimitTitle": "Daily limit reached",
+      "selected": "selected",
+      "close": "Close"
+    },
+    "idea": {
+      "title": "Idea",
+      "version": "Version {number}",
+      "noJob": "There is no scan for this idea yet.",
+      "notFound": "The idea wasn’t found or doesn’t belong to you.",
+      "openReport": "Open preliminary report",
+      "decisionsSoon": "Decisions (reject, improve, accept) are coming to mobile soon; for now you can make them on the web.",
+      "agentCard": "{agent}: {status}",
+      "jobStatus": "Job status: {status}",
+      "status": "Status"
+    }
   }
 }

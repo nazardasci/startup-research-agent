@@ -55,6 +55,8 @@ function Root() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="report/[id]" options={{ headerShown: true, title: t("Mobile.report.title"), headerBackTitle: t("Mobile.report.back") }} />
+        <Stack.Screen name="idea/new" options={{ headerShown: true, title: t("Mobile.flow.title"), headerBackTitle: t("Mobile.report.back") }} />
+        <Stack.Screen name="idea/[id]" options={{ headerShown: true, title: t("Mobile.idea.title"), headerBackTitle: t("Mobile.report.back") }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />

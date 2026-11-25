@@ -7,8 +7,20 @@
     },
     "ideas": {
       "title": "Fikirler",
+      "listTitle": "Fikirlerim",
       "emptyTitle": "Henüz fikir yok",
-      "emptyBody": "Fikir yazma ve tarama mobilde yakında. Şimdilik fikirlerini web uygulamasından ekleyebilir, raporlarını buradan izleyebilirsin."
+      "emptyBody": "Yukarıya fikrini yaz ve Araştır’a dokun; ilerlemesini buradan izlersin.",
+      "open": "{title} fikrini aç",
+      "row": "{title}, {date}, {status}",
+      "status": {
+        "queued": "Kuyrukta",
+        "scanning": "Taranıyor",
+        "reportReady": "Ön rapor hazır",
+        "noReport": "Ön rapor yok",
+        "failed": "Tarama başarısız",
+        "accepted": "Kabul edildi",
+        "rejected": "Elendi"
+      }
     },
     "reports": {
       "refreshHint": "Yenilemek için aşağı çek",
@@ -45,6 +57,25 @@
       "body": "mobile/.env dosyasında şu değerler yok: {names}. mobile/README.md dosyasındaki adımları izle ve Expo'yu yeniden başlat."
     },
     "loadError": "Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.",
-    "retry": "Tekrar dene"
+    "retry": "Tekrar dene",
+    "flow": {
+      "title": "Yeni fikir",
+      "unreachable": "Web sunucusuna ulaşılamadı ({url}). Bilgisayarda web uygulaması (npm run dev) açık mı, telefon aynı Wi-Fi ağında mı?",
+      "rejectedHint": "Metni düzenleyip yeniden deneyebilirsin.",
+      "dailyLimitTitle": "Günlük sınır doldu",
+      "selected": "seçili",
+      "close": "Kapat"
+    },
+    "idea": {
+      "title": "Fikir",
+      "version": "Sürüm {number}",
+      "noJob": "Bu fikir için henüz bir tarama yok.",
+      "notFound": "Fikir bulunamadı ya da sana ait değil.",
+      "openReport": "Ön raporu aç",
+      "decisionsSoon": "Karar (ele, iyileştir, kabul et) mobilde yakında; şimdilik web’den verebilirsin.",
+      "agentCard": "{agent}: {status}",
+      "jobStatus": "İş durumu: {status}",
+      "status": "Durum"
+    }
   }
 }

@@ -1,7 +1,7 @@
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestClient } from "@/lib/supabase/request";
 import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 
 // POST /api/ideas: onaylanan fikir tanımından kayıtları oluşturur.
@@ -22,9 +22,8 @@ function fail(error: ErrorCode, status: number, extra: Record<string, unknown> =
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
-  const userId = auth?.claims?.sub;
+  // Web: oturum çerezleri; mobil: Authorization: Bearer <token> (RLS ikisinde de geçerli)
+  const { supabase, userId } = await createRequestClient(request);
   if (!userId) return fail("unauthorized", 401);
 
   const body = await request.json().catch(() => null);
