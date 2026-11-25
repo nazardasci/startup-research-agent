@@ -14,8 +14,12 @@ test("Raporlar: rapor listesi ve rapor sayfası", () => {
   }
 });
 
+test("Ayarlar", () => {
+  assert.equal(getActiveNav("/settings"), "settings");
+});
+
 test("diğer sayfalarda aktif öğe yok", () => {
-  for (const path of ["/", "/login", "/ideasx", "/reportsx"]) {
+  for (const path of ["/", "/login", "/ideasx", "/reportsx", "/settingsx"]) {
     assert.equal(getActiveNav(path), null, path);
   }
 });

@@ -21,6 +21,8 @@ type I18n = {
   setLocale: (locale: Locale) => void;
   t: (key: string, params?: Params) => string;
   formatDate: (iso: string) => string;
+  /** Tarih + saat (ör. sıfırlanma zamanı, link bitişi) */
+  formatDateTime: (iso: string) => string;
   formatNumber: (value: number) => string;
 };
 
@@ -46,12 +48,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18n>(() => {
     const messages = MESSAGES[locale];
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+    const dateTimes = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
     const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
     return {
       locale,
       setLocale,
       t: (key, params) => translate(messages, key, params),
       formatDate: (iso) => dates.format(new Date(iso)),
+      formatDateTime: (iso) => dateTimes.format(new Date(iso)),
       formatNumber: (n) => numbers.format(n),
     };
   }, [locale, setLocale]);

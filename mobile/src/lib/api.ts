@@ -41,8 +41,9 @@ export async function defineIdea(input: { locale: Locale; text: string; round: n
 }
 
 /** Onaylanan tanımı kaydeder, taramayı kuyruğa alır -> fikir id'si */
-export async function createIdea(definition: IdeaDefinition, locale: Locale) {
-  const result = await postJson<{ id?: string }>(fetch, `${env.apiUrl}/api/ideas`, await accessToken(), { definition, locale }, "createFailed");
+/** Rapor dili profildeki varsayılan rapor dilidir (Ayarlar), bu yüzden locale gönderilmez */
+export async function createIdea(definition: IdeaDefinition) {
+  const result = await postJson<{ id?: string }>(fetch, `${env.apiUrl}/api/ideas`, await accessToken(), { definition }, "createFailed");
   if (result.ok && !result.data.id) return { ok: false as const, code: "createFailed" as const };
   return result as ApiResult<{ id: string }>;
 }

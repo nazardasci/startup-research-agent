@@ -84,7 +84,7 @@ export default function NewIdea() {
   function confirm(definition: IdeaDefinition) {
     void run(async () => {
       // Rapor dili = fikrin girildiği arayüz dili (web ile aynı)
-      const result = await createIdea(definition, locale);
+      const result = await createIdea(definition);
       if (result.ok) router.replace({ pathname: "/idea/[id]", params: { id: result.data.id } });
       else setError(result);
     });

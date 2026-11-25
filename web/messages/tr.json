@@ -113,13 +113,15 @@
       "userExists": "Bu e-posta adresiyle zaten bir hesap var.",
       "weakPassword": "Şifre çok zayıf. Daha uzun veya karmaşık bir şifre seç.",
       "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
-      "unknown": "Bir şeyler ters gitti. Lütfen tekrar dene."
+      "unknown": "Bir şeyler ters gitti. Lütfen tekrar dene.",
+      "samePassword": "Yeni şifre mevcut şifreyle aynı olamaz."
     }
   },
   "Nav": {
     "label": "Ana menü",
     "ideas": "Fikirler",
-    "reports": "Raporlar"
+    "reports": "Raporlar",
+    "settings": "Ayarlar"
   },
   "Dashboard": {
     "greeting": "İyi günler, {name}",
@@ -631,5 +633,103 @@
     "invalidBody": "Linki paylaşan kişiden yeni bir link isteyebilirsin.",
     "home": "Ana sayfa",
     "tooMany": "Çok fazla istek. Bir dakika sonra tekrar dene."
+  },
+  "SettingsPage": {
+    "title": "Ayarlar",
+    "description": "Profilin, tercihlerin, kullanımın, güvenlik ve verilerin.",
+    "loadError": "Ayarlar yüklenemedi. Sayfayı yenile.",
+    "profile": {
+      "title": "Profil",
+      "name": "Görünen ad",
+      "namePlaceholder": "Adın",
+      "nameHint": "Karşılama mesajında ve menüde görünür. Boş bırakırsan e-postan görünür.",
+      "email": "E-posta",
+      "emailHint": "E-posta adresi değiştirilemez.",
+      "createdAt": "Hesap oluşturma tarihi",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor…",
+      "saved": "Profilin kaydedildi."
+    },
+    "preferences": {
+      "title": "Tercihler",
+      "uiLanguage": "Arayüz dili",
+      "uiLanguageHint": "Menüler, butonlar ve mesajlar bu dilde gösterilir.",
+      "reportLanguage": "Varsayılan rapor dili",
+      "reportLanguageHint": "Yeni fikirlerin raporları bu dilde yazılır. Rapor arayüz dilinden farklıysa açarken çevrilir.",
+      "languages": {
+        "tr": "Türkçe",
+        "en": "İngilizce"
+      },
+      "saved": "Tercihin kaydedildi."
+    },
+    "usage": {
+      "title": "Kullanım",
+      "today": "Bugünkü tarama hakkı",
+      "remaining": "{remaining} / {limit}",
+      "remainingAria": "Günlük {limit} hakkın {remaining} tanesi kaldı",
+      "resets": "Yenilenme: {time}",
+      "resetsNote": "Haklar her gün gece yarısı (Türkiye saati) yenilenir. Taramalar, yeniden taramalar ve derin araştırmalar hakkından düşer.",
+      "ideas": "Toplam fikir",
+      "reports": "Toplam rapor"
+    },
+    "security": {
+      "title": "Güvenlik",
+      "password": "Şifre değiştir",
+      "passwordBody": "Güvenliğin için önce mevcut şifren doğrulanır.",
+      "currentPassword": "Mevcut şifre",
+      "newPassword": "Yeni şifre",
+      "newPasswordHint": "En az 8 karakter.",
+      "change": "Şifreyi değiştir",
+      "changing": "Değiştiriliyor…",
+      "changed": "Şifren değiştirildi.",
+      "signOutAll": "Tüm cihazlardan çıkış",
+      "signOutAllBody": "Bu cihaz dahil, hesabının açık olduğu tüm tarayıcı ve telefonlarda oturum kapanır.",
+      "signOutAllConfirm": "Tüm cihazlardan çıkış yapılsın mı?",
+      "signOutAllYes": "Evet, çıkış yap",
+      "signingOut": "Çıkış yapılıyor…"
+    },
+    "shares": {
+      "title": "Paylaşım linklerim",
+      "description": "Detaylı raporların için oluşturduğun aktif linkler. İptal edilen link hemen çalışmaz olur.",
+      "empty": "Aktif paylaşım linkin yok.",
+      "expires": "Bitiş: {date}",
+      "createdAt": "Oluşturuldu: {date}",
+      "views": "{count, plural, =0 {Görüntülenmedi} one {# görüntülenme} other {# görüntülenme}}",
+      "revoke": "İptal et",
+      "revokeAria": "{title} linkini iptal et",
+      "revoking": "İptal ediliyor…",
+      "openReport": "Raporu aç",
+      "untitled": "Adsız rapor"
+    },
+    "data": {
+      "title": "Veri",
+      "export": "Verilerimi indir",
+      "exportBody": "Fikirlerin, sürümlerin, raporların, kararların ve paylaşım linklerin tek bir JSON dosyası olarak iner.",
+      "exporting": "Hazırlanıyor…",
+      "deleteTitle": "Hesabımı sil",
+      "deleteBody": "Hesabın, tüm fikirlerin, raporların, PDF'lerin ve paylaşım linklerin kalıcı olarak silinir.",
+      "deleteWarning": "Bu işlem geri alınamaz. Silmeden önce verilerini indirmek isteyebilirsin.",
+      "deleteStart": "Hesabımı sil",
+      "deleteConfirmTitle": "Hesabını silmek istediğine emin misin?",
+      "deleteConfirmLabel": "Onaylamak için e-posta adresini yaz: {email}",
+      "deleteConfirm": "Hesabımı kalıcı olarak sil",
+      "deleting": "Siliniyor…",
+      "cancel": "Vazgeç",
+      "deleted": "Hesabın silindi."
+    },
+    "errors": {
+      "unauthorized": "Oturumun sona ermiş. Tekrar giriş yap.",
+      "failed": "İşlem yapılamadı. Tekrar dene.",
+      "invalidInput": "Bilgileri kontrol et.",
+      "wrongPassword": "Mevcut şifre yanlış.",
+      "samePassword": "Yeni şifre mevcut şifreyle aynı olamaz.",
+      "weakPassword": "Bu şifre çok zayıf. Daha uzun ve tahmin edilmesi zor bir şifre seç.",
+      "rateLimited": "Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.",
+      "passwordRequired": "Mevcut şifreni yaz.",
+      "passwordTooShort": "Yeni şifre en az 8 karakter olmalı.",
+      "passwordTooLong": "Yeni şifre en fazla 72 karakter olabilir.",
+      "emailMismatch": "Yazdığın e-posta hesabının e-postasıyla aynı değil.",
+      "nameTooLong": "Ad en fazla 80 karakter olabilir."
+    }
   }
 }

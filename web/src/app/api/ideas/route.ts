@@ -11,8 +11,8 @@ import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 // Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı < profiles.daily_report_limit.
 // Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır.
 
-// locale: fikrin girildiği arayüz dili. İşin rapor dili olur; gönderilmezse
-// profiles.report_language (varsayılan) kullanılır.
+// locale (isteğe bağlı): işin rapor dili. Web ve mobil göndermez; o zaman
+// profiles.report_language (Ayarlar > Tercihler > Varsayılan rapor dili) kullanılır.
 const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: z.enum(["tr", "en"]).optional() });
 
 type ErrorCode = "unauthorized" | "invalidDefinition" | "dailyLimit" | "createFailed";

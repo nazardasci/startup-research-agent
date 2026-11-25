@@ -15,6 +15,9 @@ export const signInSchema = z.object({
   password: z.string().min(1, { error: "passwordRequired" }),
 });
 
+// Supabase şifreleri en fazla 72 karakter kullanır
+const newPassword = z.string().min(8, { error: "passwordTooShort" }).max(72, { error: "passwordTooLong" });
+
 export const signUpSchema = z.object({
   name: z
     .string()
@@ -22,12 +25,16 @@ export const signUpSchema = z.object({
     .min(1, { error: "nameRequired" })
     .max(100, { error: "nameTooLong" }),
   email,
-  // Supabase şifreleri en fazla 72 karakter kullanır
-  password: z
-    .string()
-    .min(8, { error: "passwordTooShort" })
-    .max(72, { error: "passwordTooLong" }),
+  password: newPassword,
 });
+
+/** Şifre değiştirme: mevcut şifre (yeniden doğrulama için) + yeni şifre */
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1, { error: "passwordRequired" }),
+    newPassword,
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, { error: "samePassword", path: ["newPassword"] });
 
 /** Supabase hata kodları -> "Auth.errors" çeviri anahtarları */
 export function mapAuthError(code: string | undefined): string {

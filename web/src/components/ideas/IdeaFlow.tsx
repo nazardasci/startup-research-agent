@@ -103,8 +103,8 @@ export default function IdeaFlow() {
         const response = await fetch("/api/ideas", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          // Rapor dili = fikrin girildiği arayüz dili
-          body: JSON.stringify({ definition, locale }),
+          // Rapor dili: profildeki varsayılan rapor dili (Ayarlar > Tercihler)
+          body: JSON.stringify({ definition }),
         });
         const body = (await response.json().catch(() => ({}))) as { id?: string; error?: FlowError; limit?: number };
         if (response.ok && body.id) {
