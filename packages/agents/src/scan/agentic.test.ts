@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Source } from "@sra/shared";
@@ -96,7 +96,7 @@ test("search limit: a search beyond maxSearches is refused and not run", async (
     ...base,
     maxSearches: 1,
     search,
-    model: scriptedModel([{ query: "q1" }, { query: "q2" }, "done"]),
+    model: scriptedModel([{ query: "query one" }, { query: "query two" }, "done"]),
   });
   assert.equal(calls.length, 1);
   assert.deepEqual(sources.map((s) => s.id), ["m1"]);
@@ -107,7 +107,7 @@ test("model fails after one search: the sources collected so far are returned", 
   const sources = await gatherSourcesAgentically({
     ...base,
     search,
-    model: scriptedModel([{ query: "q1" }, "fail"]),
+    model: scriptedModel([{ query: "query one" }, "fail"]),
   });
   assert.equal(sources.length, 1);
 });
@@ -126,7 +126,7 @@ test("own timeout: a model that hangs after one search still returns that source
     ...base,
     timeoutMs: 50,
     search,
-    model: scriptedModel([{ query: "q1" }, "hang"]),
+    model: scriptedModel([{ query: "query one" }, "hang"]),
   });
   assert.equal(sources.length, 1);
 });
@@ -140,7 +140,7 @@ test("job stopped from outside: the error is thrown even if sources were collect
       ...base,
       signal: controller.signal,
       search,
-      model: scriptedModel([{ query: "q1" }, "done"]),
+      model: scriptedModel([{ query: "query one" }, "done"]),
     }),
   );
 });
@@ -152,7 +152,7 @@ test("onSearch reports each query with its result count", async () => {
     ...base,
     search,
     onSearch: (query, count) => seen.push([query, count]),
-    model: scriptedModel([{ query: "q1" }, "done"]),
+    model: scriptedModel([{ query: "query one" }, "done"]),
   });
-  assert.deepEqual(seen, [["q1", 2]]);
+  assert.deepEqual(seen, [["query one", 2]]);
 });
