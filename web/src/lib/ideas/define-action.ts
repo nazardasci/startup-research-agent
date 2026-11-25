@@ -2,7 +2,10 @@
 
 import { describeError, runDefineStep } from "@sra/agents";
 import { getCurrentUser } from "@/lib/auth/user";
+import { createClient } from "@/lib/supabase/server";
 import { DefineInputSchema as InputSchema, type DefineActionResult, type DefineInputPayload } from "./define-input";
+import { quotaFailure } from "./define-quota";
+import { checkDailyQuota } from "./jobs";
 
 // Tanım adımı (Server Action): ana paneldeki metin + varsa soru cevapları
 // sunucuda runDefineStep'e (Groq) gönderilir. Model anahtarları sadece
@@ -17,6 +20,10 @@ export async function defineIdea(payload: DefineInputPayload): Promise<DefineAct
 
   const parsed = InputSchema.safeParse(payload);
   if (!parsed.success) return { status: "error", error: "invalidInput" };
+
+  // Günlük limit doluysa model çağrılmaz (onay adımında da ayrıca kontrol edilir)
+  const blocked = quotaFailure(await checkDailyQuota(await createClient(), user.id, parsed.data.locale));
+  if (blocked) return blocked;
 
   try {
     return await runDefineStep(parsed.data);

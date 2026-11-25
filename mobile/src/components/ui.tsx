@@ -33,7 +33,7 @@ export function Body({ muted, style, ...props }: TextProps & { muted?: boolean }
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "danger";
   loading?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -44,7 +44,7 @@ type ButtonProps = {
 
 export function Button({ label, onPress, variant = "primary", loading, disabled, icon, style, ...a11y }: ButtonProps) {
   const inactive = disabled || loading;
-  const tint = variant === "primary" ? colors.onBrand : variant === "ghost" ? colors.brand : colors.text;
+  const tint = variant === "primary" ? colors.onBrand : variant === "ghost" ? colors.brand : variant === "danger" ? colors.danger : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -56,6 +56,7 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
         styles.button,
         variant === "primary" && styles.buttonPrimary,
         variant === "secondary" && styles.buttonSecondary,
+        variant === "danger" && styles.buttonDanger,
         pressed && styles.pressed,
         inactive && styles.disabled,
         style,
@@ -182,6 +183,7 @@ const styles = StyleSheet.create({
   },
   buttonPrimary: { backgroundColor: colors.brand },
   buttonSecondary: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line },
+  buttonDanger: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.danger },
   buttonLabel: { fontFamily: fonts.semibold, fontSize: 16 },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.5 },

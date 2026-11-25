@@ -1,23 +1,25 @@
+import { improveRoundsLeft } from "../../../web/src/lib/ideas/decision.ts";
 import {
   JOB_COLUMNS,
   REPORT_COLUMNS,
   RUN_COLUMNS,
-  isTerminal,
   mergeRuns,
   toJob,
   toReport,
   toRun,
   type JobSnapshot,
   type ReportSnapshot,
-  type Runs,
 } from "../../../web/src/lib/jobs/progress.ts";
+import { cachedTexts } from "../../../web/src/lib/reports/localize.ts";
+import { buildVersions, comparisonBase, latestJobs, type DecisionInput, type IdeaDetail, type VersionInput } from "./idea-detail";
 import { toIdeaItem, type IdeaListItem, type IdeaRow } from "./idea-status";
 import { supabase } from "./supabase";
 import type { Locale } from "./translate";
 
-// Fikir verisi (RLS: sadece kullanıcının kendi fikirleri). İlerleme ekranının
-// satır biçimleri ve birleştirme kuralları web ile aynı dosyadan gelir
-// (web/src/lib/jobs/progress.ts, React'siz saf yardımcılar).
+// Fikir verisi (RLS: sadece kullanıcının kendi fikirleri). Satır biçimleri ve
+// birleştirme kuralları web ile aynı dosyalardan gelir (web/src/lib/jobs/progress.ts,
+// web/src/lib/ideas/*.ts: React'siz saf yardımcılar). Okuma sırası web'deki
+// ideas/[id]/page.tsx ile aynı.
 
 export async function fetchIdeas(limit = 50): Promise<IdeaListItem[]> {
   const { data, error } = await supabase
@@ -29,56 +31,102 @@ export async function fetchIdeas(limit = 50): Promise<IdeaListItem[]> {
   return (data as unknown as IdeaRow[]).map(toIdeaItem);
 }
 
-export type IdeaProgress = {
+type IdeaDetailRow = {
   id: string;
   title: string;
-  versionNo: number | null;
-  job: JobSnapshot | null;
-  runs: Runs;
-  report: ReportSnapshot | null;
+  status: string;
+  improve_rounds: number;
+  idea_versions: (Omit<VersionInput, "jobs"> & { jobs: Record<string, unknown>[] | null })[] | null;
 };
 
-type VersionRow = { id: string; version_no: number; jobs: Record<string, unknown>[] | null };
+const fail = (error: unknown) => {
+  if (error) throw error;
+};
 
-/** Fikrin son sürümünün son işi, ajanları ve (iş bittiyse) ön raporu. Fikir yoksa null. */
-export async function fetchIdeaProgress(id: string, locale: Locale): Promise<IdeaProgress | null> {
+async function runsOf(jobId: string) {
+  const { data, error } = await supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", jobId);
+  fail(error);
+  return mergeRuns({}, (data ?? []).map(toRun));
+}
+
+/** Fikrin tüm detayı (ilerleme, ön rapor, karar durumu, sürümler, karşılaştırma). Fikir yoksa null. */
+export async function fetchIdeaDetail(id: string, locale: Locale): Promise<IdeaDetail | null> {
   const { data, error } = await supabase
     .from("ideas")
-    .select(`id, title, idea_versions ( id, version_no, jobs ( ${JOB_COLUMNS} ) )`)
+    .select(`id, title, status, improve_rounds, idea_versions ( id, version_no, definition, created_at, jobs ( ${JOB_COLUMNS} ) )`)
     .eq("id", id)
     .maybeSingle();
   // Geçersiz id (uuid değil): fikir yok
   if (error?.code === "22P02") return null;
-  if (error) throw error;
+  fail(error);
   if (!data) return null;
+  const idea = data as unknown as IdeaDetailRow;
 
-  const versions = ((data.idea_versions ?? []) as VersionRow[]).sort((a, b) => b.version_no - a.version_no);
-  const version = versions[0];
-  const jobRow = [...(version?.jobs ?? [])].sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)))[0];
-  const job = jobRow ? toJob(jobRow) : null;
-  const base = { id: String(data.id), title: String(data.title), versionNo: version?.version_no ?? null };
-  if (!job) return { ...base, job: null, runs: {}, report: null };
+  const versions: VersionInput[] = (idea.idea_versions ?? []).map((v) => ({ ...v, jobs: (v.jobs ?? []).map(toJob) }));
+  const { latest, scanJob, deepJob } = latestJobs(versions);
 
-  const state = await fetchJobState(job.id, job.type, locale);
-  return { ...base, job: state.job ?? job, runs: state.runs, report: state.report };
+  const [scanRuns, reportRow, deepRuns, fullRow, versionReports] = await Promise.all([
+    scanJob ? runsOf(scanJob.id) : Promise.resolve({}),
+    scanJob
+      ? supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", scanJob.id).eq("kind", "preliminary").maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    deepJob ? runsOf(deepJob.id) : Promise.resolve({}),
+    deepJob
+      ? supabase.from("reports").select("id, translations").eq("job_id", deepJob.id).eq("kind", "full").maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    versions.length
+      ? supabase
+          .from("reports")
+          .select(`idea_version_id, ${REPORT_COLUMNS}`)
+          .in(
+            "idea_version_id",
+            versions.map((v) => v.id),
+          )
+          .eq("kind", "preliminary")
+          .order("created_at")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  fail(reportRow.error);
+  fail(fullRow.error);
+  fail(versionReports.error);
+
+  const report = toReport(reportRow.data as Record<string, unknown> | null, locale);
+  // Aynı sürümün birden çok raporu varsa (yeniden tarama) en yenisi kalır
+  const reportByVersion = new Map<string, ReportSnapshot | null>(
+    ((versionReports.data ?? []) as unknown as (Record<string, unknown> & { idea_version_id: string })[]).map((row) => [
+      row.idea_version_id,
+      toReport(row, locale),
+    ]),
+  );
+  const reportIds = [...reportByVersion.values()].flatMap((r) => (r ? [r.id] : []));
+  const { data: decisionRows, error: decisionsError } = reportIds.length
+    ? await supabase.from("decisions").select("report_id, choice, note").in("report_id", reportIds)
+    : { data: [], error: null };
+  fail(decisionsError);
+  const decisions = (decisionRows ?? []) as DecisionInput[];
+
+  const fullTranslations = (fullRow.data as { translations?: unknown } | null)?.translations;
+  const deepTexts = fullRow.data ? (cachedTexts(fullTranslations, locale) ?? {}) : {};
+  return {
+    id: String(idea.id),
+    title: report?.texts[idea.title] ?? deepTexts[idea.title] ?? String(idea.title),
+    status: String(idea.status),
+    roundsLeft: improveRoundsLeft(Number(idea.improve_rounds ?? 0)),
+    versionNo: latest?.version_no ?? null,
+    scan: scanJob ? { job: scanJob, runs: scanRuns } : null,
+    report,
+    decided: report ? decisions.some((d) => String(d.report_id) === report.id) : false,
+    deep: deepJob ? { job: deepJob, runs: deepRuns } : null,
+    fullReportId: fullRow.data ? String((fullRow.data as { id: string }).id) : null,
+    deepTexts,
+    versions: buildVersions(versions, reportByVersion, decisions),
+    comparison: comparisonBase(versions, reportByVersion, decisions),
+  };
 }
 
-/** Bir işin güncel durumu: Realtime bildiriminden ve yenilemeden sonra okunur */
-export async function fetchJobState(jobId: string, type: JobSnapshot["type"], locale: Locale) {
-  const [jobResult, runsResult] = await Promise.all([
-    supabase.from("jobs").select(JOB_COLUMNS).eq("id", jobId).maybeSingle(),
-    supabase.from("agent_runs").select(RUN_COLUMNS).eq("job_id", jobId),
-  ]);
-  if (jobResult.error) throw jobResult.error;
-  if (runsResult.error) throw runsResult.error;
-  const job = jobResult.data ? toJob(jobResult.data) : null;
-  const runs = mergeRuns({}, (runsResult.data ?? []).map(toRun));
-  // Worker raporu işi bitirmeden önce yazar: iş bittiyse rapor da okunur
-  let report: ReportSnapshot | null = null;
-  if (job && isTerminal(job.status) && type === "scan") {
-    const { data, error } = await supabase.from("reports").select(REPORT_COLUMNS).eq("job_id", jobId).eq("kind", "preliminary").maybeSingle();
-    if (error) throw error;
-    report = toReport(data, locale);
-  }
-  return { job, runs, report };
+/** Süren bir işin güncel durumu (Realtime bildiriminden ve yoklamadan sonra) */
+export async function fetchJobState(jobId: string): Promise<{ job: JobSnapshot | null; runs: Awaited<ReturnType<typeof runsOf>> }> {
+  const [jobResult, runs] = await Promise.all([supabase.from("jobs").select(JOB_COLUMNS).eq("id", jobId).maybeSingle(), runsOf(jobId)]);
+  fail(jobResult.error);
+  return { job: jobResult.data ? toJob(jobResult.data) : null, runs };
 }

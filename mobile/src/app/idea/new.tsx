@@ -157,10 +157,11 @@ export default function NewIdea() {
       </View>
     );
   } else {
+    // Günlük limit doluysa tekrar denemenin anlamı yok (model zaten çağrılmadı)
     body = (
       <View style={styles.errorBox}>
-        <Button label={t("Mobile.retry")} onPress={retry} loading={pending} />
-        <Button variant="ghost" label={t("IdeaFlow.startOver")} onPress={startOver} disabled={pending} />
+        {error?.code !== "dailyLimit" && <Button label={t("Mobile.retry")} onPress={retry} loading={pending} />}
+        <Button variant={error?.code === "dailyLimit" ? "secondary" : "ghost"} label={t("IdeaFlow.startOver")} onPress={startOver} disabled={pending} />
       </View>
     );
   }

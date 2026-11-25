@@ -62,7 +62,7 @@ export default function IdeaFlow() {
   }
 
   function handleResult(result: DefineActionResult) {
-    if (result.status === "error") return setError({ code: result.error });
+    if (result.status === "error") return setError({ code: result.error, limit: result.limit });
     if (result.status === "questions") {
       setPhase({ kind: "questions", round: result.round, questions: result.questions });
     } else if (result.status === "definition") {

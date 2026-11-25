@@ -1,11 +1,14 @@
 # Mobil uygulama (Expo)
 
-Startup Research Agent'ın telefon uygulaması: giriş/kayıt, raporlar listesi ve basit rapor detayı.
+Startup Research Agent'ın telefon uygulaması: giriş/kayıt, fikir girişi ve canlı tarama, ön rapor ve kararlar (ele / iyileştir / kabul et), sürüm geçmişi ve karşılaştırma, detaylı rapor, PDF ve paylaşım linki.
 Expo SDK 58 (React Native 0.88, React 19.3), TypeScript ve expo-router kullanır.
 
-- Ekranlar `src/app/` altında: `(auth)/login`, `(auth)/signup`, `(tabs)/ideas`, `(tabs)/reports`, `(tabs)/settings`, `idea/new` (tanım akışı), `idea/[id]` (canlı ilerleme), `report/[id]`.
+- Ekranlar `src/app/` altında: `(auth)/login`, `(auth)/signup`, `(tabs)/ideas`, `(tabs)/reports`, `(tabs)/settings`, `idea/new` (tanım akışı), `idea/[id]` (canlı ilerleme, ön rapor, kararlar, sürümler), `report/[id]` (detaylı rapor ya da ön rapor).
 - Fikir akışı web API'sini kullanır (`EXPO_PUBLIC_API_URL`): `POST /api/ideas/define` (tanım adımı) ve `POST /api/ideas` (onay, iş kuyruğa). İstekler kullanıcının Supabase oturum token'ıyla gider (`Authorization: Bearer`). Bu yüzden telefonda fikir girerken bilgisayarda web uygulaması (`npm run dev`) açık olmalı. Taramayı worker (`npm run worker`) çalıştırır.
-- İlerleme ekranı Supabase Realtime ile `jobs` ve `agent_runs`'ı dinler. Bağlantı koparsa 3 sn'de bir yeniler; uygulama arka plandan dönünce durumu yeniden okur. Satır biçimleri ve birleştirme kuralları web ile ortak: `web/src/lib/jobs/progress.ts` ve `web/src/lib/ideas/answers.ts` doğrudan içe aktarılır (React'siz saf dosyalar).
+- Kararlar, çeviri, PDF ve paylaşım da web API'sinden, aynı Bearer token'la: `POST /api/ideas/[id]/decision` (ele / iyileştir / kabul et / yeniden tara), `POST /api/reports/[id]/translate` (rapor arayüz dilinde değilse), `POST /api/reports/[id]/pdf` (60 sn geçerli imzalı adres; dosya `expo-file-system` ile indirilir, `expo-sharing` ile paylaşım menüsü açılır), `POST /api/reports/[id]/share` (1 / 7 / 30 günlük link; telefonun paylaşım menüsü açılır).
+- Paylaşım linki `EXPO_PUBLIC_API_URL` adresini kullanır. Bu yerel IP ise link sadece aynı Wi-Fi ağında açılır; web yayına alınınca herkes için çalışır.
+- Günlük tarama sınırı tanım adımında da kontrol edilir: sınır doluysa model çağrılmaz, soru sorulmaz, mesaj gösterilir.
+- İlerleme ekranı Supabase Realtime ile `jobs` ve `agent_runs`'ı dinler. Bağlantı koparsa 3 sn'de bir yeniler; uygulama arka plandan dönünce durumu yeniden okur. Satır biçimleri ve kurallar web ile ortak: `web/src/lib/jobs/progress.ts`, `web/src/lib/ideas/{answers,versions,decision}.ts`, `web/src/lib/reports/{localize,highlights,links}.ts` doğrudan içe aktarılır (React'siz saf dosyalar).
 - Veri Supabase'ten publishable key ile okunur; RLS sayesinde kullanıcı sadece kendi raporlarını görür. Oturum `expo-secure-store` içinde saklanır.
 - Ortak şemalar `packages/shared`'den gelir (giriş/kayıt doğrulaması dahil). Puan bandı `@sra/agents/score`'dan alınır.
 - Metinler web ile aynıdır: `web/messages/*.json` doğrudan kullanılır. Sadece mobile özgü metinler `mobile/messages/*.json` içinde, `Mobile` alanındadır. Yeni metin eklerken iki dili birlikte güncelleyin.
@@ -60,7 +63,7 @@ Expo SDK 58 (React Native 0.88, React 19.3), TypeScript ve expo-router kullanır
 npx expo install <paket>  # paket eklerken npm install yerine (SDK ile uyumlu sürüm seçer)
 npm run lint              # expo lint
 npm run typecheck         # tsc --noEmit
-npm test                  # node --test (çeviri anahtarları, rapor yardımcıları)
+npm test                  # node --test (çeviri anahtarları, çoğul metinler, API, sürüm/karar modeli, rapor)
 npx expo export --platform android   # paketin derlendiğini doğrular (dist/ oluşturur)
 npx expo-doctor           # bağımlılık / ayar kontrolü
 ```

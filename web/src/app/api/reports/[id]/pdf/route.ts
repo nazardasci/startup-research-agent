@@ -2,7 +2,7 @@ import { describeError } from "@sra/agents";
 import { z } from "zod";
 import { getReport } from "@/lib/reports/full";
 import { signedPdfUrl } from "@/lib/reports/pdf-file";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestClient } from "@/lib/supabase/request";
 
 // POST /api/reports/[id]/pdf  { locale }: detaylı raporun bu dildeki PDF'i.
 //   - Rapor kullanıcının kendi oturumuyla okunur (RLS: sadece kendi raporu).
@@ -21,13 +21,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/reports/[id
   }
   const { locale } = body.data;
 
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
-  const userId = auth?.claims?.sub;
+  // Oturum: çerez (web) ya da "Authorization: Bearer <token>" (mobil)
+  const { supabase, userId } = await createRequestClient(request);
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   try {
-    const lookup = await getReport(id, locale);
+    const lookup = await getReport(id, locale, { client: supabase });
     if (lookup.status !== "full") return Response.json({ error: "notFound" }, { status: 404 });
     const result = await signedPdfUrl(lookup.report, locale, userId);
     if (result.status !== "ok") return Response.json({ error: "notFound" }, { status: 404 });

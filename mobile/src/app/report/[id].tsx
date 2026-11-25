@@ -1,22 +1,29 @@
 import { useCallback } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-import ScoreRing from "@/components/ScoreRing";
-import { BandLabel, Body, Button, EmptyState, Heading, Loading, Notice } from "@/components/ui";
+import { router, useLocalSearchParams } from "expo-router";
+import PreliminaryReport from "@/components/PreliminaryReport";
+import FullReportView from "@/components/report/FullReportView";
+import { Card } from "@/components/Section";
+import { Body, Button, EmptyState, Heading, Loading, Notice } from "@/components/ui";
+import type { ReportScreenData } from "@/lib/full-report";
 import { useI18n } from "@/lib/i18n";
-import type { ReportDetail } from "@/lib/report-content";
-import { fetchReport } from "@/lib/reports";
-import { colors, fonts, radius, space } from "@/lib/theme";
+import { fetchReportScreen } from "@/lib/reports";
+import { colors, fonts, space } from "@/lib/theme";
 import { useLoader } from "@/lib/use-loader";
+import { useReportTranslation } from "@/lib/use-report-translation";
 
-// Basit rapor detayı: başlık, puan halkası + bant, özet. Ayrıntılı görünüm web'de.
+// Rapor ekranı: detaylı rapor tam görünümde (içindekiler, bölümler, PDF,
+// paylaşım); ön rapor puan, kriter dökümü ve "Fikre git" ile. Rapor arayüz
+// dilinde değilse web'in çeviri API'si çağrılır, bu sırada "çevriliyor" durumu.
+
 export default function Report() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, locale, formatDate } = useI18n();
-  const load = useCallback(() => fetchReport(String(id), locale), [id, locale]);
-  const { data: report, error, refreshing, refresh } = useLoader<ReportDetail | null>(load);
+  const { t, locale } = useI18n();
+  const load = useCallback(() => fetchReportScreen(String(id), locale), [id, locale]);
+  const { data, error, refreshing, refresh } = useLoader<ReportScreenData | null>(load);
+  const translation = useReportTranslation(data?.report.id ?? null, data?.report.needsTranslation ?? false, refresh);
 
-  if (error && !report) {
+  if (error && !data) {
     return (
       <EmptyState
         icon="cloud-offline-outline"
@@ -26,66 +33,72 @@ export default function Report() {
       />
     );
   }
-  if (report === undefined) return <Loading />;
-  if (report === null) return <EmptyState icon="search-outline" title={t("AppStatus.notFound.title")} body={t("Mobile.report.notFound")} />;
+  if (data === undefined) return <Loading />;
+  if (data === null) return <EmptyState icon="search-outline" title={t("AppStatus.notFound.title")} body={t("Mobile.report.notFound")} />;
 
-  const title = report.title ?? t("Dashboard.recent.untitled");
+  if (translation.translating) {
+    return (
+      <View style={styles.translating} accessibilityLiveRegion="polite">
+        <Loading />
+        <Heading style={styles.center}>{t("ReportTranslation.translating")}</Heading>
+        <Body muted style={styles.center}>
+          {t("ReportTranslation.translatingBody")}
+        </Body>
+      </View>
+    );
+  }
+
+  const failed = translation.failed && (
+    <View style={styles.failed}>
+      <Notice tone="error">{t("ReportTranslation.failed")}</Notice>
+      <Button variant="secondary" label={t("ReportTranslation.retry")} onPress={translation.retry} />
+    </View>
+  );
+
+  if (data.kind === "full") {
+    return (
+      <View style={styles.flex}>
+        {failed}
+        <FullReportView report={data.report} refreshing={refreshing} onRefresh={refresh} />
+      </View>
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} colors={[colors.brand]} />}
     >
+      {failed}
       <View style={styles.head}>
-        <Text style={styles.kind}>{t(`Dashboard.recent.kind.${report.kind}`)}</Text>
-        <Heading>{title}</Heading>
-        <Body muted>{formatDate(report.createdAt)}</Body>
+        <Text style={styles.kind}>{t("Dashboard.recent.kind.preliminary")}</Text>
+        <Heading>{data.ideaTitle || t("Dashboard.recent.untitled")}</Heading>
       </View>
-
-      <View style={styles.card}>
-        {report.score !== null && report.band ? (
-          <>
-            <ScoreRing score={report.score} band={report.band} />
-            <View style={styles.scoreText}>
-              <Text style={styles.label}>{t("Score.label")}</Text>
-              <BandLabel band={report.band} />
-            </View>
-          </>
-        ) : (
-          <Body muted>{t("Dashboard.recent.noScore")}</Body>
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Heading style={styles.sectionTitle}>{t("Mobile.report.summary")}</Heading>
-        {report.language && report.language !== locale && (
-          <Notice>{t("Mobile.report.otherLanguage", { language: t(`Mobile.report.language.${report.language}`) })}</Notice>
-        )}
-        {report.summary ? (
-          report.summary.split("\n\n").map((paragraph, i) => <Body key={i}>{paragraph}</Body>)
-        ) : (
-          <Body muted>{t("Mobile.report.noSummary")}</Body>
-        )}
-      </View>
+      <PreliminaryReport report={data.report}>
+        <Card style={styles.next}>
+          <Body muted style={styles.small}>
+            {t("Mobile.report.decideOnIdea")}
+          </Body>
+          <Button
+            variant="secondary"
+            icon="bulb-outline"
+            label={t("Mobile.report.openIdea")}
+            onPress={() => router.push({ pathname: "/idea/[id]", params: { id: data.ideaId } })}
+          />
+        </Card>
+      </PreliminaryReport>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.xxl },
   head: { gap: space.xs },
   kind: { fontFamily: fonts.medium, fontSize: 12, color: colors.brand, textTransform: "uppercase", letterSpacing: 0.5 },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.xl,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  scoreText: { flex: 1, gap: space.sm },
-  label: { fontFamily: fonts.medium, fontSize: 14, color: colors.muted },
-  section: { gap: space.md },
-  sectionTitle: { fontSize: 20, lineHeight: 28 },
+  translating: { flex: 1, justifyContent: "center", padding: space.xl, gap: space.md },
+  center: { textAlign: "center" },
+  failed: { gap: space.sm, padding: space.lg, paddingBottom: 0 },
+  next: { padding: space.md, backgroundColor: colors.surface2 },
+  small: { fontSize: 14, lineHeight: 20 },
 });

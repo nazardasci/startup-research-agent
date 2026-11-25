@@ -23,7 +23,8 @@ const latest = <T>(items: T[], key: (item: T) => number) => [...items].sort((a, 
 
 export function ideaStatus(row: IdeaRow): IdeaListStatus {
   if (row.status === "accepted") return "accepted";
-  if (row.status === "rejected") return "rejected";
+  // Karar API'si elenen fikri arşivler (ideas.status = "archived")
+  if (row.status === "rejected" || row.status === "archived") return "rejected";
   const version = latest(row.idea_versions ?? [], (v) => v.version_no);
   const job = version && latest(version.jobs ?? [], (j) => Date.parse(j.created_at));
   if (!job || job.status === "queued") return "queued";

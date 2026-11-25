@@ -29,15 +29,15 @@
     },
     "report": {
       "title": "Rapor",
-      "summary": "Özet",
-      "noSummary": "Bu raporda özet yok.",
-      "otherLanguage": "Bu rapor {language} yazıldı; çevirisi henüz hazır değil. Çevirmek için raporu web'de aç.",
-      "language": {
-        "tr": "Türkçe",
-        "en": "İngilizce"
-      },
       "notFound": "Rapor bulunamadı ya da sana ait değil.",
-      "back": "Geri"
+      "back": "Geri",
+      "openSource": "Kaynağı aç",
+      "sourceMissing": "Bu kaynak raporun kaynakçasında yok.",
+      "lanShareNote": "Link bilgisayarının yerel adresini ({url}) kullanıyor; sadece aynı Wi-Fi ağındakiler açabilir. Web yayına alınınca link herkes için çalışır.",
+      "shareAgain": "Paylaş",
+      "tocHint": "Bu bölüme kaydırır",
+      "decideOnIdea": "Kararını (ele, iyileştir, kabul et) fikir ekranında verebilirsin.",
+      "openIdea": "Fikre git"
     },
     "settings": {
       "title": "Ayarlar",
@@ -71,11 +71,18 @@
       "version": "Sürüm {number}",
       "noJob": "Bu fikir için henüz bir tarama yok.",
       "notFound": "Fikir bulunamadı ya da sana ait değil.",
-      "openReport": "Ön raporu aç",
-      "decisionsSoon": "Karar (ele, iyileştir, kabul et) mobilde yakında; şimdilik web’den verebilirsin.",
       "agentCard": "{agent}: {status}",
       "jobStatus": "İş durumu: {status}",
-      "status": "Durum"
+      "status": "Durum",
+      "deepTitle": "Detaylı rapor",
+      "scanTitle": "Sürüm {number} taraması",
+      "showAgents": "Ajan ayrıntılarını göster",
+      "hideAgents": "Ajan ayrıntılarını gizle"
+    },
+    "common": {
+      "opensBrowser": "Tarayıcıda açılır",
+      "expand": "Tamamını göster",
+      "collapse": "Kısalt"
     }
   }
 }

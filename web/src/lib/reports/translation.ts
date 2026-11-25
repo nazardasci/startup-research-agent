@@ -16,6 +16,7 @@ import {
 } from "@sra/shared";
 import { translatableSummary } from "@/lib/jobs/progress";
 import { cachedTexts, localizeContent, type ReportLocale } from "@/lib/reports/localize";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -43,18 +44,23 @@ const inFlight = new Map<string, Promise<TranslationOutcome>>();
 export function ensureTranslation(
   reportId: string,
   locale: ReportLocale,
-  options: { asAdmin?: boolean } = {},
+  /** client: okuma için istek istemcisi (mobil Bearer); yazma her zaman service role ile */
+  options: { asAdmin?: boolean; client?: SupabaseClient } = {},
 ): Promise<TranslationOutcome> {
   const key = `${reportId}:${locale}`;
   const running = inFlight.get(key);
   if (running) return running;
-  const promise = translate(reportId, locale, options.asAdmin === true).finally(() => inFlight.delete(key));
+  const promise = translate(reportId, locale, options).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
 
-async function translate(reportId: string, locale: ReportLocale, asAdmin: boolean): Promise<TranslationOutcome> {
-  const supabase = asAdmin ? createAdminClient() : await createClient();
+async function translate(
+  reportId: string,
+  locale: ReportLocale,
+  options: { asAdmin?: boolean; client?: SupabaseClient },
+): Promise<TranslationOutcome> {
+  const supabase = options.asAdmin ? createAdminClient() : (options.client ?? (await createClient()));
   const { data: row, error } = await supabase
     .from("reports")
     .select("id, kind, job_id, content, translations, pdf_paths, idea_versions ( ideas ( title ) )")
@@ -133,7 +139,7 @@ type ShortTextRow = {
  * Başlık değiştiyse bu dilin eski PDF'i bırakılır (kapakta eski başlık kalmasın).
  */
 async function translateShortTexts(
-  supabase: ReturnType<typeof createAdminClient> | Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
   row: ShortTextRow,
   translations: unknown,
   locale: ReportLocale,

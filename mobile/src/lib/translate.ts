@@ -12,11 +12,70 @@ export function lookup(messages: Messages, key: string): string | Messages | und
     .reduce<string | Messages | undefined>((node, part) => (node && typeof node === "object" ? node[part] : undefined), messages);
 }
 
-/** "a.b" anahtarının metni; {ad} yer tutucuları params ile doldurulur. Yoksa anahtarın kendisi döner. */
+/**
+ * "a.b" anahtarının metni. Web (next-intl) ile aynı ICU biçiminin kullandığımız kısmı:
+ *   {ad}                                   -> params.ad
+ *   {count, plural, =0 {..} one {# ..} other {# ..}}  -> sayıya göre seçenek; # = sayı
+ * Yoksa anahtarın kendisi döner.
+ */
 export function translate(messages: Messages, key: string, params?: Params): string {
   const text = lookup(messages, key);
   if (typeof text !== "string") return key;
-  return params ? text.replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match)) : text;
+  return format(text, params ?? {});
+}
+
+/** text[open] "{" ise eşleşen "}" konumu; yoksa -1 */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+export function format(text: string, params: Params, count?: number): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "{") {
+      const end = closing(text, i);
+      if (end < 0) return out + text.slice(i);
+      const whole = text.slice(i, end + 1);
+      out += argument(text.slice(i + 1, end), params) ?? whole;
+      i = end + 1;
+    } else {
+      // Çoğul seçeneğinin içindeki # sayının kendisi
+      out += ch === "#" && count !== undefined ? String(count) : ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function argument(inner: string, params: Params): string | null {
+  const match = /^\s*(\w+)\s*(?:,\s*plural\s*,([\s\S]*))?$/.exec(inner);
+  if (!match) return null;
+  const [, name, options] = match;
+  if (!(name in params)) return null;
+  if (options === undefined) return String(params[name]);
+  const value = Number(params[name]);
+  const choices = new Map<string, string>();
+  let i = 0;
+  while (i < options.length) {
+    const selector = /^\s*(=?\w+)\s*/.exec(options.slice(i));
+    if (!selector) break;
+    const open = i + selector[0].length;
+    if (options[open] !== "{") break;
+    const end = closing(options, open);
+    if (end < 0) break;
+    choices.set(selector[1], options.slice(open + 1, end));
+    i = end + 1;
+  }
+  // Türkçe ve İngilizcede çoğul kuralı aynı: 1 -> one, diğerleri -> other
+  const chosen = choices.get(`=${value}`) ?? (value === 1 ? choices.get("one") : undefined) ?? choices.get("other");
+  return chosen === undefined ? null : format(chosen, params, value);
 }
 
 /** Telefonun dili Türkçe ise tr, değilse en */

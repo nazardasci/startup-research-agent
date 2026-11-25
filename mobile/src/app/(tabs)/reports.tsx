@@ -10,7 +10,8 @@ import { fetchReports } from "@/lib/reports";
 import { colors, fonts, radius, space } from "@/lib/theme";
 import { useLoader } from "@/lib/use-loader";
 
-// Raporlar: ön ve detaylı raporlar, en yenisi üstte; aşağı çekince yenilenir.
+// Raporlar: ön ve detaylı raporlar (etiketle ayrılır), en yenisi üstte; aşağı
+// çekince yenilenir. Detaylı rapor tam rapor ekranında açılır.
 export default function Reports() {
   const { t, locale, formatDate, formatNumber } = useI18n();
   const load = useCallback(() => fetchReports(locale), [locale]);
@@ -44,7 +45,15 @@ export default function Reports() {
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
         <View style={styles.rowMain}>
-          <Text style={styles.kind}>{kind}</Text>
+          <View style={[styles.badge, item.kind === "full" ? styles.badgeFull : styles.badgePreliminary]}>
+            <Ionicons
+              name={item.kind === "full" ? "document-text" : "flash-outline"}
+              size={12}
+              color={item.kind === "full" ? colors.onBrand : colors.muted}
+              accessible={false}
+            />
+            <Text style={[styles.kind, item.kind === "full" ? styles.kindFull : styles.kindPreliminary]}>{kind}</Text>
+          </View>
           <Text style={styles.title} numberOfLines={2}>
             {title}
           </Text>
@@ -113,7 +122,13 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.surface2 },
   rowMain: { flex: 1, gap: 2 },
-  kind: { fontFamily: fonts.medium, fontSize: 12, color: colors.brand, textTransform: "uppercase", letterSpacing: 0.5 },
+  // Detaylı rapor dolu marka rengiyle, ön rapor sade: renk + simge + yazı
+  badge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginBottom: 2 },
+  badgeFull: { backgroundColor: colors.brand },
+  badgePreliminary: { borderWidth: 1, borderColor: colors.line },
+  kind: { fontFamily: fonts.semibold, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 },
+  kindFull: { color: colors.onBrand },
+  kindPreliminary: { color: colors.muted },
   title: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
   date: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
   rowScore: { alignItems: "flex-end", gap: 2 },

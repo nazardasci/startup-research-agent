@@ -29,15 +29,15 @@
     },
     "report": {
       "title": "Report",
-      "summary": "Summary",
-      "noSummary": "This report has no summary.",
-      "otherLanguage": "This report is written in {language} and its translation isn't ready yet. Open it on the web to translate it.",
-      "language": {
-        "tr": "Turkish",
-        "en": "English"
-      },
       "notFound": "The report wasn't found or doesn't belong to you.",
-      "back": "Back"
+      "back": "Back",
+      "openSource": "Open source",
+      "sourceMissing": "This source is not in the report bibliography.",
+      "lanShareNote": "The link uses your computer's local address ({url}); only people on the same Wi-Fi network can open it. Once the web app is deployed, links work for everyone.",
+      "shareAgain": "Share",
+      "tocHint": "Scrolls to this section",
+      "decideOnIdea": "You can make your decision (reject, improve, accept) on the idea screen.",
+      "openIdea": "Go to idea"
     },
     "settings": {
       "title": "Settings",
@@ -71,11 +71,18 @@
       "version": "Version {number}",
       "noJob": "There is no scan for this idea yet.",
       "notFound": "The idea wasn’t found or doesn’t belong to you.",
-      "openReport": "Open preliminary report",
-      "decisionsSoon": "Decisions (reject, improve, accept) are coming to mobile soon; for now you can make them on the web.",
       "agentCard": "{agent}: {status}",
       "jobStatus": "Job status: {status}",
-      "status": "Status"
+      "status": "Status",
+      "deepTitle": "Detailed report",
+      "scanTitle": "Version {number} scan",
+      "showAgents": "Show agent details",
+      "hideAgents": "Hide agent details"
+    },
+    "common": {
+      "opensBrowser": "Opens in the browser",
+      "expand": "Show all",
+      "collapse": "Show less"
     }
   }
 }

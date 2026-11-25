@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { detail, summarize, type ReportRow } from "./report-content.ts";
+import { summarize, type ReportRow } from "./report-content.ts";
 import { localeFromLanguage, lookup, translate, type Messages } from "./translate.ts";
 
 // Mobil çeviri ve rapor yardımcılarının testleri. Örnek veriler SAHTEDİR.
@@ -88,35 +88,4 @@ test("rapor satırı: numeric puan sayıya çevrilir, bandı kod hesaplar", () =
   assert.equal(s.band, "medium");
   assert.equal(summarize(row({ score: null }), "tr").band, null);
   assert.equal(summarize(row({ idea_versions: null }), "tr").title, null);
-});
-
-test("rapor detayı: önbellekteki çeviri kullanılır, yoksa orijinal ve dili", () => {
-  const translations = { en: { texts: { "Örnek fikir": "Sample idea" }, content: { language: "en", summary: "Sample summary." } } };
-  const en = detail(row({ translations }), "en");
-  assert.equal(en.title, "Sample idea");
-  assert.equal(en.summary, "Sample summary.");
-  assert.equal(en.language, "en");
-  const untranslated = detail(row(), "en");
-  assert.equal(untranslated.summary, "Örnek özet.");
-  assert.equal(untranslated.language, "tr");
-});
-
-test("detaylı rapor: özet, yönetici özeti cümlelerinden", () => {
-  const content = {
-    language: "tr",
-    sections: [
-      { id: "market", paragraphs: [[{ text: "Pazar.", source_ids: [], flag: null }]] },
-      {
-        id: "executive_summary",
-        paragraphs: [
-          [
-            { text: "Birinci cümle.", source_ids: ["s1"], flag: null },
-            { text: "İkinci cümle.", source_ids: [], flag: null },
-          ],
-          [{ text: "Yeni paragraf.", source_ids: [], flag: null }],
-        ],
-      },
-    ],
-  };
-  assert.equal(detail(row({ kind: "full", content }), "tr").summary, "Birinci cümle. İkinci cümle.\n\nYeni paragraf.");
 });

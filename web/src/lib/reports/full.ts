@@ -2,6 +2,7 @@ import "server-only";
 import { FullReportSchema, type FullReport } from "@sra/shared";
 import { localizeWithTexts, pdfPathFor, type ReportLocale } from "@/lib/reports/localize";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -49,9 +50,10 @@ const REPORT_COLUMNS =
 export async function getReport(
   id: string,
   locale: ReportLocale,
-  options: { asAdmin?: boolean } = {},
+  /** client: istek istemcisi (mobil Bearer, lib/supabase/request.ts); verilmezse çerez istemcisi */
+  options: { asAdmin?: boolean; client?: SupabaseClient } = {},
 ): Promise<ReportLookup> {
-  const supabase = options.asAdmin ? createAdminClient() : await createClient();
+  const supabase = options.asAdmin ? createAdminClient() : (options.client ?? (await createClient()));
   const { data, error } = await supabase.from("reports").select(REPORT_COLUMNS).eq("id", id).maybeSingle();
   if (error) throw new Error("Rapor yüklenemedi");
   const row = data as unknown as Row | null;

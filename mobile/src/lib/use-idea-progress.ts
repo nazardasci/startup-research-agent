@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { isTerminal, mergeJob, mergeRuns } from "../../../web/src/lib/jobs/progress.ts";
-import { fetchIdeaProgress, fetchJobState, type IdeaProgress } from "./ideas";
+import { activeTrack, type IdeaDetail } from "./idea-detail";
+import { fetchIdeaDetail, fetchJobState } from "./ideas";
 import { supabase } from "./supabase";
 import type { Locale } from "./translate";
 
@@ -10,7 +11,9 @@ import type { Locale } from "./translate";
 //     sonra durum veritabanından okunur (bildirim içeriğine güvenilmez).
 //   - Realtime bağlanamaz ya da koparsa 3 sn'de bir yenilenir.
 //   - Uygulama arka plandan dönünce durum yeniden okunur.
-//   - İş bitince (done/partial/failed) dinleme durur; o okumada ön rapor da gelir.
+//   - İzlenen iş: süren derin araştırma, yoksa süren tarama. İş bitince
+//     (done/partial/failed) dinleme durur ve fikrin tamamı yeniden okunur
+//     (ön rapor, karar durumu, sürümler, detaylı rapor id'si).
 
 const POLL_MS = 3000;
 const CONNECT_TIMEOUT_MS = 5000;
@@ -19,7 +22,7 @@ const REFRESH_DEBOUNCE_MS = 250;
 export type LiveMode = "connecting" | "live" | "polling";
 
 export function useIdeaProgress(id: string, locale: Locale) {
-  const [data, setData] = useState<IdeaProgress | null | undefined>(undefined);
+  const [data, setData] = useState<IdeaDetail | null | undefined>(undefined);
   const [error, setError] = useState(false);
   const [mode, setMode] = useState<LiveMode>("connecting");
   const [refreshing, setRefreshing] = useState(false);
@@ -29,7 +32,7 @@ export function useIdeaProgress(id: string, locale: Locale) {
   const loadAll = useCallback(async () => {
     const mine = ++generation.current;
     try {
-      const next = await fetchIdeaProgress(id, locale);
+      const next = await fetchIdeaDetail(id, locale);
       if (mine !== generation.current) return;
       setData(next);
       setError(false);
@@ -40,7 +43,7 @@ export function useIdeaProgress(id: string, locale: Locale) {
 
   useEffect(() => {
     let active = true;
-    fetchIdeaProgress(id, locale).then(
+    fetchIdeaDetail(id, locale).then(
       (next) => active && setData(next),
       () => active && setError(true),
     );
@@ -49,29 +52,36 @@ export function useIdeaProgress(id: string, locale: Locale) {
     };
   }, [id, locale]);
 
-  const jobId = data?.job?.id ?? null;
-  const jobType = data?.job?.type ?? "scan";
-  const terminal = data?.job ? isTerminal(data.job.status) : true;
+  const track = activeTrack(data);
+  const jobId = track?.job.id ?? null;
+  const terminal = !track;
 
   useEffect(() => {
-    if (!jobId || terminal) return;
+    if (!jobId) return;
     let cancelled = false;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     let debounce: ReturnType<typeof setTimeout> | undefined;
 
     const refresh = async () => {
       try {
-        const state = await fetchJobState(jobId, jobType, locale);
+        const state = await fetchJobState(jobId);
         if (cancelled) return;
         setError(false);
+        // İş bitti: rapor ve karar durumu için hepsi yeniden okunur
+        if (state.job && isTerminal(state.job.status)) {
+          await loadAll();
+          return;
+        }
         setData((prev) => {
-          if (!prev?.job) return prev;
-          return {
-            ...prev,
-            job: state.job ? mergeJob(prev.job, state.job) : prev.job,
-            runs: mergeRuns(prev.runs, Object.values(state.runs)),
-            report: state.report ?? prev.report,
-          };
+          if (!prev) return prev;
+          const update = (current: IdeaDetail["scan"]) =>
+            current && current.job.id === jobId
+              ? {
+                  job: state.job ? mergeJob(current.job, state.job) : current.job,
+                  runs: mergeRuns(current.runs, Object.values(state.runs)),
+                }
+              : current;
+          return { ...prev, scan: update(prev.scan), deep: update(prev.deep) };
         });
       } catch {
         if (!cancelled) setError(true);
@@ -124,9 +134,9 @@ export function useIdeaProgress(id: string, locale: Locale) {
       appState.remove();
       void supabase.removeChannel(channel);
     };
-  }, [jobId, jobType, terminal, locale]);
+  }, [jobId, loadAll]);
 
-  // İş bitmiş olsa bile arka plandan dönüşte tam okuma (ör. web'den yeni sürüm açıldı)
+  // Süren iş yoksa arka plandan dönüşte tam okuma (ör. web'den karar verildi)
   useEffect(() => {
     if (!terminal) return;
     const sub = AppState.addEventListener("change", (state) => {

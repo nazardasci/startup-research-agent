@@ -6,7 +6,8 @@ import { MAX_IMPROVE_ROUNDS } from "@/lib/ideas/decision";
 import { definitionChanges } from "@/lib/ideas/versions";
 import { isTerminal } from "@/lib/jobs/progress";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createRequestClient } from "@/lib/supabase/request";
 
 // POST /api/ideas/[id]/decision: ön rapordan sonra kullanıcının kararı.
 //   reject  -> decisions + ideas.status "archived"
@@ -99,9 +100,8 @@ function improvementText(definition: IdeaDefinition, change: string, locale: Loc
 
 export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/decision">) {
   const { id: ideaId } = await ctx.params;
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
-  const userId = auth?.claims?.sub;
+  // Oturum: çerez (web) ya da "Authorization: Bearer <token>" (mobil)
+  const { supabase, userId } = await createRequestClient(request);
   if (!userId) return fail("unauthorized", 401);
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
@@ -229,7 +229,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
 
 /** Rapor üretemeyen son taramayı yeniler; fikir bu durumda karar verilemeden kilitli kalırdı */
 async function retryScan(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
   ideaId: string,
   userId: string,
   locale: Locale,

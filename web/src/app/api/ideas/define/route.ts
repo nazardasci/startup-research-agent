@@ -1,5 +1,7 @@
 import { describeError, runDefineStep } from "@sra/agents";
 import { DefineInputSchema, type DefineActionResult } from "@/lib/ideas/define-input";
+import { quotaFailure } from "@/lib/ideas/define-quota";
+import { checkDailyQuota } from "@/lib/ideas/jobs";
 import { createRequestClient } from "@/lib/supabase/request";
 
 // POST /api/ideas/define: tanım adımı (mobil uygulama için; web aynı işi
@@ -7,18 +9,22 @@ import { createRequestClient } from "@/lib/supabase/request";
 // sadece sunucuda kalır. Oturum: çerez ya da "Authorization: Bearer <token>".
 // Gövde: { locale, text, round?, answers? }
 // Yanıt: DefineResult ({ status: "questions" | "definition" | "rejected" })
-// ya da { status: "error", error } (IdeaFlow.errors.* anahtarı).
+// ya da { status: "error", error, limit? } (IdeaFlow.errors.* anahtarı; dailyLimit 429).
 
 function fail(error: "unauthorized" | "invalidInput" | "defineFailed", status: number) {
   return Response.json({ status: "error", error } satisfies DefineActionResult, { status });
 }
 
 export async function POST(request: Request) {
-  const { userId } = await createRequestClient(request);
+  const { supabase, userId } = await createRequestClient(request);
   if (!userId) return fail("unauthorized", 401);
 
   const parsed = DefineInputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail("invalidInput", 400);
+
+  // Günlük limit doluysa model çağrılmaz, soru sorulmaz
+  const blocked = quotaFailure(await checkDailyQuota(supabase, userId, parsed.data.locale));
+  if (blocked) return Response.json(blocked satisfies DefineActionResult, { status: blocked.error === "dailyLimit" ? 429 : 500 });
 
   try {
     return Response.json((await runDefineStep(parsed.data)) satisfies DefineActionResult);
