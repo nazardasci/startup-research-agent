@@ -1,6 +1,6 @@
 "use client";
 
-import { FileTextIcon, NotebookPenIcon } from "lucide-react";
+import { FileTextIcon, NotebookPenIcon, SettingsIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { getActiveNav, NAV_ITEMS, type NavKey } from "@/lib/nav";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const ICONS: Record<NavKey, typeof FileTextIcon> = {
   ideas: NotebookPenIcon,
   reports: FileTextIcon,
+  settings: SettingsIcon,
 };
 
 // Menüdeki tek bir öğenin görünümü (bağlantı ve çıkış düğmesi ortak kullanır)

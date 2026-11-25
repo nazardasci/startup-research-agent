@@ -5,6 +5,7 @@ import { z } from "zod";
 import { redirect } from "@/i18n/navigation";
 import { localeOrDefault } from "@/lib/i18n/action-locale";
 import { createClient } from "@/lib/supabase/server";
+import { mapAuthError } from "@sra/shared";
 import { signInSchema, signUpSchema } from "./schemas";
 
 // Bu fonksiyonlar sunucuda çalışır; formlar doğrudan bunları çağırır.
@@ -34,26 +35,6 @@ function firstErrors(error: z.ZodError): AuthFormState["fieldErrors"] {
   return Object.fromEntries(
     Object.entries(fieldErrors).map(([field, messages]) => [field, messages?.[0]]),
   );
-}
-
-// Supabase hata kodlarını çeviri anahtarlarına eşle
-function mapAuthError(code: string | undefined): string {
-  switch (code) {
-    case "invalid_credentials":
-      return "invalidCredentials";
-    case "email_not_confirmed":
-      return "emailNotConfirmed";
-    case "user_already_exists":
-    case "email_exists":
-      return "userExists";
-    case "weak_password":
-      return "weakPassword";
-    case "over_email_send_rate_limit":
-    case "over_request_rate_limit":
-      return "rateLimited";
-    default:
-      return "unknown";
-  }
 }
 
 export async function signIn(

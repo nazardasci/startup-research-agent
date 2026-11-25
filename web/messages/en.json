@@ -113,13 +113,15 @@
       "userExists": "An account with this email already exists.",
       "weakPassword": "Password is too weak. Choose a longer or more complex one.",
       "rateLimited": "Too many attempts. Please wait a moment and try again.",
-      "unknown": "Something went wrong. Please try again."
+      "unknown": "Something went wrong. Please try again.",
+      "samePassword": "The new password cannot be the same as the current one."
     }
   },
   "Nav": {
     "label": "Main menu",
     "ideas": "Ideas",
-    "reports": "Reports"
+    "reports": "Reports",
+    "settings": "Settings"
   },
   "Dashboard": {
     "greeting": "Good day, {name}",
@@ -631,5 +633,103 @@
     "invalidBody": "You can ask the person who shared it for a new link.",
     "home": "Home",
     "tooMany": "Too many requests. Try again in a minute."
+  },
+  "SettingsPage": {
+    "title": "Settings",
+    "description": "Your profile, preferences, usage, security and data.",
+    "loadError": "Settings could not be loaded. Refresh the page.",
+    "profile": {
+      "title": "Profile",
+      "name": "Display name",
+      "namePlaceholder": "Your name",
+      "nameHint": "Shown in the greeting and the menu. If empty, your email is shown.",
+      "email": "Email",
+      "emailHint": "The email address cannot be changed.",
+      "createdAt": "Account created",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Your profile was saved."
+    },
+    "preferences": {
+      "title": "Preferences",
+      "uiLanguage": "Interface language",
+      "uiLanguageHint": "Menus, buttons and messages are shown in this language.",
+      "reportLanguage": "Default report language",
+      "reportLanguageHint": "Reports for new ideas are written in this language. If it differs from the interface language, the report is translated when you open it.",
+      "languages": {
+        "tr": "Turkish",
+        "en": "English"
+      },
+      "saved": "Your preference was saved."
+    },
+    "usage": {
+      "title": "Usage",
+      "today": "Today's scans",
+      "remaining": "{remaining} / {limit}",
+      "remainingAria": "{remaining} of your {limit} daily scans left",
+      "resets": "Resets: {time}",
+      "resetsNote": "Scans reset every day at midnight (Turkey time). Scans, re-scans and deep research count toward the limit.",
+      "ideas": "Total ideas",
+      "reports": "Total reports"
+    },
+    "security": {
+      "title": "Security",
+      "password": "Change password",
+      "passwordBody": "For your security, your current password is verified first.",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "newPasswordHint": "At least 8 characters.",
+      "change": "Change password",
+      "changing": "Changing…",
+      "changed": "Your password was changed.",
+      "signOutAll": "Sign out of all devices",
+      "signOutAllBody": "Signs you out on every browser and phone where your account is open, including this one.",
+      "signOutAllConfirm": "Sign out of all devices?",
+      "signOutAllYes": "Yes, sign out",
+      "signingOut": "Signing out…"
+    },
+    "shares": {
+      "title": "My share links",
+      "description": "Active links you created for your detailed reports. A revoked link stops working immediately.",
+      "empty": "You have no active share links.",
+      "expires": "Expires: {date}",
+      "createdAt": "Created: {date}",
+      "views": "{count, plural, =0 {Not viewed} one {# view} other {# views}}",
+      "revoke": "Revoke",
+      "revokeAria": "Revoke the link for {title}",
+      "revoking": "Revoking…",
+      "openReport": "Open report",
+      "untitled": "Untitled report"
+    },
+    "data": {
+      "title": "Data",
+      "export": "Download my data",
+      "exportBody": "Your ideas, versions, reports, decisions and share links download as a single JSON file.",
+      "exporting": "Preparing…",
+      "deleteTitle": "Delete my account",
+      "deleteBody": "Your account, all ideas, reports, PDFs and share links are permanently deleted.",
+      "deleteWarning": "This cannot be undone. You may want to download your data first.",
+      "deleteStart": "Delete my account",
+      "deleteConfirmTitle": "Are you sure you want to delete your account?",
+      "deleteConfirmLabel": "To confirm, type your email address: {email}",
+      "deleteConfirm": "Permanently delete my account",
+      "deleting": "Deleting…",
+      "cancel": "Cancel",
+      "deleted": "Your account was deleted."
+    },
+    "errors": {
+      "unauthorized": "Your session has expired. Sign in again.",
+      "failed": "Something went wrong. Try again.",
+      "invalidInput": "Check the details.",
+      "wrongPassword": "The current password is incorrect.",
+      "samePassword": "The new password cannot be the same as the current one.",
+      "weakPassword": "This password is too weak. Choose a longer, harder to guess password.",
+      "rateLimited": "Too many attempts. Wait a bit and try again.",
+      "passwordRequired": "Enter your current password.",
+      "passwordTooShort": "The new password must be at least 8 characters.",
+      "passwordTooLong": "The new password can be at most 72 characters.",
+      "emailMismatch": "The email you typed does not match your account email.",
+      "nameTooLong": "The name can be at most 80 characters."
+    }
   }
 }

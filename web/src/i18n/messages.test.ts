@@ -110,14 +110,14 @@ test("koddaki her çeviri anahtarı iki dilde de var", () => {
 });
 
 test("sunucunun döndürdüğü hata anahtarları iki dilde de var", () => {
-  const schemas = readFileSync(join(srcDir, "lib/auth/schemas.ts"), "utf8");
-  const actions = readFileSync(join(srcDir, "lib/auth/actions.ts"), "utf8");
+  // Doğrulama ve hata eşlemesi mobil uygulamayla ortak (packages/shared/src/auth.ts)
+  const auth = readFileSync(join(webDir, "..", "packages", "shared", "src", "auth.ts"), "utf8");
 
   const errorKeys = new Set([
     // zod: { error: "invalidEmail" }
-    ...[...schemas.matchAll(/error:\s*"(\w+)"/g)].map((m) => m[1]),
+    ...[...auth.matchAll(/error:\s*"(\w+)"/g)].map((m) => m[1]),
     // mapAuthError: return "invalidCredentials";
-    ...[...actions.matchAll(/return\s+"(\w+)";/g)].map((m) => m[1]),
+    ...[...auth.matchAll(/return\s+"(\w+)";/g)].map((m) => m[1]),
   ]);
   assert.ok(errorKeys.size > 5, "Hata anahtarı bulunamadı; test kalıbı bozulmuş olabilir");
 

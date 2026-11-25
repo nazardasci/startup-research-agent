@@ -1,7 +1,7 @@
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestClient } from "@/lib/supabase/request";
 import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 
 // POST /api/ideas: onaylanan fikir tanımından kayıtları oluşturur.
@@ -11,8 +11,8 @@ import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 // Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı < profiles.daily_report_limit.
 // Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır.
 
-// locale: fikrin girildiği arayüz dili. İşin rapor dili olur; gönderilmezse
-// profiles.report_language (varsayılan) kullanılır.
+// locale (isteğe bağlı): işin rapor dili. Web ve mobil göndermez; o zaman
+// profiles.report_language (Ayarlar > Tercihler > Varsayılan rapor dili) kullanılır.
 const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: z.enum(["tr", "en"]).optional() });
 
 type ErrorCode = "unauthorized" | "invalidDefinition" | "dailyLimit" | "createFailed";
@@ -22,9 +22,8 @@ function fail(error: ErrorCode, status: number, extra: Record<string, unknown> =
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
-  const userId = auth?.claims?.sub;
+  // Web: oturum çerezleri; mobil: Authorization: Bearer <token> (RLS ikisinde de geçerli)
+  const { supabase, userId } = await createRequestClient(request);
   if (!userId) return fail("unauthorized", 401);
 
   const body = await request.json().catch(() => null);

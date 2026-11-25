@@ -1,0 +1,88 @@
+{
+  "Mobile": {
+    "tabs": {
+      "ideas": "Fikirler",
+      "reports": "Raporlar",
+      "settings": "Ayarlar"
+    },
+    "ideas": {
+      "title": "Fikirler",
+      "listTitle": "Fikirlerim",
+      "emptyTitle": "Henüz fikir yok",
+      "emptyBody": "Yukarıya fikrini yaz ve Araştır’a dokun; ilerlemesini buradan izlersin.",
+      "open": "{title} fikrini aç",
+      "row": "{title}, {date}, {status}",
+      "status": {
+        "queued": "Kuyrukta",
+        "scanning": "Taranıyor",
+        "reportReady": "Ön rapor hazır",
+        "noReport": "Ön rapor yok",
+        "failed": "Tarama başarısız",
+        "accepted": "Kabul edildi",
+        "rejected": "Elendi"
+      }
+    },
+    "reports": {
+      "refreshHint": "Yenilemek için aşağı çek",
+      "open": "{title} raporunu aç",
+      "row": "{kind}, {title}, {date}, {score}"
+    },
+    "report": {
+      "title": "Rapor",
+      "notFound": "Rapor bulunamadı ya da sana ait değil.",
+      "back": "Geri",
+      "openSource": "Kaynağı aç",
+      "sourceMissing": "Bu kaynak raporun kaynakçasında yok.",
+      "lanShareNote": "Link bilgisayarının yerel adresini ({url}) kullanıyor; sadece aynı Wi-Fi ağındakiler açabilir. Web yayına alınınca link herkes için çalışır.",
+      "shareAgain": "Paylaş",
+      "tocHint": "Bu bölüme kaydırır",
+      "decideOnIdea": "Kararını (ele, iyileştir, kabul et) fikir ekranında verebilirsin.",
+      "openIdea": "Fikre git"
+    },
+    "settings": {
+      "title": "Ayarlar",
+      "language": "Dil",
+      "languageHint": "Varsayılan olarak telefonun dili kullanılır.",
+      "account": "Hesap",
+      "signedInAs": "{email} ile giriş yapıldı",
+      "selected": "seçili"
+    },
+    "auth": {
+      "afterConfirm": "Bağlantıya tıkladıktan sonra uygulamaya dön ve giriş yap.",
+      "showPassword": "Şifreyi göster",
+      "hidePassword": "Şifreyi gizle"
+    },
+    "config": {
+      "title": "Ayarlar eksik",
+      "body": "mobile/.env dosyasında şu değerler yok: {names}. mobile/README.md dosyasındaki adımları izle ve Expo'yu yeniden başlat."
+    },
+    "loadError": "Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+    "retry": "Tekrar dene",
+    "flow": {
+      "title": "Yeni fikir",
+      "unreachable": "Web sunucusuna ulaşılamadı ({url}). Bilgisayarda web uygulaması (npm run dev) açık mı, telefon aynı Wi-Fi ağında mı?",
+      "rejectedHint": "Metni düzenleyip yeniden deneyebilirsin.",
+      "dailyLimitTitle": "Günlük sınır doldu",
+      "selected": "seçili",
+      "close": "Kapat"
+    },
+    "idea": {
+      "title": "Fikir",
+      "version": "Sürüm {number}",
+      "noJob": "Bu fikir için henüz bir tarama yok.",
+      "notFound": "Fikir bulunamadı ya da sana ait değil.",
+      "agentCard": "{agent}: {status}",
+      "jobStatus": "İş durumu: {status}",
+      "status": "Durum",
+      "deepTitle": "Detaylı rapor",
+      "scanTitle": "Sürüm {number} taraması",
+      "showAgents": "Ajan ayrıntılarını göster",
+      "hideAgents": "Ajan ayrıntılarını gizle"
+    },
+    "common": {
+      "opensBrowser": "Tarayıcıda açılır",
+      "expand": "Tamamını göster",
+      "collapse": "Kısalt"
+    }
+  }
+}

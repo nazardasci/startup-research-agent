@@ -21,6 +21,7 @@ Bu dosya, bu repoda çalışan Claude Code oturumları ve takım üyeleri için 
 |---|---|---|
 | `web/` | Next.js uygulaması (arayüz, API, rapor sayfaları, PDF) | Nazar |
 | `supabase/` | Veritabanı şeması, migration'lar, RLS kuralları | Nazar |
+| `mobile/` | Expo (React Native) telefon uygulaması: giriş, raporlar (`mobile/README.md`) | Nazar |
 | `worker/` | Araştırma işlerini (job) arka planda çalıştıran servis | Eda |
 | `packages/agents/` | Araştırma ajanlarının kodu ve prompt'ları | Eda |
 | `packages/shared/` | Ortak zod şemaları ve tipler (`IdeaDefinition`, `Source`, `Finding`, `CriterionScore`, `AgentOutput`) | Ortak |
@@ -36,7 +37,7 @@ Başkasının klasöründe büyük değişiklik yapmadan önce ona haber verin. 
 - **Yapay zekâ servisleri (ücretsiz katmanlar)**: ana ajan **Gemini Flash**, alt ajanlar ve fikir tanımı **Groq**, web araması **Tavily**. Kod tarafında **Vercel AI SDK** (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`) ve `@tavily/core`. Ajanlar modeli doğrudan oluşturmaz; `packages/agents` içindeki `getModel("main" | "fast")` ve `searchWeb()` kullanılır (ayrıntı: `packages/agents/README.md`). Groq bir API hatası verirse (429, 400 `json_validate_failed`, 5xx) istek otomatik Gemini ile tekrarlanır; hataları `describeError()` ile logla (anahtar yazmaz). Bu paketlerin API'leri sık değişir; kod yazmadan önce `node_modules/ai/docs/` ve sağlayıcıların `docs/` klasörlerine bakın.
 - **react-pdf**: Rapor PDF'i.
 - **zod**: Ajan çıktıları ve form verisi `packages/shared` şemalarıyla doğrulanır.
-- npm workspaces (`web`, `worker`, `packages/*`), Node.js 24.
+- npm workspaces (`web`, `worker`, `mobile`, `packages/*`), Node.js 24.
 
 ## Değişmez kurallar
 
@@ -57,6 +58,7 @@ npm run lint         # web ESLint
 npm test             # tüm paketlerin testleri (node --test)
 npm run typecheck    # paketlerin TypeScript kontrolü
 npm run worker       # araştırma worker'ı (kuyruktaki işleri çalıştırır; --once: bitirip çık)
+npm run mobile       # Expo geliştirme sunucusu (telefonda Expo Go ile QR; --tunnel: ağ engellerse)
 ```
 
 ## Çalışma notları

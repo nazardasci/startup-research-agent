@@ -5,14 +5,16 @@
   "workspaces": [
     "web",
     "worker",
+    "mobile",
     "packages/*"
   ],
   "scripts": {
     "dev": "npm run dev --workspace=web",
     "build": "npm run build --workspace=web",
-    "lint": "npm run lint --workspace=web",
+    "lint": "npm run lint --workspace=web && npm run lint --workspace=@sra/mobile",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "worker": "npm run start --workspace=@sra/worker --"
+    "worker": "npm run start --workspace=@sra/worker --",
+    "mobile": "npm run start --workspace=@sra/mobile --"
   }
 }
