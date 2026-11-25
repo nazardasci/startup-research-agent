@@ -393,6 +393,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         idPrefix: spec.idPrefix,
         includeDomains: spec.includeDomains,
         maxSearches: mode === "deep" ? 4 : 3,
+        minSearches: 2,
         maxResults,
         signal: deps.signal,
         onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,

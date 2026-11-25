@@ -156,3 +156,38 @@ test("onSearch reports each query with its result count", async () => {
   });
   assert.deepEqual(seen, [["query one", 2]]);
 });
+
+test("minSearches: if the model stops after one search, unused query hints are searched", async () => {
+  const { calls, search } = fakeSearch([[src("https://example.com/a")], [src("https://example.com/b")]]);
+  const sources = await gatherSourcesAgentically({
+    ...base,
+    minSearches: 2,
+    search,
+    model: scriptedModel([{ query: "query one" }, "done"]),
+  });
+  assert.deepEqual(calls, ["query one", "hint a"]);
+  assert.equal(sources.length, 2);
+});
+
+test("minSearches: nothing extra runs when the model already searched enough", async () => {
+  const { calls, search } = fakeSearch([[src("https://example.com/a")], [src("https://example.com/b")]]);
+  await gatherSourcesAgentically({
+    ...base,
+    minSearches: 2,
+    search,
+    model: scriptedModel([{ query: "query one" }, { query: "query two" }, "done"]),
+  });
+  assert.deepEqual(calls, ["query one", "query two"]);
+});
+
+test("today's date and year are given to the model", async () => {
+  const model = scriptedModel(["done"]);
+  const { search } = fakeSearch([]);
+  await gatherSourcesAgentically({
+    ...base,
+    search,
+    model,
+    now: () => new Date("2026-11-25T09:00:00Z"),
+  });
+  assert.ok(JSON.stringify(model.doGenerateCalls[0].prompt).includes("2026-11-25"));
+});
