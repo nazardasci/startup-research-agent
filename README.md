@@ -132,6 +132,7 @@ startup-research-agent/
 │       ├── lib/supabase/ # Supabase istemcileri (browser, server, admin)
 │       └── proxy.ts      # dil yönlendirmesi
 ├── worker/               # Araştırma işlerini çalıştıran arka plan servisi
+├── mobile/               # Expo telefon uygulaması (kurulum: mobile/README.md)
 ├── packages/
 │   ├── agents/           # Araştırma ajanları (Vercel AI SDK: Gemini + Groq, Tavily araması)
 │   └── shared/           # Ortak zod şemaları ve tipler

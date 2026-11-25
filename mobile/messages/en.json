@@ -1,0 +1,50 @@
+{
+  "Mobile": {
+    "tabs": {
+      "ideas": "Ideas",
+      "reports": "Reports",
+      "settings": "Settings"
+    },
+    "ideas": {
+      "title": "Ideas",
+      "emptyTitle": "No ideas yet",
+      "emptyBody": "Writing and scanning ideas on mobile is coming soon. For now, add ideas in the web app and follow their reports here."
+    },
+    "reports": {
+      "refreshHint": "Pull down to refresh",
+      "open": "Open the report for {title}",
+      "row": "{kind}, {title}, {date}, {score}"
+    },
+    "report": {
+      "title": "Report",
+      "summary": "Summary",
+      "noSummary": "This report has no summary.",
+      "otherLanguage": "This report is written in {language} and its translation isn't ready yet. Open it on the web to translate it.",
+      "language": {
+        "tr": "Turkish",
+        "en": "English"
+      },
+      "notFound": "The report wasn't found or doesn't belong to you.",
+      "back": "Back"
+    },
+    "settings": {
+      "title": "Settings",
+      "language": "Language",
+      "languageHint": "Your phone's language is used by default.",
+      "account": "Account",
+      "signedInAs": "Signed in as {email}",
+      "selected": "selected"
+    },
+    "auth": {
+      "afterConfirm": "After you click the link, come back to the app and sign in.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
+    },
+    "config": {
+      "title": "Settings missing",
+      "body": "These values are missing from mobile/.env: {names}. Follow the steps in mobile/README.md and restart Expo."
+    },
+    "loadError": "Couldn't connect. Check your internet connection and try again.",
+    "retry": "Try again"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "Mobile": {
+    "tabs": {
+      "ideas": "Fikirler",
+      "reports": "Raporlar",
+      "settings": "Ayarlar"
+    },
+    "ideas": {
+      "title": "Fikirler",
+      "emptyTitle": "Henüz fikir yok",
+      "emptyBody": "Fikir yazma ve tarama mobilde yakında. Şimdilik fikirlerini web uygulamasından ekleyebilir, raporlarını buradan izleyebilirsin."
+    },
+    "reports": {
+      "refreshHint": "Yenilemek için aşağı çek",
+      "open": "{title} raporunu aç",
+      "row": "{kind}, {title}, {date}, {score}"
+    },
+    "report": {
+      "title": "Rapor",
+      "summary": "Özet",
+      "noSummary": "Bu raporda özet yok.",
+      "otherLanguage": "Bu rapor {language} yazıldı; çevirisi henüz hazır değil. Çevirmek için raporu web'de aç.",
+      "language": {
+        "tr": "Türkçe",
+        "en": "İngilizce"
+      },
+      "notFound": "Rapor bulunamadı ya da sana ait değil.",
+      "back": "Geri"
+    },
+    "settings": {
+      "title": "Ayarlar",
+      "language": "Dil",
+      "languageHint": "Varsayılan olarak telefonun dili kullanılır.",
+      "account": "Hesap",
+      "signedInAs": "{email} ile giriş yapıldı",
+      "selected": "seçili"
+    },
+    "auth": {
+      "afterConfirm": "Bağlantıya tıkladıktan sonra uygulamaya dön ve giriş yap.",
+      "showPassword": "Şifreyi göster",
+      "hidePassword": "Şifreyi gizle"
+    },
+    "config": {
+      "title": "Ayarlar eksik",
+      "body": "mobile/.env dosyasında şu değerler yok: {names}. mobile/README.md dosyasındaki adımları izle ve Expo'yu yeniden başlat."
+    },
+    "loadError": "Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+    "retry": "Tekrar dene"
+  }
+}
