@@ -3,6 +3,7 @@ import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStr
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
+import { agentModelDeps } from "./agent-models.ts";
 import { runScanJob } from "./scan-job.ts";
 import { createSupabaseStore, loadAgentOutputs, round4, type JobRow } from "./store.ts";
 
@@ -79,12 +80,13 @@ if (jobError || !jobRow) throw new Error(`Test işi açılamadı: ${jobError?.me
 const job = jobRow as JobRow;
 log.info("test taraması başladı", { job: job.id, idea: idea.id, lang });
 
+const { agentModels: _agentModels, ...modelDeps } = agentModelDeps(process.env, log);
 const finish = await runScanJob(job, {
   store,
   log,
   runAgent: runScanAgent,
   search: searchWeb,
-  makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+  ...modelDeps,
   runPreliminary: runPreliminaryAgent,
   runFull: runFullReportAgent,
   runPlan: runPlanAgent,

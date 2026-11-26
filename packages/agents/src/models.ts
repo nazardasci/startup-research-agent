@@ -72,9 +72,19 @@ function geminiModel(env: ModelEnv, lite = false) {
   return google(env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL);
 }
 
-function groqModel(env: ModelEnv) {
+function groqModel(env: ModelEnv, modelId?: string) {
   const groq = createGroq({ apiKey: env.GROQ_API_KEY });
-  return groq(env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL);
+  return groq(modelId ?? (env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL));
+}
+
+/** Belirli bir Groq modeli (ajan başına model: agentModels.ts) */
+export function createGroqModel(env: ModelEnv, modelId: string): AgentModel {
+  return groqModel(env, modelId);
+}
+
+/** GEMINI_LITE_MODEL (alt ajanların son yedeği) */
+export function createGeminiLiteModel(env: ModelEnv): AgentModel {
+  return geminiModel(env, true);
 }
 
 /** Model katmanında kullanılan dil modeli tipi. */
@@ -127,7 +137,7 @@ export function rateLimitWaitMs(error: unknown): number | null {
 }
 
 /** İş iptal edilirse beklemeyi keser */
-function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const onAbort = () => {

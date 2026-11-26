@@ -36,7 +36,7 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 | `GROQ_API_KEY` | Groq |
 
 **İsteğe bağlı** ayarlar gizli değildir; aynı sayfada **Variables** sekmesine eklenir. Eklenmezse laptoptaki varsayılanlar geçerlidir:
-`SRA_AGENTIC_AGENTS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
+`SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
 
 ## 2. Fine-grained GitHub token (web → workflow tetikleme)
 
@@ -72,3 +72,17 @@ Değişkenlerden sonra yeniden deploy edin. Yerelde `web/.env.local` içine ekle
 ## Sınırlar
 
 - `MAX_RUNTIME_MINUTES` (25) yeni iş almayı durdurur ama çalışan işi kesmez. İş 25. dakikaya yakın başlarsa `timeout-minutes: 30` işi yarıda kesebilir. Bu durumda iş `running` kalır ve 15 dakika sonra herhangi bir worker onu `failed` yapar (`STALE_AFTER_MS`). Bu yüzden zamanlanmış çalıştırma `running` işleri de kuyruk sayar.
+
+## Ajan başına model (SRA_AGENT_MODELS)
+
+Groq'un ücretsiz sınırları (8K TPM, 200K TPD) model başına ayrıdır. `SRA_AGENT_MODELS` tarama/derin ajanlarını farklı Groq modellerine dağıtır:
+
+```
+market=openai/gpt-oss-120b,competitors=openai/gpt-oss-120b,patents=openai/gpt-oss-20b,grants=qwen/qwen3.8-27b
+```
+
+- Aynı modeldeki ajanlar sırayla, farklı modeldekiler paralel çalışır; `SRA_SCAN_CONCURRENCY` üst sınırdır (bu değişken varken varsayılan 3).
+- Yedek zinciri: ajanın kendi modeli (429'da bekle-tekrar dene) -> listedeki diğer Groq modelleri (beklemeden) -> `GEMINI_LITE_MODEL`. Her geçiş `model yedeğe geçti agent=... from=... to=...` olarak loglanır.
+- Tempo: Groq'un `x-ratelimit-remaining-tokens` değeri 1500'ün altındaysa ajanın kendi modelinde bir sonraki istekten önce reset süresi kadar (en fazla 20 sn) beklenir.
+- Geçersiz değer (bilinmeyen ajan, biçim hatası) ya da `MODEL_FAST_PROVIDER=google` ise uyarı loglanır ve eşleme kullanılmaz.
+- **Geri dönüş:** Settings > Secrets and variables > Actions > Variables'tan `SRA_AGENT_MODELS`'i silin (laptopta: `worker/.env.local`'dan satırı kaldırın). Tüm ajanlar eskisi gibi `GROQ_MODEL` ile, en fazla 2 paralel çalışır; kod değişikliği gerekmez.
