@@ -35,7 +35,8 @@ import {
 import type { Logger } from "./log.ts";
 import { round4, type JobFinish, type JobRow, type JobStore, type RunStatus } from "./store.ts";
 
-// Hızlı tarama işi: 4 ajan paralel (Promise.allSettled). Her ajan:
+// Hızlı tarama işi: 4 ajan, aynı anda en fazla scanConcurrency (SRA_SCAN_CONCURRENCY,
+// varsayılan 2; Groq dakikalık token sınırı). Her ajan:
 //   agent_runs: waiting -> running -> done | partial | failed
 //   180 sn zaman aşımı, başarısız olursa 1 yeniden deneme (bütçe kaldıysa)
 //   aramalar denemeler arasında önbellekte: tekrar denemede Tavily kredisi harcanmaz
@@ -57,6 +58,15 @@ export const AGENT_RETRIES = 1;
 export const DEEP_AGENT_TIMEOUT_MS = 240_000;
 /** Derinde aynı anda çalışan ajan sayısı (Groq'un dakikalık token sınırı) */
 export const DEEP_CONCURRENCY = 2;
+/** Taramada aynı anda çalışan ajan sayısı (varsayılan; SRA_SCAN_CONCURRENCY ile değişir) */
+export const DEFAULT_SCAN_CONCURRENCY = 2;
+
+/** SRA_SCAN_CONCURRENCY: 1..ajan sayısı arası tam sayı; geçersizse varsayılan */
+export function scanConcurrencyFromEnv(env: NodeJS.ProcessEnv): number {
+  const n = Number(env.SRA_SCAN_CONCURRENCY?.trim());
+  if (!env.SRA_SCAN_CONCURRENCY?.trim() || !Number.isInteger(n) || n < 1) return DEFAULT_SCAN_CONCURRENCY;
+  return Math.min(n, SCAN_AGENTS.length);
+}
 
 export type ScanJobDeps = {
   store: JobStore;
@@ -76,6 +86,8 @@ export type ScanJobDeps = {
   /** Detaylı rapora iş modeli kanvası ve SWOT (yol haritasından sonra; yoksa atlanır) */
   runStrategy?: (input: StrategyInput, deps: StrategyDeps) => Promise<StrategyResult>;
   agentTimeoutMs?: number;
+  /** Taramada aynı anda çalışan ajan sayısı (varsayılan DEFAULT_SCAN_CONCURRENCY) */
+  scanConcurrency?: number;
   /** Detaylı rapor yeniden denenmeden önce bekleme (varsayılan FULL_RETRY_DELAY_MS) */
   retryDelayMs?: number;
   retries?: number;
@@ -265,7 +277,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
   const settled =
     mode === "deep"
       ? await pool(SCAN_AGENTS, DEEP_CONCURRENCY, runAgent)
-      : await Promise.allSettled(SCAN_AGENTS.map((agent) => runAgent(agent)));
+      : await pool(SCAN_AGENTS, deps.scanConcurrency ?? DEFAULT_SCAN_CONCURRENCY, runAgent);
   const summaries: AgentSummary[] = settled.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
     log.error("ajan kaydı yazılamadı", r.reason, { job: job.id, agent: SCAN_AGENTS[i] });

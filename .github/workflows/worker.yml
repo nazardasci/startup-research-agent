@@ -78,6 +78,7 @@ jobs:
           # İsteğe bağlı ayarlar: Settings > Secrets and variables > Actions > Variables.
           # Tanımlı değilse aşağıda unset edilir; worker laptoptaki varsayılanları kullanır.
           SRA_AGENTIC_AGENTS: ${{ vars.SRA_AGENTIC_AGENTS }}
+          SRA_SCAN_CONCURRENCY: ${{ vars.SRA_SCAN_CONCURRENCY }}
           SRA_LOG_QUERIES: ${{ vars.SRA_LOG_QUERIES }}
           MODEL_MAIN_PROVIDER: ${{ vars.MODEL_MAIN_PROVIDER }}
           MODEL_FAST_PROVIDER: ${{ vars.MODEL_FAST_PROVIDER }}
@@ -86,7 +87,7 @@ jobs:
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
         run: |
           # Boş değişken "tanımlı ama boş" olur (ör. SRA_AGENTIC_AGENTS="" hiç ajanı agentic yapmaz); kaldır
-          for name in SRA_AGENTIC_AGENTS SRA_LOG_QUERIES MODEL_MAIN_PROVIDER MODEL_FAST_PROVIDER GEMINI_MODEL GEMINI_LITE_MODEL GROQ_MODEL; do
+          for name in SRA_AGENTIC_AGENTS SRA_SCAN_CONCURRENCY SRA_LOG_QUERIES MODEL_MAIN_PROVIDER MODEL_FAST_PROVIDER GEMINI_MODEL GEMINI_LITE_MODEL GROQ_MODEL; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
           npm run worker

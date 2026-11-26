@@ -9,6 +9,9 @@ import {
   getModel,
   isApiError,
   isRetryableError,
+  parseDurationMs,
+  RATE_LIMIT_DEFAULT_WAIT_MS,
+  rateLimitWaitMs,
   resolveProvider,
   retryAfterMs,
   withChain,
@@ -76,19 +79,80 @@ test("isApiError sadece API çağrısı hatalarını tanır", () => {
 
 const silent = () => {};
 
+const noWait = { sleep: async () => {}, onRetry: () => {} };
+
 for (const status of [429, 400, 500]) {
   test(`HTTP ${status} gelince aynı istek yedek modelle (Gemini) tekrarlanır`, async () => {
     const fallback = textModel("gemini");
+    const primary = failingModel(status);
     let notified = 0;
-    const model = withFallback(failingModel(status), fallback, () => notified++);
+    const model = withFallback(primary, fallback, () => notified++, noWait);
 
     const { text } = await generateText({ model, prompt: "Merhaba", maxRetries: 0 });
 
     assert.equal(text, "gemini");
     assert.equal(fallback.doGenerateCalls.length, 1);
     assert.equal(notified, 1);
+    // 429: önce aynı model 2 kez daha denenir; diğer hatalarda hemen yedek
+    assert.equal(primary.doGenerateCalls.length, status === 429 ? 3 : 1);
   });
 }
+
+// Groq'un gerçek 429 mesajının biçimi (ÖRNEK DEĞERLER)
+function groq429(wait: string | null) {
+  return new APICallError({
+    message:
+      "Rate limit reached for model `openai/gpt-oss-120b` on tokens per minute (TPM): Limit 8000, Used 7000, Requested 1500." +
+      (wait ? ` Please try again in ${wait}.` : ""),
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    requestBodyValues: {},
+    statusCode: 429,
+  });
+}
+
+test("429 bekleme süresi: mesajdaki süre, yoksa 10 sn, en fazla 20 sn; çok uzunsa beklenmez", () => {
+  assert.equal(rateLimitWaitMs(groq429("15.5s")), 15_500);
+  assert.equal(rateLimitWaitMs(groq429("450ms")), 450);
+  assert.equal(rateLimitWaitMs(groq429("35s")), 20_000);
+  assert.equal(rateLimitWaitMs(groq429(null)), RATE_LIMIT_DEFAULT_WAIT_MS);
+  assert.equal(rateLimitWaitMs(groq429("1h2m3s")), null, "günlük kota: hemen yedeğe");
+  assert.equal(rateLimitWaitMs(apiError(500)), null);
+  assert.equal(parseDurationMs("1m2.5s"), 62_500);
+});
+
+test("429: bekleyip aynı modeli tekrar dener; ikinci denemede başarılıysa yedeğe geçilmez", async () => {
+  let calls = 0;
+  const primary = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      if (calls++ === 0) throw groq429("15.5s");
+      return (await textModel("groq").doGenerate(options)) as never;
+    },
+  });
+  const fallback = textModel("lite");
+  const waits: number[] = [];
+  const retries: number[] = [];
+  const model = withFallback(primary, fallback, silent, {
+    sleep: async (ms) => void waits.push(ms),
+    onRetry: (_e, _m, attempt) => retries.push(attempt),
+  });
+
+  const { text } = await generateText({ model, prompt: "Merhaba", maxRetries: 0 });
+
+  assert.equal(text, "groq");
+  assert.deepEqual(waits, [15_500]);
+  assert.deepEqual(retries, [1]);
+  assert.equal(fallback.doGenerateCalls.length, 0);
+});
+
+test("429 beklerken iş iptal edilirse yedeğe geçilmez, iptal hatası fırlatılır", async () => {
+  const controller = new AbortController();
+  const fallback = textModel("lite");
+  const model = withFallback(new MockLanguageModelV4({ doGenerate: async () => { throw groq429("15s"); } }), fallback, silent, {
+    onRetry: () => setTimeout(() => controller.abort(new Error("iş durdu")), 5),
+  });
+  await assert.rejects(generateText({ model, prompt: "x", maxRetries: 0, abortSignal: controller.signal }));
+  assert.equal(fallback.doGenerateCalls.length, 0);
+});
 
 test("API hatası olmayan hatalar yedeğe düşmez", async () => {
   const fallback = textModel("gemini");
@@ -217,6 +281,24 @@ test("retry-after başlığı beklemeyi uzatır (üst sınırlı)", () => {
   assert.equal(retryAfterMs(withHeader("7")), 7000);
   assert.equal(retryAfterMs(withHeader("999")), 60_000);
   assert.equal(retryAfterMs(apiError(429)), null);
+});
+
+test("getModel fast: Groq'un yedeği Flash değil Lite (Flash kotası ana ajana)", async () => {
+  // Groq ve Gemini çağrıları sahte fetch ile yakalanır; ağ yok
+  const realFetch = globalThis.fetch;
+  const hosts: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    hosts.push(String(url));
+    return new Response(JSON.stringify({ error: { message: "bad request" } }), { status: 400, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(generateText({ model: getModel("fast", env, silent), prompt: "x", maxRetries: 0 }));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(hosts.length, 2);
+  assert.match(hosts[0], /groq/);
+  assert.match(hosts[1], new RegExp(DEFAULT_GEMINI_LITE_MODEL));
 });
 
 test("getModel main: zincirin ilk modeli Gemini Flash; lite adı ortamdan", () => {

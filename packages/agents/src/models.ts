@@ -11,7 +11,11 @@ import { describeError } from "./errors.ts";
 // Hangi rolün hangi sağlayıcıyı kullanacağı ve model adları ortam
 // değişkenleriyle değiştirilebilir (bkz. .env.example). Groq bir API hatası
 // verirse (429 hız sınırı, 400 json_validate_failed, 5xx...) aynı istek
-// otomatik olarak Gemini ile tekrarlanır.
+// otomatik olarak Gemini ile tekrarlanır (withFallback). 429'da önce beklenir:
+// Groq'un "try again in 15.5s" süresi (yoksa 10 sn, en fazla 20 sn) kadar
+// bekleyip aynı Groq modeli 2 kez daha denenir; olmazsa yedeğe geçilir.
+// Alt ajanların (fast) yedeği GEMINI_LITE_MODEL'dir: Flash'ın ücretsiz katmanı
+// (dakikada 5 istek) ana ajana kalsın.
 //
 // Ana ajan (main, Gemini) bir yedek zinciriyle çalışır (withChain):
 //   1. GEMINI_MODEL (gemini-3.5-flash): 503/429/zaman aşımında 2 kez kısa
@@ -81,6 +85,70 @@ export function isApiError(error: unknown): boolean {
   return APICallError.isInstance(error);
 }
 
+// ---------- Hız sınırı (429) beklemesi ----------
+
+/** 429'da aynı modelle en fazla kaç kez daha denenir */
+export const RATE_LIMIT_RETRIES = 2;
+/** Hata mesajında süre yoksa bekleme */
+export const RATE_LIMIT_DEFAULT_WAIT_MS = 10_000;
+/** Tek beklemenin üst sınırı */
+export const RATE_LIMIT_MAX_WAIT_MS = 20_000;
+/** İstenen süre bundan uzunsa (ör. günlük kota: "try again in 1h2m") beklemeye değmez, hemen yedeğe geçilir */
+export const RATE_LIMIT_SKIP_AFTER_MS = 60_000;
+
+const DURATION_UNITS_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+
+/** "15.5s", "1m2.5s", "450ms" gibi süreleri ms'ye çevirir; tanınmazsa null */
+export function parseDurationMs(text: string): number | null {
+  const parts = [...text.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)];
+  if (!parts.length) return null;
+  return parts.reduce((total, [, n, unit]) => total + Number(n) * DURATION_UNITS_MS[unit], 0);
+}
+
+/**
+ * 429 hatası için beklenecek süre (ms): hata metnindeki "try again in Xs",
+ * yoksa retry-after başlığı, o da yoksa RATE_LIMIT_DEFAULT_WAIT_MS; en fazla
+ * RATE_LIMIT_MAX_WAIT_MS. 429 değilse ya da istenen süre RATE_LIMIT_SKIP_AFTER_MS'den
+ * uzunsa null (beklemeden yedeğe geç).
+ */
+export function rateLimitWaitMs(error: unknown): number | null {
+  if (!APICallError.isInstance(error) || error.statusCode !== 429) return null;
+  const text = `${error.message} ${error.responseBody ?? ""}`;
+  const match = text.match(/try again in\s+((?:\d+(?:\.\d+)?(?:ms|h|m|s))+)/i);
+  const header = Number(error.responseHeaders?.["retry-after"]);
+  const requested = match
+    ? parseDurationMs(match[1])
+    : Number.isFinite(header) && header >= 0
+      ? header * 1000
+      : null;
+  if (requested === null) return RATE_LIMIT_DEFAULT_WAIT_MS;
+  if (requested > RATE_LIMIT_SKIP_AFTER_MS) return null;
+  return Math.min(Math.ceil(requested), RATE_LIMIT_MAX_WAIT_MS);
+}
+
+/** İş iptal edilirse beklemeyi keser */
+function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+const logRetry: RetryListener = (error, model, attempt, delayMs) => {
+  console.warn(
+    `[model] ${model.provider}/${model.modelId} hız sınırı, ${Math.round(delayMs / 100) / 10} sn sonra tekrar (${attempt}/${RATE_LIMIT_RETRIES}):`,
+    JSON.stringify(describeError(error)),
+  );
+};
+
 /** Yedeğe geçerken çağrılır; varsayılan: anahtarsız, kısaltılmış uyarı logu. */
 export type FallbackListener = (error: unknown, primary: AgentModel, fallback: AgentModel) => void;
 
@@ -91,35 +159,55 @@ const logFallback: FallbackListener = (error, primary, fallback) => {
   );
 };
 
+export type FallbackOptions = {
+  /** 429'da aynı modelle yeniden denemeden önce (loglamak için) */
+  onRetry?: RetryListener;
+  /** 429'da en fazla kaç kez daha denenir (varsayılan RATE_LIMIT_RETRIES) */
+  rateLimitRetries?: number;
+  /** Testte beklemeyi atlamak için */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+};
+
 /**
  * primary bir API hatası verirse aynı isteği (aynı parametrelerle) fallback
- * modeline gönderen sarmalayıcı. API hatası olmayanlar (ör. kod hatası)
- * olduğu gibi fırlatılır.
+ * modeline gönderen sarmalayıcı. 429'da önce rateLimitWaitMs kadar bekleyip
+ * primary en fazla rateLimitRetries kez daha denenir. API hatası olmayanlar
+ * (ör. kod hatası, iş iptali) olduğu gibi fırlatılır.
  */
 export function withFallback(
   primary: AgentModel,
   fallback: AgentModel,
   onFallback: FallbackListener = logFallback,
+  options: FallbackOptions = {},
 ): AgentModel {
+  const retries = options.rateLimitRetries ?? RATE_LIMIT_RETRIES;
+  const sleep = options.sleep ?? sleepUnlessAborted;
+  const onRetry = options.onRetry ?? logRetry;
+
+  async function run<T>(signal: AbortSignal | undefined, first: () => PromiseLike<T>, retry: () => PromiseLike<T>, backup: () => PromiseLike<T>): Promise<T> {
+    let call = first;
+    for (let n = 0; ; n++) {
+      try {
+        return await call();
+      } catch (error) {
+        if (!isApiError(error)) throw error;
+        const wait = n < retries ? rateLimitWaitMs(error) : null;
+        if (wait === null) {
+          onFallback(error, primary, fallback);
+          return backup();
+        }
+        onRetry(error, primary, n + 1, wait);
+        await sleep(wait, signal);
+        call = retry;
+      }
+    }
+  }
+
   const middleware: LanguageModelMiddleware = {
-    wrapGenerate: async ({ doGenerate, params }) => {
-      try {
-        return await doGenerate();
-      } catch (error) {
-        if (!isApiError(error)) throw error;
-        onFallback(error, primary, fallback);
-        return fallback.doGenerate(params);
-      }
-    },
-    wrapStream: async ({ doStream, params }) => {
-      try {
-        return await doStream();
-      } catch (error) {
-        if (!isApiError(error)) throw error;
-        onFallback(error, primary, fallback);
-        return fallback.doStream(params);
-      }
-    },
+    wrapGenerate: ({ doGenerate, params }) =>
+      run(params.abortSignal, doGenerate, () => primary.doGenerate(params), () => fallback.doGenerate(params)),
+    wrapStream: ({ doStream, params }) =>
+      run(params.abortSignal, doStream, () => primary.doStream(params), () => fallback.doStream(params)),
   };
   return wrapLanguageModel({ model: primary, middleware });
 }
@@ -256,7 +344,8 @@ export function withUsage(model: AgentModel, onUsage?: UsageListener): AgentMode
 /**
  * Role göre dil modeli döndürür.
  *   - main + Gemini: yedek zinciri flash -> flash-lite -> Groq (withChain)
- *   - Groq seçiliyse: API hatasında Gemini'ye düşer (withFallback)
+ *   - Groq seçiliyse: 429'da bekleyip Groq'u 2 kez daha dener, API hatasında
+ *     Gemini'ye düşer (withFallback). Yedek: fast -> GEMINI_LITE_MODEL, main -> GEMINI_MODEL
  *   - fast + Gemini: sadece Gemini
  * onUsage verilirse kullanım, isteği gerçekten yanıtlayan modelin adıyla bildirilir.
  *
@@ -283,5 +372,7 @@ export function getModel(
       { ...chain, onFallback, onRetry },
     );
   }
-  return withFallback(withUsage(groqModel(env), onUsage), gemini, onFallback);
+  // Alt ajanlar Flash'ı değil Lite'ı yedek alır: Flash'ın ücretsiz kotası ana ajana kalsın
+  const backup = role === "fast" ? withUsage(geminiModel(env, true), onUsage) : gemini;
+  return withFallback(withUsage(groqModel(env), onUsage), backup, onFallback, onRetry ? { onRetry } : {});
 }

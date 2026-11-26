@@ -13,7 +13,7 @@ import type {
 } from "@sra/agents";
 import type { AgentName, AgentOutput, FullReport, IdeaDefinition, PreliminaryReport, Source } from "@sra/shared";
 import type { Logger } from "./log.ts";
-import { runScanJob, type ScanJobDeps } from "./scan-job.ts";
+import { DEFAULT_SCAN_CONCURRENCY, runScanJob, scanConcurrencyFromEnv, type ScanJobDeps } from "./scan-job.ts";
 import {
   pickReportLanguage,
   scoreBreakdown,
@@ -187,6 +187,36 @@ test("4 ajan başarılı: her biri waiting>running>done, kaynaklar yazılır, i�
   assert.equal(store.reports.length, 1);
   assert.equal(store.reports[0].score.score, 60);
   assert.equal(store.reports[0].idea_version_id, "v-1");
+});
+
+for (const concurrency of [undefined, 1, 4]) {
+  test(`tarama: aynı anda en fazla ${concurrency ?? `${DEFAULT_SCAN_CONCURRENCY} (varsayılan)`} ajan, 4'ü de çalışır`, async () => {
+    const store = new FakeStore();
+    let running = 0;
+    let maxRunning = 0;
+    const deps = makeDeps(
+      store,
+      async (input) => {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        await new Promise((r) => setTimeout(r, 5));
+        running--;
+        return { output: output(input.agent), errors: [] };
+      },
+      concurrency === undefined ? {} : { scanConcurrency: concurrency },
+    );
+    const finish = await runScanJob(job(), deps);
+    assert.equal(maxRunning, concurrency ?? DEFAULT_SCAN_CONCURRENCY);
+    assert.equal(store.runs.size, 4);
+    assert.notEqual(finish.status, "failed");
+  });
+}
+
+test("SRA_SCAN_CONCURRENCY: geçerli tam sayı, ajan sayısıyla sınırlı; geçersizse varsayılan 2", () => {
+  assert.equal(scanConcurrencyFromEnv({}), 2);
+  assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: "3" }), 3);
+  assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: "10" }), 4);
+  for (const bad of ["0", "-1", "1.5", "abc", " "]) assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: bad }), 2);
 });
 
 test("ana ajan: eksik ajanlar iletilir, maliyeti harcamaya eklenir; hata verirse iş partial", async () => {

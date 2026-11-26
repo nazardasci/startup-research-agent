@@ -8,6 +8,14 @@ type SearchFn = (
 ) => Promise<Source[]>;
 type Model = Parameters<typeof generateText>[0]["model"];
 
+/** The model sees each result as id + title + snippet; every step resends the whole history, so keep them short (Groq TPM). */
+export const AGENTIC_SNIPPET_CHARS = 160;
+export const AGENTIC_TITLE_CHARS = 100;
+/** Default and upper bound for searches per agent in the agentic loop. */
+export const AGENTIC_MAX_SEARCHES = 3;
+/** Own time limit; leaves room for one Groq 429 wait (up to 20 s) inside the 180 s agent timeout. */
+export const AGENTIC_TIMEOUT_MS = 75_000;
+
 export type GatherSourcesInput = {
   model: Model;
   search: SearchFn;
@@ -17,11 +25,12 @@ export type GatherSourcesInput = {
   queryHints: string[];
   idPrefix: string;
   includeDomains?: string[];
-  maxSearches: number;
+  /** Capped at AGENTIC_MAX_SEARCHES (default). */
+  maxSearches?: number;
   maxResults: number;
   /** Debug hook: called after each search with the query and the number of results. */
   onSearch?: (query: string, resultCount: number) => void;
-  /** Own time limit for the loop, so a slow model cannot use up the whole job (default 40 s). */
+  /** Own time limit for the loop, so a slow model cannot use up the whole job (default AGENTIC_TIMEOUT_MS). */
   timeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -36,12 +45,13 @@ export async function gatherSourcesAgentically(input: GatherSourcesInput): Promi
   const sources: Source[] = [];
   const seen = new Set<string>();
   let searches = 0;
+  const maxSearches = Math.min(input.maxSearches ?? AGENTIC_MAX_SEARCHES, AGENTIC_MAX_SEARCHES);
 
   const searchWebTool = tool({
     description: "Search the web. Returns a short list of sources with ids.",
     inputSchema: z.object({ query: z.string().min(3).max(200) }),
     execute: async ({ query }) => {
-      if (searches >= input.maxSearches) {
+      if (searches >= maxSearches) {
         return { error: "Search limit reached. Do not search again. Reply with the word: done" };
       }
       searches++;
@@ -56,26 +66,30 @@ export async function gatherSourcesAgentically(input: GatherSourcesInput): Promi
         seen.add(r.url);
         const source: Source = { ...r, id: `${input.idPrefix}${sources.length + 1}` };
         sources.push(source);
-        added.push({ id: source.id, title: source.title, snippet: (source.snippet ?? "").slice(0, 280) });
+        added.push({
+          id: source.id,
+          title: source.title.slice(0, AGENTIC_TITLE_CHARS),
+          snippet: (source.snippet ?? "").replace(/\s+/g, " ").trim().slice(0, AGENTIC_SNIPPET_CHARS),
+        });
       }
       return { results: added };
     },
   });
 
-  const timeout = AbortSignal.timeout(input.timeoutMs ?? 40_000);
+  const timeout = AbortSignal.timeout(input.timeoutMs ?? AGENTIC_TIMEOUT_MS);
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
 
   try {
     await generateText({
       model: input.model,
       tools: { search_web: searchWebTool },
-      stopWhen: isStepCount(input.maxSearches + 1),
+      stopWhen: isStepCount(maxSearches + 1),
       maxOutputTokens: 400,
       maxRetries: 0,
       abortSignal: signal,
       instructions:
         `You are a research assistant. Collect sources for the research goal using the search_web tool. ` +
-        `Run at most ${input.maxSearches} searches, each with a different, specific query. ` +
+        `Run at most ${maxSearches} searches, each with a different, specific query. ` +
         `Do not write any analysis. When you have enough sources, reply with the single word: done`,
       prompt: `Research goal: ${input.task}\nQuery ideas (you may rewrite them): ${input.queryHints.join(" | ")}`,
     });
