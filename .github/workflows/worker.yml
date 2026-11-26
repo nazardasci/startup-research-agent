@@ -1,7 +1,7 @@
 # Araştırma worker'ı (GitHub Actions). Kurulum ve test: docs/deploy-worker.md
 #
 # - workflow_dispatch: web, kuyruğa iş yazınca tetikler (web/src/lib/server/trigger-worker.ts).
-# - schedule: yedek; tetikleme kaçarsa 15 dakikada bir kuyruğa bakar. Kuyrukta iş yoksa
+# - schedule: yedek; tetikleme kaçarsa saatte bir kuyruğa bakar. Kuyrukta iş yoksa
 #   npm ci yapılmadan biter (birkaç saniye).
 # - Worker WORKER_MODE=drain ile çalışır: kuyruk IDLE_EXIT_SECONDS boş kalınca ya da
 #   MAX_RUNTIME_MINUTES dolunca çıkar. Laptop worker'ı aynı anda açık olabilir
@@ -14,7 +14,8 @@ name: worker
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/15 * * * *"
+    # Saat başı (:00) GitHub'da en yoğun an, gecikme olur; :17 seçildi
+    - cron: "17 * * * *"
 
 # Aynı anda tek worker. Çalışan iptal edilmez; bekleyen en fazla bir çalıştırma
 # kalır ve o da kuyruğu boşaltır.

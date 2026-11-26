@@ -18,10 +18,10 @@ Araştırma worker'ı iki yerde çalışabilir, ikisi aynı anda açık olabilir
    - Kuyruk `IDLE_EXIT_SECONDS` (60) boyunca boş kalırsa çıkış kodu 0 ile çıkar.
    - `MAX_RUNTIME_MINUTES` (25) dolunca yeni iş almaz, elindeki işi bitirip çıkar.
    - Bu süre boyunca veritabanına hiç ulaşılamadıysa çıkış kodu 1 ile çıkar (çalıştırma kırmızı görünür; secret'ları kontrol edin).
-4. **Yedek**: Workflow 15 dakikada bir zamanlanmış olarak da çalışır. Kuyrukta `queued`/`running` iş yoksa bağımlılık kurmadan birkaç saniyede biter.
+4. **Yedek**: Workflow saatte bir (her saatin 17. dakikasında) zamanlanmış olarak da çalışır. Kuyrukta `queued`/`running` iş yoksa bağımlılık kurmadan birkaç saniyede biter.
 5. `concurrency: sra-worker`: aynı anda tek Actions worker'ı çalışır. Çalışan iptal edilmez; bekleyen en fazla bir çalıştırma kalır.
 
-> Not: Repo private ise Actions dakikaları ücretsiz kotadan düşer (ayda 2000 dk). Her iş ≈ iş süresi + ~1,5 dk (kurulum + 60 sn bekleme). Boş geçen zamanlanmış çalıştırmalar yaklaşık birkaç saniye sürer, ama GitHub her çalıştırmayı en az 1 dakika olarak sayar (günde 96 çalıştırma, ayda ≈ 2900 dk). Repo private ise zamanlanmış tetikleyiciyi seyrekleştirin (ör. `*/30` ya da `0 * * * *`) veya kaldırın. Public repolarda Actions ücretsizdir.
+> Not: Repo private ise Actions dakikaları ücretsiz kotadan düşer (ayda 2000 dk). Her iş ≈ iş süresi + ~1,5 dk (kurulum + 60 sn bekleme). Boş geçen zamanlanmış çalıştırmalar yaklaşık birkaç saniye sürer, ama GitHub her çalıştırmayı en az 1 dakika olarak sayar (saatlik zamanlama: günde 24 çalıştırma, ayda ≈ 720 dk). Daha sık yapmak (ör. `*/15`, ayda ≈ 2900 dk) private repoda kotayı aşar. Public repolarda Actions ücretsizdir.
 
 ## 1. GitHub Secrets
 
@@ -45,7 +45,7 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 3. **Repository access**: *Only select repositories* > yalnızca `startup-research-agent`.
 4. **Repository permissions > Actions: Read and write**. Başka izin vermeyin (Metadata: Read-only otomatik gelir).
 5. **Generate token** ile oluşturun ve değeri bir kez kopyalayın; sadece Vercel'e girin, hiçbir yere commit etmeyin.
-6. Süre dolmadan yenileyin. Token geçersiz olursa web hata göstermez; sunucu logunda `[trigger-worker] ... HTTP 401` görünür ve işler zamanlanmış çalıştırmayla (15 dk) ya da laptop worker'ıyla yine işlenir.
+6. Süre dolmadan yenileyin. Token geçersiz olursa web hata göstermez; sunucu logunda `[trigger-worker] ... HTTP 401` görünür ve işler zamanlanmış çalıştırmayla (en geç 1 saat) ya da laptop worker'ıyla yine işlenir.
 
 ## 3. Vercel ortam değişkenleri
 
