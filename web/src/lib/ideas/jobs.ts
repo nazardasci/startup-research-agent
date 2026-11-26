@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfDayIso } from "@/lib/ideas/day";
 import { isDailyLimitReached } from "@/lib/ideas/decision";
+import { triggerWorker } from "@/lib/server/trigger-worker";
 
 // İş (jobs) açmanın ortak kuralları: /api/ideas (ilk tarama) ve
 // /api/ideas/[id]/decision (iyileştirme taraması, derin araştırma).
@@ -43,15 +44,21 @@ export type NewJob = {
   budget_usd: number;
 };
 
-/** İşi service role ile kuyruğa ekler (kullanıcının jobs'a yazma izni yok). */
+/**
+ * İşi service role ile kuyruğa ekler (kullanıcının jobs'a yazma izni yok).
+ * Kuyruğa iş yazan TEK yer burasıdır: başarılı eklemeden sonra GitHub Actions
+ * worker'ı yanıt gönderildikten sonra tetiklenir (env yoksa atlanır). Rota sonradan
+ * işi geri alsa bile zarar yok: worker boş kuyruğu görüp çıkar.
+ */
 export async function insertJob(admin: SupabaseClient, job: NewJob, reportLanguage: Locale) {
   const row = { ...job, status: "queued" };
-  const result = await admin.from("jobs").insert({ ...row, report_language: reportLanguage });
+  let result = await admin.from("jobs").insert({ ...row, report_language: reportLanguage });
   // jobs.report_language migration'ı (20261115000001) henüz uygulanmadıysa
   // PostgREST sütunu tanımaz (PGRST204). İş yine açılsın; worker profile düşer.
   if (result.error?.code === "PGRST204") {
     console.warn("[jobs] jobs.report_language sütunu yok; migration 20261115000001 uygulanmalı");
-    return admin.from("jobs").insert(row);
+    result = await admin.from("jobs").insert(row);
   }
+  if (!result.error) triggerWorker();
   return result;
 }

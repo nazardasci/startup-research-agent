@@ -9,6 +9,7 @@ Ajan kodu `packages/agents`'tadır; worker işi alır, ajanları çalıştırır
 cp worker/.env.example worker/.env.local   # değerleri doldurun, içeriğini yazdırmayın
 npm run worker                             # kök dizinden; 2 sn'de bir kuyruğa bakar
 npm run worker -- --once                   # kuyruktaki işleri bitirip çıkar
+WORKER_MODE=drain npm run worker           # GitHub Actions modu: kuyruk 60 sn boş kalınca çıkar (docs/deploy-worker.md)
 ```
 
 Gerekenler: `SUPABASE_URL` (ya da `NEXT_PUBLIC_SUPABASE_URL`), `SUPABASE_SECRET_KEY`,

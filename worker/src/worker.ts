@@ -59,17 +59,51 @@ export type LoopOptions = {
   sweepEveryMs?: number;
   /** true: kuyruk boşalınca çık (tek seferlik çalıştırma, npm run worker -- --once). */
   once?: boolean;
+  /** Drain modu: kuyruk bu kadar ms boş kalırsa çık. */
+  idleExitMs?: number;
+  /** Drain modu: bu kadar ms sonra yeni iş alma; elindeki iş bitince çık. */
+  maxRuntimeMs?: number;
   now?: () => number;
 };
 
-export async function runLoop(options: LoopOptions): Promise<void> {
+export const DEFAULT_IDLE_EXIT_SECONDS = 60;
+export const DEFAULT_MAX_RUNTIME_MINUTES = 25;
+
+function positiveNumber(value: string | undefined, fallback: number): number {
+  const n = Number(value?.trim());
+  return value?.trim() && Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * WORKER_MODE=drain (GitHub Actions): kuyruğu boşaltıp çıkar. Verilmezse {}:
+ * sonsuz döngü (laptop). IDLE_EXIT_SECONDS (60), MAX_RUNTIME_MINUTES (25).
+ */
+export function drainOptions(env: NodeJS.ProcessEnv): Pick<LoopOptions, "idleExitMs" | "maxRuntimeMs"> {
+  if (env.WORKER_MODE?.trim() !== "drain") return {};
+  return {
+    idleExitMs: positiveNumber(env.IDLE_EXIT_SECONDS, DEFAULT_IDLE_EXIT_SECONDS) * 1000,
+    maxRuntimeMs: positiveNumber(env.MAX_RUNTIME_MINUTES, DEFAULT_MAX_RUNTIME_MINUTES) * 60_000,
+  };
+}
+
+/** Döngünün neden bittiği. "unreachable": drain süresi boyunca claim_next_job hep hata verdi. */
+export type LoopExit = "stopped" | "once" | "idle" | "max_runtime" | "unreachable";
+
+export async function runLoop(options: LoopOptions): Promise<LoopExit> {
   const { store, log, signal } = options;
   const now = options.now ?? Date.now;
   const pollMs = options.pollMs ?? POLL_MS;
   let lastSweep = -Infinity;
   let lastClaimError = "";
+  const startedAt = now();
+  // Drain modu: son iş bittiğinden (ya da başlangıçtan) beri geçen boş süre
+  let idleSince = startedAt;
 
   while (!signal.aborted) {
+    if (options.maxRuntimeMs !== undefined && now() - startedAt >= options.maxRuntimeMs) {
+      log.info("drain: süre sınırı doldu, yeni iş alınmıyor", { max_runtime_s: Math.round(options.maxRuntimeMs / 1000) });
+      return "max_runtime";
+    }
     if (now() - lastSweep >= (options.sweepEveryMs ?? SWEEP_EVERY_MS)) {
       lastSweep = now();
       try {
@@ -93,9 +127,19 @@ export async function runLoop(options: LoopOptions): Promise<void> {
 
     if (job) {
       await options.handle(job);
+      idleSince = now();
       continue; // sırada başka iş olabilir, beklemeden bak
     }
-    if (options.once && !lastClaimError) return;
+    if (options.once && !lastClaimError) return "once";
+    if (options.idleExitMs !== undefined && now() - idleSince >= options.idleExitMs) {
+      if (lastClaimError) {
+        log.warn("drain: veritabanına ulaşılamadı, çıkılıyor", { idle_s: Math.round(options.idleExitMs / 1000) });
+        return "unreachable";
+      }
+      log.info("drain: kuyruk boş, çıkılıyor", { idle_s: Math.round(options.idleExitMs / 1000) });
+      return "idle";
+    }
     await delay(pollMs, undefined, { signal }).catch(() => {});
   }
+  return "stopped";
 }
