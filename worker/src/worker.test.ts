@@ -13,7 +13,16 @@ import type {
 } from "@sra/agents";
 import type { AgentName, AgentOutput, FullReport, IdeaDefinition, PreliminaryReport, Source } from "@sra/shared";
 import type { Logger } from "./log.ts";
-import { DEFAULT_SCAN_CONCURRENCY, runScanJob, scanConcurrencyFromEnv, type ScanJobDeps } from "./scan-job.ts";
+import {
+  DEFAULT_SCAN_CONCURRENCY,
+  DEFAULT_SPLIT_SCAN_CONCURRENCY,
+  poolByKey,
+  runDeepJob,
+  runScanJob,
+  scanConcurrencyFromEnv,
+  type ScanJobDeps,
+} from "./scan-job.ts";
+import { agentModelDeps } from "./agent-models.ts";
 import {
   pickReportLanguage,
   scoreBreakdown,
@@ -218,6 +227,88 @@ test("SRA_SCAN_CONCURRENCY: geçerli tam sayı, ajan sayısıyla sınırlı; ge�
   assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: "10" }), 4);
   for (const bad of ["0", "-1", "1.5", "abc", " "]) assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: bad }), 2);
 });
+
+test("SRA_AGENT_MODELS varken eşzamanlılık varsayılanı 3; SRA_SCAN_CONCURRENCY üst sınır olarak kalır", () => {
+  assert.equal(scanConcurrencyFromEnv({}, true), DEFAULT_SPLIT_SCAN_CONCURRENCY);
+  assert.equal(DEFAULT_SPLIT_SCAN_CONCURRENCY, 3);
+  assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: "2" }, true), 2);
+  assert.equal(scanConcurrencyFromEnv({ SRA_SCAN_CONCURRENCY: "x" }, true), 3);
+});
+
+// ÖRNEK eşleme (gerçek çağrı yapılmaz)
+const SPLIT = "market=openai/gpt-oss-120b,competitors=openai/gpt-oss-120b,patents=openai/gpt-oss-20b,grants=qwen/qwen3.8-27b";
+
+test("agentModelDeps: değişken yokken eski davranış (modelKey yok, eşzamanlılık 2, fast modeli)", () => {
+  const d = agentModelDeps({ GROQ_API_KEY: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" }, silentLog);
+  assert.equal(d.agentModels, null);
+  assert.equal(d.modelKey, undefined);
+  assert.equal(d.scanConcurrency, 2);
+  assert.equal(d.makeModel(() => {}, () => {}, "grants").modelId, "openai/gpt-oss-120b");
+});
+
+test("agentModelDeps: geçersiz değişken uyarı verir ve eski davranışa döner", () => {
+  const warnings: string[] = [];
+  const log = { ...silentLog, warn: (m: string) => void warnings.push(m) };
+  const d = agentModelDeps({ SRA_AGENT_MODELS: "grant=x" }, log);
+  assert.equal(d.agentModels, null);
+  assert.equal(d.modelKey, undefined);
+  assert.equal(warnings.length, 1);
+});
+
+test("agentModelDeps: eşleme varsa ajan kendi modelini alır, modelKey ve eşzamanlılık 3", () => {
+  const d = agentModelDeps({ SRA_AGENT_MODELS: SPLIT, GROQ_API_KEY: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" }, silentLog);
+  assert.equal(d.scanConcurrency, 3);
+  assert.equal(d.modelKey!("competitors"), "openai/gpt-oss-120b");
+  assert.equal(d.makeModel(() => {}, () => {}, "patents").modelId, "openai/gpt-oss-20b");
+  assert.equal(d.makeModel(() => {}, () => {}, "grants").modelId, "qwen/qwen3.8-27b");
+});
+
+test("poolByKey: aynı anahtar sırayla, farklı anahtarlar paralel, üst sınır korunur", async () => {
+  const keys: Record<string, string> = { a: "m1", b: "m1", c: "m2", d: "m3", e: "m2" };
+  const running = new Set<string>();
+  let max = 0;
+  const overlaps: string[] = [];
+  const results = await poolByKey(Object.keys(keys), 3, (k) => keys[k], async (k) => {
+    for (const r of running) if (keys[r] === keys[k]) overlaps.push(`${r}+${k}`);
+    running.add(k);
+    max = Math.max(max, running.size);
+    await new Promise((r) => setTimeout(r, 5));
+    running.delete(k);
+    if (k === "d") throw new Error("boom");
+    return k;
+  });
+  assert.deepEqual(overlaps, []);
+  assert.equal(max, 3);
+  assert.deepEqual(results.map((r) => r.status), ["fulfilled", "fulfilled", "fulfilled", "rejected", "fulfilled"]);
+  assert.deepEqual(await poolByKey([], 3, String, async () => 1), []);
+});
+
+for (const mode of ["scan", "deep"] as const) {
+  test(`${mode}: aynı modeldeki ajanlar (market, competitors) sırayla, diğerleri onlarla paralel`, async () => {
+    const store = new FakeStore();
+    const modelOf: Record<AgentName, string> = { market: "m120", competitors: "m120", patents: "m20", grants: "qwen" };
+    const running = new Set<AgentName>();
+    const overlaps: string[] = [];
+    let parallelWithMarket = false;
+    const deps = makeDeps(
+      store,
+      async (input) => {
+        for (const r of running) if (modelOf[r] === modelOf[input.agent]) overlaps.push(`${r}+${input.agent}`);
+        if (running.has("market") && modelOf[input.agent] !== "m120") parallelWithMarket = true;
+        running.add(input.agent);
+        await new Promise((r) => setTimeout(r, 5));
+        running.delete(input.agent);
+        return { output: output(input.agent), errors: [] };
+      },
+      { scanConcurrency: 3, modelKey: (agent) => modelOf[agent], runFull: async () => { throw new Error("yok"); } },
+    );
+    const finish = mode === "scan" ? await runScanJob(job(), deps) : await runDeepJob({ ...job(), type: "deep" } as JobRow, deps);
+    assert.deepEqual(overlaps, []);
+    assert.ok(parallelWithMarket, "farklı modeldeki ajan market ile aynı anda çalışmalı");
+    assert.equal(store.runs.size, 4);
+    assert.notEqual(finish.status, "failed");
+  });
+}
 
 test("ana ajan: eksik ajanlar iletilir, maliyeti harcamaya eklenir; hata verirse iş partial", async () => {
   const store = new FakeStore();

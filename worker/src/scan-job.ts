@@ -36,7 +36,9 @@ import type { Logger } from "./log.ts";
 import { round4, type JobFinish, type JobRow, type JobStore, type RunStatus } from "./store.ts";
 
 // Hızlı tarama işi: 4 ajan, aynı anda en fazla scanConcurrency (SRA_SCAN_CONCURRENCY,
-// varsayılan 2; Groq dakikalık token sınırı). Her ajan:
+// varsayılan 2; Groq dakikalık token sınırı). SRA_AGENT_MODELS ile ajanlar farklı
+// Groq modellerine dağıtılırsa (modelKey) aynı modeldeki ajanlar sırayla, farklı
+// modeldekiler paralel çalışır; varsayılan üst sınır 3. Her ajan:
 //   agent_runs: waiting -> running -> done | partial | failed
 //   180 sn zaman aşımı, başarısız olursa 1 yeniden deneme (bütçe kaldıysa)
 //   aramalar denemeler arasında önbellekte: tekrar denemede Tavily kredisi harcanmaz
@@ -60,11 +62,17 @@ export const DEEP_AGENT_TIMEOUT_MS = 240_000;
 export const DEEP_CONCURRENCY = 2;
 /** Taramada aynı anda çalışan ajan sayısı (varsayılan; SRA_SCAN_CONCURRENCY ile değişir) */
 export const DEFAULT_SCAN_CONCURRENCY = 2;
+/** SRA_AGENT_MODELS varken varsayılan: aynı modeldeki ajanlar zaten sırayla çalışır */
+export const DEFAULT_SPLIT_SCAN_CONCURRENCY = 3;
 
-/** SRA_SCAN_CONCURRENCY: 1..ajan sayısı arası tam sayı; geçersizse varsayılan */
-export function scanConcurrencyFromEnv(env: NodeJS.ProcessEnv): number {
+/**
+ * SRA_SCAN_CONCURRENCY: 1..ajan sayısı arası tam sayı; geçersizse varsayılan
+ * (ajan başına model eşlemesi varsa DEFAULT_SPLIT_SCAN_CONCURRENCY).
+ */
+export function scanConcurrencyFromEnv(env: NodeJS.ProcessEnv, agentModels = false): number {
+  const fallback = agentModels ? DEFAULT_SPLIT_SCAN_CONCURRENCY : DEFAULT_SCAN_CONCURRENCY;
   const n = Number(env.SRA_SCAN_CONCURRENCY?.trim());
-  if (!env.SRA_SCAN_CONCURRENCY?.trim() || !Number.isInteger(n) || n < 1) return DEFAULT_SCAN_CONCURRENCY;
+  if (!env.SRA_SCAN_CONCURRENCY?.trim() || !Number.isInteger(n) || n < 1) return fallback;
   return Math.min(n, SCAN_AGENTS.length);
 }
 
@@ -74,7 +82,13 @@ export type ScanJobDeps = {
   runAgent: (input: ScanAgentInput, deps: ScanAgentDeps) => Promise<ScanAgentResult>;
   search: SearchFn;
   /** Ajan için model: kullanım (token) ve yedeğe geçiş bildirilir. */
-  makeModel: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
+  makeModel: (onUsage: UsageListener, onFallback: FallbackListener, agent: AgentName) => AgentModel;
+  /**
+   * Ajanın modeli (SRA_AGENT_MODELS varsa). Verilirse aynı modeldeki iki ajan
+   * aynı anda çalışmaz; farklı modeldekiler paralel (üst sınır yine concurrency).
+   * Verilmezse eski davranış: sadece concurrency sınırı.
+   */
+  modelKey?: (agent: AgentName) => string;
   /** Ana ajan (ön rapor) ve onun modeli (getModel("main")). */
   runPreliminary: (input: PreliminaryInput, deps: PreliminaryDeps) => Promise<PreliminaryResult>;
   /** onRetry: yedek zincirinde aynı modelle yeniden deneme (loglanır) */
@@ -137,6 +151,50 @@ async function pool<T, R>(items: readonly T[], limit: number, task: (item: T) =>
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
+}
+
+/**
+ * pool gibi, ama aynı anahtarlı (aynı modeldeki) iki görev aynı anda çalışmaz.
+ * Sıra korunur: boşta olan anahtarlardan girdi sırasında ilk bekleyen başlar.
+ */
+export function poolByKey<T, R>(
+  items: readonly T[],
+  limit: number,
+  keyOf: (item: T) => string,
+  task: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  const pending = items.map((_, i) => i);
+  const busy = new Set<string>();
+  let running = 0;
+  return new Promise((resolve) => {
+    const launch = () => {
+      if (pending.length === 0 && running === 0) return resolve(results);
+      for (let j = 0; j < pending.length && running < limit; ) {
+        const i = pending[j];
+        const key = keyOf(items[i]);
+        if (busy.has(key)) {
+          j++;
+          continue;
+        }
+        pending.splice(j, 1);
+        busy.add(key);
+        running++;
+        Promise.resolve()
+          .then(() => task(items[i]))
+          .then(
+            (value) => void (results[i] = { status: "fulfilled", value }),
+            (reason) => void (results[i] = { status: "rejected", reason }),
+          )
+          .finally(() => {
+            busy.delete(key);
+            running--;
+            launch();
+          });
+      }
+    };
+    launch();
+  });
 }
 
 export function runScanJob(job: JobRow, deps: ScanJobDeps): Promise<JobFinish> {
@@ -215,6 +273,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
           to: `${fallback.provider}/${fallback.modelId}`,
           error: describeError(error),
         }),
+      agent,
     );
 
     await store.updateAgentRun(job.id, agent, { status: "running" });
@@ -274,10 +333,10 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
     return { agent, status, output };
   }
 
-  const settled =
-    mode === "deep"
-      ? await pool(SCAN_AGENTS, DEEP_CONCURRENCY, runAgent)
-      : await pool(SCAN_AGENTS, deps.scanConcurrency ?? DEFAULT_SCAN_CONCURRENCY, runAgent);
+  const limit = mode === "deep" ? DEEP_CONCURRENCY : (deps.scanConcurrency ?? DEFAULT_SCAN_CONCURRENCY);
+  const settled = deps.modelKey
+    ? await poolByKey(SCAN_AGENTS, limit, deps.modelKey, runAgent)
+    : await pool(SCAN_AGENTS, limit, runAgent);
   const summaries: AgentSummary[] = settled.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
     log.error("ajan kaydı yazılamadı", r.reason, { job: job.id, agent: SCAN_AGENTS[i] });

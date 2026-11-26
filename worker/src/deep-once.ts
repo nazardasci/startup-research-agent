@@ -4,6 +4,7 @@ import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStr
 import { FullReportSchema, IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
+import { agentModelDeps } from "./agent-models.ts";
 import { runDeepJob, runFullStep, type ScanJobDeps } from "./scan-job.ts";
 import { createSupabaseStore, loadAgentOutputs, round4, type JobFinish, type JobRow } from "./store.ts";
 
@@ -43,12 +44,14 @@ const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_K
 });
 const store = createSupabaseStore(db);
 
+const { agentModels: _agentModels, ...modelDeps } = agentModelDeps(process.env, log);
+
 const deps: ScanJobDeps = {
   store,
   log,
   runAgent: runScanAgent,
   search: searchWeb,
-  makeModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+  ...modelDeps,
   runPreliminary: runPreliminaryAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   runFull: runFullReportAgent,
