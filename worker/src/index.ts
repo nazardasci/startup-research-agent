@@ -3,11 +3,13 @@ import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStr
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
-import { POLL_MS, processJob, runLoop } from "./worker.ts";
+import { drainOptions, POLL_MS, processJob, runLoop } from "./worker.ts";
 import type { ScanJobDeps } from "./scan-job.ts";
 
 // Worker'ı başlatır:  npm run worker   (kök dizinden)
 //                   npm run worker -- --once   (kuyruktaki işleri bitirip çıkar)
+//                   WORKER_MODE=drain npm run worker   (GitHub Actions: kuyruk IDLE_EXIT_SECONDS
+//                   boş kalınca ya da MAX_RUNTIME_MINUTES dolunca çıkar; bkz. docs/deploy-worker.md)
 // Ctrl+C: yeni iş almayı bırakır, çalışan işi bitirip çıkar. İkinci Ctrl+C hemen çıkar.
 
 try {
@@ -61,6 +63,15 @@ for (const event of ["SIGINT", "SIGTERM"] as const) {
 }
 
 const once = process.argv.includes("--once");
-log.info("worker başladı", { poll_ms: POLL_MS, once });
-await runLoop({ store, log, signal: controller.signal, once, handle: (job) => processJob(job, deps) });
-log.info("worker durdu");
+const drain = drainOptions(process.env);
+log.info("worker başladı", {
+  poll_ms: POLL_MS,
+  once,
+  mode: drain.idleExitMs !== undefined ? "drain" : "loop",
+  idle_exit_s: drain.idleExitMs !== undefined ? drain.idleExitMs / 1000 : undefined,
+  max_runtime_min: drain.maxRuntimeMs !== undefined ? drain.maxRuntimeMs / 60_000 : undefined,
+});
+const exit = await runLoop({ store, log, signal: controller.signal, once, ...drain, handle: (job) => processJob(job, deps) });
+log.info("worker durdu", { reason: exit });
+// Drain modunda veritabanına hiç ulaşılamadıysa Actions çalıştırması kırmızı görünsün
+if (exit === "unreachable") process.exitCode = 1;

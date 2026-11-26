@@ -25,7 +25,7 @@ import {
   type PreliminaryReportRow,
   type ScanContext,
 } from "./store.ts";
-import { processJob, runLoop, STALE_ERROR } from "./worker.ts";
+import { drainOptions, processJob, runLoop, STALE_ERROR } from "./worker.ts";
 
 // Worker testleri: bellekteki sahte veritabanı + sahte ajanlar (ağ yok).
 // Tüm veriler ÖRNEKTİR.
@@ -325,6 +325,93 @@ test("döngü: takılı işleri kontrol eder, kuyruktaki işi işler, iptalle du
   assert.deepEqual(handled, ["a", "b"]);
   assert.equal(store.staleCalls, 1);
   assert.match(STALE_ERROR, /15 dakika/);
+});
+
+test("drain modu: kuyruk boş kalınca çıkar, iş geldikçe boş süre sıfırlanır", async () => {
+  const store = new FakeStore();
+  store.queue.push(job({ id: "a" }));
+  let clock = 0;
+  const claim = store.claimNextJob.bind(store);
+  // Her claim 10 sn ilerletir; 2. turda kuyruğa yeni iş düşer
+  let claims = 0;
+  store.claimNextJob = async () => {
+    clock += 10_000;
+    claims++;
+    if (claims === 3) store.queue.push(job({ id: "b" }));
+    return claim();
+  };
+  const handled: string[] = [];
+  const controller = new AbortController();
+  const done = runLoop({
+    store,
+    log: silentLog,
+    signal: controller.signal,
+    pollMs: 1,
+    idleExitMs: 30_000,
+    maxRuntimeMs: 60 * 60_000,
+    now: () => clock,
+    handle: async (j) => void handled.push(j.id),
+  });
+  const timeout = setTimeout(() => controller.abort(), 2_000);
+  const exit = await done;
+  clearTimeout(timeout);
+  assert.equal(exit, "idle", "kendi kendine çıktı");
+  assert.deepEqual(handled, ["a", "b"]);
+  // b, 3. claim'de (40 sn) işlendi; sonra 30 sn boş: 50, 60, 70 sn → çıkış
+  assert.equal(claims, 6);
+});
+
+test("drain modu: süre dolunca yeni iş almaz, elindeki işi bitirip çıkar", async () => {
+  const store = new FakeStore();
+  store.queue.push(job({ id: "a" }), job({ id: "b" }));
+  let clock = 0;
+  const handled: string[] = [];
+  let finishedA = false;
+  const exit = await runLoop({
+    store,
+    log: silentLog,
+    signal: new AbortController().signal,
+    pollMs: 1,
+    idleExitMs: 60_000,
+    maxRuntimeMs: 25 * 60_000,
+    now: () => clock,
+    handle: async (j) => {
+      handled.push(j.id);
+      // İş sürerken süre sınırı geçer; iş yine de sonuna kadar çalışır
+      clock += 30 * 60_000;
+      await new Promise((r) => setTimeout(r, 5));
+      finishedA = true;
+    },
+  });
+  assert.equal(exit, "max_runtime");
+  assert.deepEqual(handled, ["a"]);
+  assert.equal(finishedA, true);
+  assert.equal(store.queue.length, 1, "b kuyrukta kaldı (laptop ya da sonraki çalıştırma alır)");
+});
+
+test("drain modu: veritabanına ulaşılamazsa boş süre sonunda 'unreachable' ile çıkar", async () => {
+  const store = new FakeStore();
+  let clock = 0;
+  store.claimNextJob = async () => {
+    clock += 10_000;
+    throw new Error("fetch failed");
+  };
+  const exit = await runLoop({ store, log: silentLog, signal: new AbortController().signal, pollMs: 1, idleExitMs: 30_000, now: () => clock, handle: async () => {} });
+  assert.equal(exit, "unreachable");
+});
+
+test("drain ayarları: WORKER_MODE yoksa sonsuz döngü, varsa varsayılanlar ve geçersiz değerde varsayılan", () => {
+  assert.deepEqual(drainOptions({}), {});
+  assert.deepEqual(drainOptions({ WORKER_MODE: "loop", IDLE_EXIT_SECONDS: "5" }), {});
+  assert.deepEqual(drainOptions({ WORKER_MODE: "drain" }), { idleExitMs: 60_000, maxRuntimeMs: 25 * 60_000 });
+  assert.deepEqual(drainOptions({ WORKER_MODE: "drain", IDLE_EXIT_SECONDS: "90", MAX_RUNTIME_MINUTES: "10" }), {
+    idleExitMs: 90_000,
+    maxRuntimeMs: 10 * 60_000,
+  });
+  assert.deepEqual(drainOptions({ WORKER_MODE: "drain", IDLE_EXIT_SECONDS: "abc", MAX_RUNTIME_MINUTES: "-1" }), {
+    idleExitMs: 60_000,
+    maxRuntimeMs: 25 * 60_000,
+  });
 });
 
 test("rapor dili: önce işin dili, yoksa profil, o da yoksa tr", () => {
