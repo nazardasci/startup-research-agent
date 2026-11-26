@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Source } from "@sra/shared";
-import { gatherSourcesAgentically } from "./agentic.ts";
+import { AGENTIC_SNIPPET_CHARS, AGENTIC_TITLE_CHARS, gatherSourcesAgentically } from "./agentic.ts";
 
 // Tests for the agentic search loop: fake search + scripted fake model (no network, no API quota).
-// Sources and queries are EXAMPLE DATA.
+// Sources and queries are EXAMPLE DATA. Queries must pass the tool's min(3) schema rule.
 
 const NOW = "2026-11-15T10:00:00.000Z";
 
@@ -96,7 +96,7 @@ test("search limit: a search beyond maxSearches is refused and not run", async (
     ...base,
     maxSearches: 1,
     search,
-    model: scriptedModel([{ query: "q1" }, { query: "q2" }, "done"]),
+    model: scriptedModel([{ query: "first query" }, { query: "second query" }, "done"]),
   });
   assert.equal(calls.length, 1);
   assert.deepEqual(sources.map((s) => s.id), ["m1"]);
@@ -107,7 +107,7 @@ test("model fails after one search: the sources collected so far are returned", 
   const sources = await gatherSourcesAgentically({
     ...base,
     search,
-    model: scriptedModel([{ query: "q1" }, "fail"]),
+    model: scriptedModel([{ query: "first query" }, "fail"]),
   });
   assert.equal(sources.length, 1);
 });
@@ -126,7 +126,7 @@ test("own timeout: a model that hangs after one search still returns that source
     ...base,
     timeoutMs: 50,
     search,
-    model: scriptedModel([{ query: "q1" }, "hang"]),
+    model: scriptedModel([{ query: "first query" }, "hang"]),
   });
   assert.equal(sources.length, 1);
 });
@@ -140,7 +140,7 @@ test("job stopped from outside: the error is thrown even if sources were collect
       ...base,
       signal: controller.signal,
       search,
-      model: scriptedModel([{ query: "q1" }, "done"]),
+      model: scriptedModel([{ query: "first query" }, "done"]),
     }),
   );
 });
@@ -152,7 +152,31 @@ test("onSearch reports each query with its result count", async () => {
     ...base,
     search,
     onSearch: (query, count) => seen.push([query, count]),
-    model: scriptedModel([{ query: "q1" }, "done"]),
+    model: scriptedModel([{ query: "first query" }, "done"]),
   });
-  assert.deepEqual(seen, [["q1", 2]]);
+  assert.deepEqual(seen, [["first query", 2]]);
+});
+
+test("maxSearches is capped at 3 and the model sees short snippets", async () => {
+  const long = { ...src("https://example.com/long", "T".repeat(300)), snippet: "word ".repeat(200) };
+  const { calls, search } = fakeSearch([[long], [src("https://example.com/b")], [src("https://example.com/c")], [src("https://example.com/d")]]);
+  const model = scriptedModel([{ query: "query one" }, { query: "query two" }, { query: "query three" }, { query: "query four" }, "done"]);
+  const sources = await gatherSourcesAgentically({ ...base, maxSearches: 10, search, model });
+  assert.equal(calls.length, 3);
+  assert.equal(sources.length, 3);
+  // The tool result sent back to the model on the next step
+  const shown: { title: string; snippet: string }[] = [];
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (v && typeof v === "object") {
+      if ("snippet" in v && "title" in v) shown.push(v as { title: string; snippet: string });
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(model.doGenerateCalls[1].prompt);
+  assert.equal(shown.length, 1);
+  assert.ok(shown[0].snippet.length <= AGENTIC_SNIPPET_CHARS);
+  assert.ok(shown[0].title.length <= AGENTIC_TITLE_CHARS);
+  // The full snippet is kept for the findings step
+  assert.equal(sources[0].snippet, long.snippet);
 });

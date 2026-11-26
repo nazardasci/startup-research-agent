@@ -4,7 +4,7 @@ import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
 import { drainOptions, POLL_MS, processJob, runLoop } from "./worker.ts";
-import type { ScanJobDeps } from "./scan-job.ts";
+import { scanConcurrencyFromEnv, type ScanJobDeps } from "./scan-job.ts";
 
 // Worker'ı başlatır:  npm run worker   (kök dizinden)
 //                   npm run worker -- --once   (kuyruktaki işleri bitirip çıkar)
@@ -33,6 +33,7 @@ const agenticAgents = new Set(
 
 const deps: ScanJobDeps = {
   store,
+  scanConcurrency: scanConcurrencyFromEnv(process.env),
   log,
   runAgent: (input, agentDeps) => runScanAgent(input, {
       ...agentDeps,
@@ -67,6 +68,7 @@ const drain = drainOptions(process.env);
 log.info("worker başladı", {
   poll_ms: POLL_MS,
   once,
+  scan_concurrency: deps.scanConcurrency,
   mode: drain.idleExitMs !== undefined ? "drain" : "loop",
   idle_exit_s: drain.idleExitMs !== undefined ? drain.idleExitMs / 1000 : undefined,
   max_runtime_min: drain.maxRuntimeMs !== undefined ? drain.maxRuntimeMs / 60_000 : undefined,

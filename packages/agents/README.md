@@ -36,7 +36,11 @@ const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
   (`agentBlock`). Detaylı rapor 3 parçada sırayla üretilir (`FULL_PARTS`).
 - `getModel("fast")`: varsayılan Groq (`openai/gpt-oss-120b`). Groq herhangi bir API
   hatası verirse (429 hız sınırı, 400 `json_validate_failed`, 5xx...) aynı istek
-  otomatik olarak Gemini ile tekrarlanır ve sunucu loguna kısa bir uyarı düşer.
+  otomatik olarak Gemini Lite (`gemini-3.1-flash-lite`; Flash'ın kotası ana ajana
+  kalsın) ile tekrarlanır ve sunucu loguna kısa bir uyarı düşer. 429'da önce
+  beklenir: mesajdaki "try again in Xs" (yoksa 10 sn, en fazla 20 sn) kadar bekleyip
+  Groq 2 kez daha denenir (`withFallback`, `rateLimitWaitMs`). İstenen süre 60 sn'den
+  uzunsa (günlük kota) beklenmez.
   Not: Groq yapılandırılmış çıktıyı kendi tarafında şemaya göre doğruluyor;
   `strict: true` gönderilse de bu modelde şemaya uymayan çıktı 400 ile dönebiliyor.
   Bu yüzden model şemalarında serbest metin + kodda doğrulama tercih edin.

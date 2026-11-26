@@ -11,7 +11,7 @@ import {
 } from "@sra/shared";
 import type { DefineLocale } from "../define.ts";
 import { generateObjectInLanguage, languageInstruction } from "../language.ts";
-import { gatherSourcesAgentically } from "./agentic.ts";
+import { AGENTIC_MAX_SEARCHES, gatherSourcesAgentically } from "./agentic.ts";
 import { getModel, type AgentModel } from "../models.ts";
 import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
@@ -392,7 +392,8 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         queryHints: queries,
         idPrefix: spec.idPrefix,
         includeDomains: spec.includeDomains,
-        maxSearches: mode === "deep" ? 4 : 3,
+        // Taramada da derinde de en fazla 3 arama (Groq dakikalık token sınırı)
+        maxSearches: AGENTIC_MAX_SEARCHES,
         maxResults,
         signal: deps.signal,
         onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,

@@ -36,7 +36,7 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 | `GROQ_API_KEY` | Groq |
 
 **İsteğe bağlı** ayarlar gizli değildir; aynı sayfada **Variables** sekmesine eklenir. Eklenmezse laptoptaki varsayılanlar geçerlidir:
-`SRA_AGENTIC_AGENTS`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
+`SRA_AGENTIC_AGENTS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
 
 ## 2. Fine-grained GitHub token (web → workflow tetikleme)
 
