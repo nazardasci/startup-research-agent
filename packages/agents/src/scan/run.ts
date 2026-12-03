@@ -392,8 +392,11 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         queryHints: queries,
         idPrefix: spec.idPrefix,
         includeDomains: spec.includeDomains,
-        // Taramada da derinde de en fazla 3 arama (Groq dakikalık token sınırı)
+        // Taramada da derinde de en fazla 3 arama (Groq dakikalık token sınırı); model erken
+        // durursa en az 2 arama, kullanılmamış sabit sorgularla tamamlanır (sadece Tavily, model çağrısı yok)
         maxSearches: AGENTIC_MAX_SEARCHES,
+        minSearches: 2,
+        now: deps.now,
         maxResults,
         signal: deps.signal,
         onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,
