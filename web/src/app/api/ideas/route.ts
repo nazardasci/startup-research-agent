@@ -1,4 +1,5 @@
 import { IdeaDefinitionSchema } from "@sra/shared";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRequestClient } from "@/lib/supabase/request";
@@ -16,9 +17,30 @@ import { JobLocaleSchema } from "@/lib/ideas/report-language";
 
 // locale (isteğe bağlı): işin rapor dili (tr/en/es/ru). Web göndermez; mobil sadece
 // arayüzü es/ru ise gönderir. Yoksa profiles.report_language (Ayarlar > Varsayılan rapor dili).
-const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: JobLocaleSchema });
+// source (isteğe bağlı): fikir bir başvuru belgesinden geldiyse { kind: "document", file_name }.
+// Sadece dosya adı saklanır (ideas.source_file_name); belgenin içeriği hiçbir yerde saklanmaz.
+const SourceSchema = z.object({
+  kind: z.literal("document"),
+  file_name: z.string().trim().min(1).max(255),
+});
+const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: JobLocaleSchema, source: SourceSchema.optional() });
 
 type ErrorCode = "unauthorized" | "invalidDefinition" | "createFailed";
+
+/**
+ * Fikrin belgeden geldiğini işaretler. Kaynak bilgisi asıl akış için şart
+ * değil: yazılamazsa (ör. 20261203000002 migration'ı henüz uygulanmadıysa
+ * sütun yok, PGRST204) fikir ve tarama yine açılır, sadece uyarı loglanır.
+ */
+async function markDocumentSource(admin: SupabaseClient, ideaId: string, fileName: string) {
+  const { error } = await admin.from("ideas").update({ source: "document", source_file_name: fileName }).eq("id", ideaId);
+  if (error) {
+    console.warn(
+      "[ideas] fikrin kaynağı yazılamadı",
+      error.code === "PGRST204" ? "(ideas.source sütunu yok; migration 20261203000002 uygulanmalı)" : error.code,
+    );
+  }
+}
 
 function fail(error: ErrorCode, status: number, extra: Record<string, unknown> = {}) {
   return Response.json({ error, ...extra }, { status });
@@ -59,10 +81,11 @@ export async function POST(request: Request) {
     return fail("createFailed", 500);
   }
 
-  // Onay zamanı ve iş kaydı sunucu tarafından yazılır (kullanıcının izni yok)
+  // Onay zamanı, iş kaydı ve fikrin kaynağı sunucu tarafından yazılır (kullanıcının izni yok)
   const [{ error: approveError }, { error: jobError, denied }] = await Promise.all([
     admin.from("idea_versions").update({ approved_at: new Date().toISOString() }).eq("id", version.id),
     insertJob(admin, { idea_version_id: version.id, type: "scan", budget_usd: SCAN_BUDGET_USD }, quota.reportLanguage, userId),
+    parsed.data.source ? markDocumentSource(admin, idea.id, parsed.data.source.file_name) : null,
   ]);
   if (approveError || jobError) {
     await rollback();

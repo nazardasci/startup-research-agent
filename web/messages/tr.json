@@ -202,6 +202,55 @@
       "createFailed": "Fikrin kaydedilemedi. Tekrar dene."
     }
   },
+  "IdeaDocument": {
+    "tabs": {
+      "label": "Fikri nasıl gireceksin?",
+      "write": "Yazarak anlat",
+      "upload": "Belge yükle"
+    },
+    "label": "Başvuru belgesi",
+    "choose": "Dosya seç",
+    "drop": "ya da buraya sürükle",
+    "formats": "PDF, DOCX veya TXT · en fazla 10 MB",
+    "warning": "Şimdilik gizli veya kişisel veri içeren belge yüklemeyin.",
+    "privacy": "Belge sadece özet çıkarmak için okunur; dosya ve içeriği saklanmaz.",
+    "selected": "Seçilen dosya: {name}",
+    "remove": "Dosyayı kaldır",
+    "submit": "Belgeyi özetle",
+    "pending": "Belge okunuyor ve özetleniyor…",
+    "summary": {
+      "title": "Belgeden çıkan özet",
+      "intro": "Belgeden anladıklarımız bunlar. Düzelt ya da eksikleri tamamla; onaylayınca gerekirse birkaç soru sorup fikri taramaya hazırlayacağız.",
+      "source": "Kaynak: {name}",
+      "truncated": "Belge uzun olduğu için başlık ve özet bölümleri öncelikli okundu.",
+      "notFound": "Belgede bulunamadı; biliyorsan doldur.",
+      "stageUnknown": "Belirtilmemiş",
+      "submit": "Onayla ve devam et",
+      "pending": "Fikrin inceleniyor…",
+      "empty": "Devam etmek için en az problemi ya da çözümü doldur."
+    },
+    "fields": {
+      "title": "Girişimin adı",
+      "problem": "Problem",
+      "target_customer": "Hedef müşteri",
+      "solution": "Çözüm",
+      "revenue_model": "Gelir modeli",
+      "team": "Ekip",
+      "stage": "Aşama"
+    },
+    "errors": {
+      "unauthorized": "Oturumun sona ermiş. Sayfayı yenileyip tekrar giriş yap.",
+      "invalidInput": "Bir dosya seç.",
+      "empty": "Dosya boş.",
+      "tooLarge": "Dosya 10 MB'tan büyük olamaz.",
+      "unsupportedType": "Sadece PDF, DOCX ve TXT dosyaları desteklenir.",
+      "noText": "Bu belgede okunabilir metin yok.",
+      "noPdfText": "Bu PDF'te okunabilir metin yok. Taranmış bir belgeyse metin içeren bir sürümünü (PDF ya da DOCX) yükle.",
+      "unreadable": "Belge açılamadı; dosya bozuk ya da şifreli olabilir.",
+      "dailyDocLimit": "Bugünkü belge özeti hakkın doldu ({used}/{limit}). Yarın 00:00'da yenilenir.",
+      "summarizeFailed": "Belgeyi şu an özetleyemedik. Biraz sonra tekrar dene."
+    }
+  },
   "NewIdeaPage": {
     "title": "Yeni fikir",
     "description": "Fikrini birkaç cümleyle yaz; eksikleri sorup tanımı birlikte netleştirelim."

@@ -202,6 +202,55 @@
       "createFailed": "Your idea couldn't be saved. Try again."
     }
   },
+  "IdeaDocument": {
+    "tabs": {
+      "label": "How do you want to enter your idea?",
+      "write": "Describe in writing",
+      "upload": "Upload a document"
+    },
+    "label": "Application document",
+    "choose": "Choose a file",
+    "drop": "or drag it here",
+    "formats": "PDF, DOCX or TXT · up to 10 MB",
+    "warning": "For now, do not upload documents that contain confidential or personal data.",
+    "privacy": "The document is only read to extract a summary; the file and its content are not stored.",
+    "selected": "Selected file: {name}",
+    "remove": "Remove file",
+    "submit": "Summarize document",
+    "pending": "Reading and summarizing the document…",
+    "summary": {
+      "title": "Summary from the document",
+      "intro": "This is what we understood from the document. Correct it or fill in the gaps; once you confirm, we may ask a few questions and then prepare the idea for the scan.",
+      "source": "Source: {name}",
+      "truncated": "The document was long, so the title and summary sections were read first.",
+      "notFound": "Not found in the document; fill it in if you know it.",
+      "stageUnknown": "Not specified",
+      "submit": "Confirm and continue",
+      "pending": "Reviewing your idea…",
+      "empty": "Fill in at least the problem or the solution to continue."
+    },
+    "fields": {
+      "title": "Startup name",
+      "problem": "Problem",
+      "target_customer": "Target customer",
+      "solution": "Solution",
+      "revenue_model": "Revenue model",
+      "team": "Team",
+      "stage": "Stage"
+    },
+    "errors": {
+      "unauthorized": "Your session has expired. Refresh the page and sign in again.",
+      "invalidInput": "Choose a file.",
+      "empty": "The file is empty.",
+      "tooLarge": "The file cannot be larger than 10 MB.",
+      "unsupportedType": "Only PDF, DOCX and TXT files are supported.",
+      "noText": "This document has no readable text.",
+      "noPdfText": "This PDF has no readable text. If it is a scanned document, upload a version that contains text (PDF or DOCX).",
+      "unreadable": "The document could not be opened; the file may be corrupted or password-protected.",
+      "dailyDocLimit": "You have used today's document summaries ({used}/{limit}). They reset at 00:00 tomorrow.",
+      "summarizeFailed": "We couldn't summarize the document right now. Try again a little later."
+    }
+  },
   "NewIdeaPage": {
     "title": "New idea",
     "description": "Describe your idea in a few sentences; we'll ask about gaps and refine the definition together."

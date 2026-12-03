@@ -23,6 +23,12 @@ uygulama İspanyolca/Rusça iken işler o dilde açılır). Uygulanmadan önce e
 `createFailed` ile döner ve web log'una "migration 20261203000001 uygulanmalı" düşer; tr/en işleri etkilenmez.
 `profiles.ui_language` ve `profiles.report_language` tr/en olarak kalır (web arayüzü tr/en).
 
+`20261203000002_idea_source_and_document_usage.sql`: belgeden fikir girişi için `ideas.source`
+(`text`\|`document`, varsayılan `text`) ve `ideas.source_file_name` (sadece dosya adı) sütunlarını ve
+`document_summary_usage` tablosunu (günlük belge özeti sayacı) ekler. Uygulanmadan önce belge özeti
+`summarizeFailed` ile döner (sayaç okunamıyor; `SRA_QUOTA_BYPASS_USER_IDS`'teki hesaplar hariç) ve fikrin
+kaynağı yazılamaz (fikir ve tarama yine açılır; log: "migration 20261203000002 uygulanmalı").
+
 ## Roller ve anahtarlar
 
 | Rol | Kim | Erişim |
@@ -42,13 +48,14 @@ Bir fikir silinirse ona bağlı her şey silinir (`on delete cascade`).
 | Tablo | Ne tutar | Kim yazar |
 |---|---|---|
 | `profiles` | Ad, `ui_language` / `report_language` (`tr`\|`en`), `daily_report_limit` (eski birleşik limit; artık kullanılmıyor, bkz. Günlük kota) | Kayıtta trigger açar; kullanıcı sadece ad ve dilleri değiştirebilir |
-| `ideas` | `title`, `status` (`draft`\|`rejected`\|`archived`\|`accepted`), `improve_rounds` | Web (kullanıcı) |
+| `ideas` | `title`, `status` (`draft`\|`rejected`\|`archived`\|`accepted`), `improve_rounds`, `source` (`text`\|`document`), `source_file_name` (belgeden geldiyse sadece dosya adı) | Web (kullanıcı); `source*` sadece sunucu (service role) |
 | `idea_versions` | `version_no` (1, 2, …), `definition` (= `IdeaDefinition` JSON'u), `approved_at` | Web |
 | `jobs` | `type` (`scan`\|`deep`), `status`, `budget_usd`, `spent_usd`, `started_at`, `finished_at`, `error`, `report_language` (`tr`\|`en`, fikrin girildiği arayüz dili; eski işlerde null → worker `profiles.report_language`'e düşer) | Web sunucusu oluşturur (`queued`), **worker** günceller |
 | `agent_runs` | Bir işteki her ajan: `agent` (`market`\|`competitors`\|`patents`\|`grants`), `status`, `output` (= `AgentOutput` JSON'u), `cost_usd`, `duration_s` | **Worker** |
 | `sources` | İşte kullanılan kaynaklar: `source_key`, `url`, `title`, `accessed_at`, `snippet` | **Worker** |
 | `reports` | `kind` (`preliminary`\|`full`), `score`, `score_breakdown`, `content`, `pdf_path` | Henüz kararlaştırılmadı (aşağıya bak) |
 | `decisions` | Kullanıcının kararı: `choice` (`reject`\|`improve`\|`accept`), `note` | Web (kullanıcı) |
+| `document_summary_usage` | Belge özeti sayacı: sadece `user_id`, `created_at` (dosya, ad, metin yok) | Web sunucusu (service role); kullanıcı erişemez |
 
 Kullanıcı `jobs`, `agent_runs`, `sources` ve `reports` tablolarını **sadece okuyabilir**. Bu sayede
 kendine yüksek bütçeli iş açamaz veya ajan sonucunu değiştiremez.
@@ -151,6 +158,22 @@ yapar (`checkDailyQuota`). Yeni tablo yok; sayım `jobs` + `idea_versions` → `
 - Doluysa `429`: `{ error: "dailyLimit" | "dailyDeepLimit", used, limit }` ya da `{ error: "globalLimit" }`.
 - Kalan hak: `GET /api/quota` (çerez ya da Bearer) → `{ scan, deep: { used, limit, remaining }, unlimited, systemBusy, resetsAt }`.
 - Kontrol ile ekleme arasında kilit yok: aynı anda gelen iki istek sınırı en fazla birkaç iş aşabilir.
+
+### Belge özeti sınırı
+
+"Belge yükle" sekmesi (`POST /api/ideas/document`) başvuru belgesinden (PDF/DOCX/TXT, en fazla 10 MB) tek
+model çağrısıyla özet çıkarır. Belge sadece bellekte okunur; Storage'a ya da veritabanına yazılmaz. Özet bir
+iş açmaz ve tarama kotasından düşmez; tarama kotası, kullanıcı özeti onaylayıp tanım adımına ve
+`POST /api/ideas`'a geldiğinde her zamanki gibi kontrol edilir.
+
+| Env (sunucu) | Varsayılan | Ne sayılır |
+|---|---|---|
+| `SRA_DAILY_DOC_LIMIT` | 10 | kullanıcının bugünkü belge özetleri (`document_summary_usage`; 0: kapalı) |
+| `SRA_QUOTA_BYPASS_USER_IDS` | boş | bu sınıra da takılmaz (sayılmaz) |
+
+- Kurallar `web/src/lib/documents/doc-quota.ts`. Hak, model çağrısından önce ayrılır; özet başarısız olursa
+  geri verilir. Okunamayan dosya (metinsiz PDF, bozuk dosya) hak yemez.
+- Doluysa `429`: `{ status: "error", error: "dailyDocLimit", used, limit }`.
 
 ## Henüz kararlaştırılmayanlar
 

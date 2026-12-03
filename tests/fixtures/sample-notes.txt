@@ -1,0 +1,6 @@
+ÖRNEK / KURGUSAL fikir notu (test için)
+
+Problem: Apartman yöneticileri aidat ve arıza takibini kâğıtla yapıyor.
+Hedef müşteri: Orta büyüklükteki sitelerin yöneticileri.
+Çözüm: Aidat, duyuru ve arıza kaydını tek yerde toplayan mobil uygulama.
+Gelir modeli: Daire başına aylık küçük bir ücret.
