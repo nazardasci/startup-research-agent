@@ -24,7 +24,7 @@ export const DefineInputSchema = z.object({
 
 export type DefineInputPayload = z.input<typeof DefineInputSchema>;
 
-export type DefineError = "unauthorized" | "invalidInput" | "defineFailed" | "dailyLimit";
+export type DefineError = "unauthorized" | "invalidInput" | "defineFailed" | "dailyLimit" | "globalLimit";
 
-/** Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır (dailyLimit: limit sayısıyla). */
-export type DefineActionResult = DefineResult | { status: "error"; error: DefineError; limit?: number };
+/** Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır (dailyLimit: used/limit sayılarıyla). */
+export type DefineActionResult = DefineResult | { status: "error"; error: DefineError; used?: number; limit?: number };

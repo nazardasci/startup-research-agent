@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IdeaDefinition } from "@sra/shared";
 import { definitionFromForm, formValues } from "./definition-form.ts";
-import { postJson, type Fetch } from "./http.ts";
+import { getJson, postJson, quotaParams, type Fetch } from "./http.ts";
 import { ideaStatus, type IdeaRow } from "./idea-status.ts";
 
 // Fikir akışının saf parçaları. Örnek veriler ve token'lar SAHTEDİR.
@@ -110,4 +110,34 @@ test("tanım formu: değişmeden geri dönüşür; boş isteğe bağlı alan gö
 test("tanım formu: zorunlu alan boşsa ya da anahtar kelime yoksa geçersiz", () => {
   assert.equal(definitionFromForm({ ...formValues(definition), problem: " " }).success, false);
   assert.equal(definitionFromForm({ ...formValues(definition), keywords_tr: " , " }).success, false);
+});
+
+test("kota hatası: used ve limit birlikte döner; globalLimit kodu tanınır", async () => {
+  assert.deepEqual(await postJson(fakeFetch(429, { error: "dailyLimit", used: 3, limit: 3 }), "http://x", "t", {}, "createFailed"), {
+    ok: false,
+    code: "dailyLimit",
+    used: 3,
+    limit: 3,
+  });
+  assert.deepEqual(await postJson(fakeFetch(429, { error: "globalLimit" }), "http://x", "t", {}, "createFailed"), { ok: false, code: "globalLimit" });
+  // Eski sunucu sadece limit gönderirse mesaj yine "(3/3)" olur
+  assert.deepEqual(quotaParams({ limit: 3 }), { used: 3, limit: 3 });
+  assert.deepEqual(quotaParams({ used: 2, limit: 3 }), { used: 2, limit: 3 });
+});
+
+test("getJson: Bearer ile okur; token yoksa, hata ya da ağ sorununda null", async () => {
+  const quota = { scan: { used: 1, limit: 3, remaining: 2 } };
+  let auth: string | null = null;
+  const ok = (async (_url: string, init?: RequestInit) => {
+    auth = new Headers(init?.headers).get("authorization");
+    return new Response(JSON.stringify(quota), { status: 200 });
+  }) as typeof fetch;
+  assert.deepEqual(await getJson(ok, "http://x/api/quota", "tok"), quota);
+  assert.equal(auth, "Bearer tok");
+  assert.equal(await getJson(ok, "http://x/api/quota", null), null);
+  assert.equal(await getJson(fakeFetch(500, { error: "failed" }), "http://x", "t"), null);
+  const down = (async () => {
+    throw new TypeError("Network request failed");
+  }) as typeof fetch;
+  assert.equal(await getJson(down, "http://x", "t"), null);
 });

@@ -197,7 +197,8 @@
       "invalidInput": "Describe your idea in at least a few words.",
       "defineFailed": "We couldn't process your idea right now. Try again in a moment.",
       "invalidDefinition": "Fill in all required fields; at least one keyword per language is needed.",
-      "dailyLimit": "You've used today's scan limit ({limit}). You can try again tomorrow.",
+      "dailyLimit": "You've used all of today's scans ({used}/{limit}). They reset at 00:00 tomorrow (Turkey time).",
+      "globalLimit": "The system is busy today. Please try again tomorrow.",
       "createFailed": "Your idea couldn't be saved. Try again."
     }
   },
@@ -341,7 +342,9 @@
         "notFound": "The report was not found. Refresh the page.",
         "alreadyDecided": "A decision was already made for this report. Refresh the page.",
         "noRoundsLeft": "You have used all improvement rounds (at most 2).",
-        "dailyLimit": "You have used today's scans ({limit}). You can try again tomorrow.",
+        "dailyLimit": "You've used all of today's scans ({used}/{limit}). They reset at 00:00 tomorrow (Turkey time).",
+        "dailyDeepLimit": "You've used all of today's deep research ({used}/{limit}). It resets at 00:00 tomorrow (Turkey time).",
+        "globalLimit": "The system is busy today. Please try again tomorrow.",
         "improveFailed": "We couldn't build a new definition from this change. Try wording it differently.",
         "failed": "Your decision couldn't be saved. Try again.",
         "noChange": "This change did not alter the definition, so no round was used. Try a more specific change.",
@@ -665,10 +668,11 @@
     "usage": {
       "title": "Usage",
       "today": "Today's scans",
+      "todayDeep": "Today's deep research",
       "remaining": "{remaining} / {limit}",
-      "remainingAria": "{remaining} of your {limit} daily scans left",
+      "remainingAria": "{remaining} of your {limit} daily uses left",
       "resets": "Resets: {time}",
-      "resetsNote": "Scans reset every day at midnight (Turkey time). Scans, re-scans and deep research count toward the limit.",
+      "resetsNote": "Limits reset every day at midnight (Turkey time). Initial scans, improvements and re-scans use a scan; deep research uses a deep research. Failed jobs don't count.",
       "ideas": "Total ideas",
       "reports": "Total reports"
     },
@@ -731,5 +735,10 @@
       "emailMismatch": "The email you typed does not match your account email.",
       "nameTooLong": "The name can be at most 80 characters."
     }
+  },
+  "Quota": {
+    "remaining": "Left today: {scan, plural, one {# scan} other {# scans}}, {deep} deep research",
+    "unlimited": "This account is exempt from daily limits.",
+    "systemBusy": "The system is busy today. Please try again tomorrow."
   }
 }

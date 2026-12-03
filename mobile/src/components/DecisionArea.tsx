@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { PivotReason } from "../../../web/src/lib/ideas/versions.ts";
 import { Card, Label, Tag } from "@/components/Section";
 import { Body, Button, Field, Heading, Notice } from "@/components/ui";
-import { decide, type ApiFailure, type DecisionBody, type DecisionError } from "@/lib/api";
+import { decide, quotaParams, type ApiFailure, type DecisionBody, type DecisionError } from "@/lib/api";
 import { env } from "@/lib/env";
 import { useI18n } from "@/lib/i18n";
 import type { DecisionView } from "@/lib/idea-detail";
@@ -25,7 +25,7 @@ export function useDecisionError() {
   return (failure: Failure) =>
     failure.code === "unreachable"
       ? t("Mobile.flow.unreachable", { url: env.apiUrl })
-      : t(`IdeaDetailPage.decision.errors.${failure.code}`, { limit: failure.limit ?? 0 });
+      : t(`IdeaDetailPage.decision.errors.${failure.code}`, quotaParams(failure));
 }
 
 const CUSTOM = "custom";

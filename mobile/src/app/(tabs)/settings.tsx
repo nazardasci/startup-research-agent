@@ -2,7 +2,9 @@ import { useCallback, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import type { KindRemaining } from "../../../../web/src/lib/ideas/quota.ts";
 import Chips from "@/components/Chips";
+import QuotaLine from "@/components/QuotaLine";
 import { Card } from "@/components/Section";
 import TabScreen from "@/components/TabScreen";
 import { Body, Button, Field, Loading, Notice } from "@/components/ui";
@@ -16,6 +18,7 @@ import {
   signOutEverywhere,
   type ShareLinkItem,
 } from "@/lib/account";
+import type { QuotaView } from "@/lib/api";
 import { env } from "@/lib/env";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -46,7 +49,7 @@ export default function Settings() {
           <>
             <ProfileSection name={data.overview.profile.name} createdAt={data.overview.profile.createdAt} />
             <PreferencesSection reportLanguage={data.overview.profile.reportLanguage} />
-            <UsageSection usage={data.overview.usage} ideas={data.overview.ideaCount} reports={data.overview.reportCount} />
+            <UsageSection quota={data.quota} ideas={data.overview.ideaCount} reports={data.overview.reportCount} />
             <SecuritySection />
             <SharesSection key={data.shares.map((s) => s.id).join()} initial={data.shares} />
             <DataSection />
@@ -203,29 +206,18 @@ function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
 
 // ---------- Kullanım ----------
 
-function UsageSection({
-  usage,
-  ideas,
-  reports,
-}: {
-  usage: { limit: number; remaining: number; resetsAt: string };
-  ideas: number;
-  reports: number;
-}) {
+function UsageSection({ quota, ideas, reports }: { quota: QuotaView | null; ideas: number; reports: number }) {
   const { t, formatNumber, formatDateTime } = useI18n();
-  const ratio = usage.limit ? usage.remaining / usage.limit : 0;
   return (
     <Section title={t("SettingsPage.usage.title")}>
-      <View style={styles.stat} accessible accessibilityLabel={t("SettingsPage.usage.remainingAria", { remaining: usage.remaining, limit: usage.limit })}>
-        <Text style={styles.statLabel}>{t("SettingsPage.usage.today")}</Text>
-        <Text style={styles.statValue}>{t("SettingsPage.usage.remaining", { remaining: usage.remaining, limit: usage.limit })}</Text>
-        <View style={styles.track}>
-          <View
-            style={[styles.fill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: usage.remaining === 0 ? colors.danger : colors.brand }]}
-          />
-        </View>
-        <Text style={styles.rowHint}>{t("SettingsPage.usage.resets", { time: formatDateTime(usage.resetsAt) })}</Text>
-      </View>
+      <QuotaLine quota={quota} />
+      {quota && (
+        <>
+          <QuotaStat label={t("SettingsPage.usage.today")} kind={quota.scan} unlimited={quota.unlimited} />
+          <QuotaStat label={t("SettingsPage.usage.todayDeep")} kind={quota.deep} unlimited={quota.unlimited} />
+          <Text style={styles.rowHint}>{t("SettingsPage.usage.resets", { time: formatDateTime(quota.resetsAt) })}</Text>
+        </>
+      )}
       <View style={styles.stats}>
         <View style={[styles.stat, styles.flex]}>
           <Text style={styles.statLabel}>{t("SettingsPage.usage.ideas")}</Text>
@@ -240,6 +232,25 @@ function UsageSection({
         {t("SettingsPage.usage.resetsNote")}
       </Body>
     </Section>
+  );
+}
+
+function QuotaStat({ label, kind, unlimited }: { label: string; kind: KindRemaining; unlimited: boolean }) {
+  const { t } = useI18n();
+  const ratio = unlimited ? 1 : kind.limit ? kind.remaining / kind.limit : 0;
+  const empty = !unlimited && kind.remaining === 0;
+  return (
+    <View
+      style={styles.stat}
+      accessible
+      accessibilityLabel={unlimited ? label : t("SettingsPage.usage.remainingAria", { remaining: kind.remaining, limit: kind.limit })}
+    >
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{unlimited ? "∞" : t("SettingsPage.usage.remaining", { remaining: kind.remaining, limit: kind.limit })}</Text>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: empty ? colors.danger : colors.brand }]} />
+      </View>
+    </View>
   );
 }
 

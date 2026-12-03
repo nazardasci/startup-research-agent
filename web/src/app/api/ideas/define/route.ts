@@ -9,7 +9,7 @@ import { createRequestClient } from "@/lib/supabase/request";
 // sadece sunucuda kalır. Oturum: çerez ya da "Authorization: Bearer <token>".
 // Gövde: { locale, text, round?, answers? }
 // Yanıt: DefineResult ({ status: "questions" | "definition" | "rejected" })
-// ya da { status: "error", error, limit? } (IdeaFlow.errors.* anahtarı; dailyLimit 429).
+// ya da { status: "error", error, used?, limit? } (IdeaFlow.errors.* anahtarı; dailyLimit / globalLimit 429).
 
 function fail(error: "unauthorized" | "invalidInput" | "defineFailed", status: number) {
   return Response.json({ status: "error", error } satisfies DefineActionResult, { status });
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("invalidInput", 400);
 
   // Günlük limit doluysa model çağrılmaz, soru sorulmaz
-  const blocked = quotaFailure(await checkDailyQuota(supabase, userId, parsed.data.locale));
-  if (blocked) return Response.json(blocked satisfies DefineActionResult, { status: blocked.error === "dailyLimit" ? 429 : 500 });
+  const blocked = quotaFailure(await checkDailyQuota(supabase, userId, "scan", parsed.data.locale));
+  if (blocked) return Response.json(blocked satisfies DefineActionResult, { status: blocked.error === "defineFailed" ? 500 : 429 });
 
   try {
     return Response.json((await runDefineStep(parsed.data)) satisfies DefineActionResult);

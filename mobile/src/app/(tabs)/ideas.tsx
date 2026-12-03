@@ -2,8 +2,10 @@ import { useCallback, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
+import QuotaLine from "@/components/QuotaLine";
 import TabScreen from "@/components/TabScreen";
 import { Button, EmptyState, Field, Loading, Notice } from "@/components/ui";
+import { fetchQuota, type QuotaView } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { IdeaListItem, IdeaListStatus } from "@/lib/idea-status";
 import { fetchIdeas } from "@/lib/ideas";
@@ -29,11 +31,20 @@ export default function Ideas() {
   const [inputError, setInputError] = useState<string | undefined>();
   const load = useCallback(() => fetchIdeas(), []);
   const { data: ideas, error, refreshing, refresh } = useLoader(load);
+  // Bugün kalan hak (sunucudan); okunamazsa satır gizlenir
+  const [quota, setQuota] = useState<QuotaView | null>(null);
 
-  // Akıştan ya da ilerleme ekranından dönünce liste güncellensin
+  // Akıştan ya da ilerleme ekranından dönünce liste ve kalan hak güncellensin
   useFocusEffect(
     useCallback(() => {
       void refresh();
+      let active = true;
+      void fetchQuota().then((value) => {
+        if (active) setQuota(value);
+      });
+      return () => {
+        active = false;
+      };
     }, [refresh]),
   );
 
@@ -64,6 +75,7 @@ export default function Ideas() {
         style={styles.textarea}
       />
       <Button label={t("IdeaFlow.composer.submit")} icon="search-outline" onPress={research} />
+      <QuotaLine quota={quota} />
       <Text accessibilityRole="header" style={styles.listTitle}>
         {t("Mobile.ideas.listTitle")}
       </Text>
