@@ -53,6 +53,8 @@ export type ScanAgentDeps = {
   agentic?: boolean;
   /** Hata ayiklama: market dongusunun her aramasini bildirir. Sadece istenirse loglanir. */
   onSearch?: (agent: string, query: string, resultCount: number) => void;
+  /** Agentic döngü hata verdi ama o ana kadarki kaynaklar tutuldu (ya da ek arama başarısız oldu). */
+  onAgenticError?: (agent: string, error: unknown) => void;
 };
 
 export type ScanAgentResult = {
@@ -392,11 +394,15 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         queryHints: queries,
         idPrefix: spec.idPrefix,
         includeDomains: spec.includeDomains,
-        // Taramada da derinde de en fazla 3 arama (Groq dakikalık token sınırı)
+        // Taramada da derinde de en fazla 3 arama (Groq dakikalık token sınırı); model erken
+        // durursa en az 2 arama, kullanılmamış sabit sorgularla tamamlanır (sadece Tavily, model çağrısı yok)
         maxSearches: AGENTIC_MAX_SEARCHES,
+        minSearches: 2,
+        now: deps.now,
         maxResults,
         signal: deps.signal,
         onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,
+        onError: deps.onAgenticError ? (e) => deps.onAgenticError!(input.agent, e) : undefined,
       });
     } catch (error) {
       if (deps.signal?.aborted) throw error;

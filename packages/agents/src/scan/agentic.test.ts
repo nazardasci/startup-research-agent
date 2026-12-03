@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Source } from "@sra/shared";
@@ -179,4 +179,52 @@ test("maxSearches is capped at 3 and the model sees short snippets", async () =>
   assert.ok(shown[0].title.length <= AGENTIC_TITLE_CHARS);
   // The full snippet is kept for the findings step
   assert.equal(sources[0].snippet, long.snippet);
+});
+
+test("minSearches: if the model stops after one search, unused query hints are searched", async () => {
+  const { calls, search } = fakeSearch([[src("https://example.com/a")], [src("https://example.com/b")]]);
+  const sources = await gatherSourcesAgentically({
+    ...base,
+    minSearches: 2,
+    search,
+    model: scriptedModel([{ query: "query one" }, "done"]),
+  });
+  assert.deepEqual(calls, ["query one", "hint a"]);
+  assert.equal(sources.length, 2);
+});
+
+test("minSearches: nothing extra runs when the model already searched enough", async () => {
+  const { calls, search } = fakeSearch([[src("https://example.com/a")], [src("https://example.com/b")]]);
+  await gatherSourcesAgentically({
+    ...base,
+    minSearches: 2,
+    search,
+    model: scriptedModel([{ query: "query one" }, { query: "query two" }, "done"]),
+  });
+  assert.deepEqual(calls, ["query one", "query two"]);
+});
+
+test("today's date and year are given to the model", async () => {
+  const model = scriptedModel(["done"]);
+  const { search } = fakeSearch([]);
+  await gatherSourcesAgentically({
+    ...base,
+    search,
+    model,
+    now: () => new Date("2026-11-25T09:00:00Z"),
+  });
+  assert.ok(JSON.stringify(model.doGenerateCalls[0].prompt).includes("2026-11-25"));
+});
+
+test("onError: called when the loop fails but partial sources are kept", async () => {
+  const { search } = fakeSearch([[src("https://example.com/a")]]);
+  const errors: unknown[] = [];
+  const sources = await gatherSourcesAgentically({
+    ...base,
+    search,
+    onError: (e) => errors.push(e),
+    model: scriptedModel([{ query: "query one" }, "fail"]),
+  });
+  assert.equal(sources.length, 1);
+  assert.equal(errors.length, 1);
 });

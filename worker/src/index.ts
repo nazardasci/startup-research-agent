@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { describeError, getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
@@ -45,6 +45,9 @@ const deps: ScanJobDeps = {
         process.env.SRA_LOG_QUERIES === "1"
           ? (agent, query, results) => log.info("arama sorgusu (hata ayiklama)", { agent, query, results })
           : undefined,
+      // Sadece ajan adı + mesaj; describeError anahtarları metinden siler
+      onAgenticError: (agent, error) =>
+        log.warn("agentic arama hatası, toplanan kaynaklarla devam", { agent, error: describeError(error).message }),
     }),
   search: searchWeb,
   runPreliminary: runPreliminaryAgent,
