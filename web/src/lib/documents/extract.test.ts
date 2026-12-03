@@ -52,7 +52,11 @@ test("boş ya da çok kısa DOCX/TXT: noText", async () => {
   assert.deepEqual(await extractDocumentText("a.txt", new TextEncoder().encode("  kısa \n")), { ok: false, error: "noText" });
 });
 
-test("boyut sınırı: 10 MB'ı aşan dosya okunmadan reddedilir; boş dosya empty", async () => {
+test("boyut sınırı: 4 MB'ı aşan dosya okunmadan reddedilir; tam 4 MB okunur; boş dosya empty", async () => {
+  assert.equal(MAX_DOCUMENT_BYTES, 4 * 1024 * 1024);
+  const atLimit = new Uint8Array(MAX_DOCUMENT_BYTES).fill(0x61); // "aaa…" (TXT)
+  const ok = await extractDocumentText("sinirda.txt", atLimit);
+  assert.equal(ok.ok, true);
   const big = new Uint8Array(MAX_DOCUMENT_BYTES + 1);
   big.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
   assert.deepEqual(await extractDocumentText("buyuk.pdf", big), { ok: false, error: "tooLarge" });

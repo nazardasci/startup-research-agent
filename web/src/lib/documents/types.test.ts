@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanFileName, DOCUMENT_ERRORS, hasDocumentExtension } from "./types.ts";
+import { cleanFileName, DOCUMENT_ERRORS, hasDocumentExtension, MAX_DOCUMENT_BYTES } from "./types.ts";
 
 const webDir = join(import.meta.dirname, "..", "..", "..");
 const messages = (locale: string) => JSON.parse(readFileSync(join(webDir, "messages", `${locale}.json`), "utf8"));
@@ -14,6 +14,16 @@ test("belge hata kodlarının metni tr ve en'de var (IdeaDocument.errors.*)", ()
   }
   assert.match(messages("tr").IdeaDocument.errors.noPdfText, /^Bu PDF'te okunabilir metin yok\./);
   assert.equal(messages("tr").IdeaDocument.warning, "Şimdilik gizli veya kişisel veri içeren belge yüklemeyin.");
+});
+
+test("arayüz metinleri sunucudaki boyut sınırıyla aynı (4 MB, tr/en)", () => {
+  const mb = `${MAX_DOCUMENT_BYTES / 1024 / 1024} MB`;
+  assert.equal(mb, "4 MB");
+  for (const locale of ["tr", "en"]) {
+    const doc = messages(locale).IdeaDocument;
+    assert.ok(doc.formats.includes(mb), `${locale}: formats`);
+    assert.ok(doc.errors.tooLarge.includes(mb), `${locale}: errors.tooLarge`);
+  }
 });
 
 test("dosya adı: yol ve kontrol karakterleri atılır, 255 karakter", () => {

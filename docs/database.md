@@ -161,7 +161,7 @@ yapar (`checkDailyQuota`). Yeni tablo yok; sayım `jobs` + `idea_versions` → `
 
 ### Belge özeti sınırı
 
-"Belge yükle" sekmesi (`POST /api/ideas/document`) başvuru belgesinden (PDF/DOCX/TXT, en fazla 10 MB) tek
+"Belge yükle" sekmesi (`POST /api/ideas/document`) başvuru belgesinden (PDF/DOCX/TXT, en fazla 4 MB; Vercel gövde sınırının altında) tek
 model çağrısıyla özet çıkarır. Belge sadece bellekte okunur; Storage'a ya da veritabanına yazılmaz. Özet bir
 iş açmaz ve tarama kotasından düşmez; tarama kotası, kullanıcı özeti onaylayıp tanım adımına ve
 `POST /api/ideas`'a geldiğinde her zamanki gibi kontrol edilir.

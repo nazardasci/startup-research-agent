@@ -8,7 +8,7 @@ import { docUsageStore } from "@/lib/documents/usage-store";
 import { createRequestClient } from "@/lib/supabase/request";
 
 // POST /api/ideas/document: başvuru belgesinden (PDF / DOCX / TXT, en fazla
-// 10 MB) fikir özeti çıkarır. Gövde: multipart/form-data { file, locale }.
+// 4 MB) fikir özeti çıkarır. Gövde: multipart/form-data { file, locale }.
 //
 //   1. Metin sunucuda, SADECE bellekte çıkarılır (lib/documents/extract.ts).
 //      Dosya Storage'a, diske ya da veritabanına yazılmaz; istek bitince atılır.

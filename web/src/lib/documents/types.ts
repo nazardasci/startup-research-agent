@@ -4,7 +4,9 @@ import type { DocumentSummary } from "@sra/agents";
 // bu yüzden sunucu kütüphanesi (unpdf, mammoth) import etmez.
 // Hata kodları IdeaDocument.errors.* çeviri anahtarlarıdır.
 
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+// 4 MB: Vercel'in istek gövdesi sınırının (≈4,5 MB) altında kalsın; daha büyük
+// dosya sunucuya hiç ulaşmadan reddedilirdi.
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 
 export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "txt"] as const;
 

@@ -15,7 +15,7 @@ import {
 } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
 
-// "Belge yükle" sekmesi: başvuru belgesi (PDF / DOCX / TXT, en fazla 10 MB)
+// "Belge yükle" sekmesi: başvuru belgesi (PDF / DOCX / TXT, en fazla 4 MB)
 // POST /api/ideas/document'e gider; sunucu metni bellekte çıkarıp tek model
 // çağrısıyla özetler. Dosya saklanmaz. Sonuç (özet / ret) IdeaFlow'a verilir;
 // hatalar burada gösterilir. Tür ve boyut tarayıcıda da kontrol edilir ki
