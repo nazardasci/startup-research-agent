@@ -20,10 +20,11 @@ import {
 } from "@/lib/account";
 import type { QuotaView } from "@/lib/api";
 import { env } from "@/lib/env";
-import { useI18n } from "@/lib/i18n";
+import { jobLocaleFor } from "@/lib/first-run";
+import { useFirstRun, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { LOCALES, type Locale } from "@/lib/translate";
+import { LOCALE_NAMES, LOCALES, type Locale } from "@/lib/translate";
 import { useLoader } from "@/lib/use-loader";
 import { colors, fonts, radius, space } from "@/lib/theme";
 
@@ -31,6 +32,10 @@ import { colors, fonts, radius, space } from "@/lib/theme";
 // (SettingsPage.*): Profil, Tercihler, Kullanım, Güvenlik, Paylaşım linklerim, Veri.
 
 type Status = { tone: "info" | "error"; text: string } | null;
+
+/** Profildeki dil tercihleri (web ile ortak; veritabanında tr/en) */
+type ProfileLanguage = "tr" | "en";
+const PROFILE_LANGUAGES: readonly ProfileLanguage[] = ["tr", "en"];
 
 export default function Settings() {
   const { t, locale } = useI18n();
@@ -143,21 +148,26 @@ function ProfileSection({ name, createdAt }: { name: string | null; createdAt: s
 
 // ---------- Tercihler ----------
 
-function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
+function PreferencesSection({ reportLanguage }: { reportLanguage: ProfileLanguage }) {
   const { t, locale, setLocale } = useI18n();
-  const [report, setReport] = useState<Locale>(reportLanguage);
+  const { replayOnboarding } = useFirstRun();
+  const [report, setReport] = useState<ProfileLanguage>(reportLanguage);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<Status>(null);
-  const options = LOCALES.map((value) => ({ value, label: t(`SettingsPage.preferences.languages.${value}`) }));
+  // Arayüz: 4 dil, kendi adlarıyla. Varsayılan rapor dili profilde tr/en (web ile ortak);
+  // arayüz es/ru iken yeni işler zaten o dilde açılır (jobLocaleFor).
+  const uiOptions = LOCALES.map((value) => ({ value, label: LOCALE_NAMES[value] }));
+  const reportOptions = PROFILE_LANGUAGES.map((value) => ({ value, label: LOCALE_NAMES[value] }));
+  const reportFollowsUi = jobLocaleFor(locale) !== undefined;
 
   async function changeUi(next: Locale) {
     if (next === locale) return;
-    // Telefon hemen yeni dile geçer; profildeki tercih de güncellenir (web ile aynı)
+    // Telefon hemen yeni dile geçer; tr/en ise profildeki tercih de güncellenir (web ile aynı)
     setLocale(next);
-    saveProfile({ ui_language: next }).catch(() => {});
+    if (next === "tr" || next === "en") saveProfile({ ui_language: next }).catch(() => {});
   }
 
-  async function changeReport(next: Locale) {
+  async function changeReport(next: ProfileLanguage) {
     const previous = report;
     setReport(next);
     setPending(true);
@@ -178,7 +188,7 @@ function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
         <Text style={styles.groupTitle}>{t("SettingsPage.preferences.uiLanguage")}</Text>
         <Chips
           label={t("SettingsPage.preferences.uiLanguage")}
-          options={options}
+          options={uiOptions}
           value={locale}
           onChange={(value) => void changeUi(value as Locale)}
         />
@@ -190,16 +200,21 @@ function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
         <Text style={styles.groupTitle}>{t("SettingsPage.preferences.reportLanguage")}</Text>
         <Chips
           label={t("SettingsPage.preferences.reportLanguage")}
-          options={options}
+          options={reportOptions}
           value={report}
           disabled={pending}
-          onChange={(value) => void changeReport(value as Locale)}
+          onChange={(value) => void changeReport(value as ProfileLanguage)}
         />
         <Body muted style={styles.small}>
-          {t("SettingsPage.preferences.reportLanguageHint")}
+          {reportFollowsUi ? t("Mobile.settings.reportFollowsUi") : t("SettingsPage.preferences.reportLanguageHint")}
         </Body>
       </View>
       {status && <Notice tone={status.tone}>{status.text}</Notice>}
+      <View style={styles.divider} />
+      <Button variant="secondary" icon="play-circle-outline" label={t("Mobile.settings.replayOnboarding")} onPress={replayOnboarding} />
+      <Body muted style={styles.small}>
+        {t("Mobile.settings.replayHint")}
+      </Body>
     </Section>
   );
 }

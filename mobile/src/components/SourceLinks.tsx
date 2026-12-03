@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     maxWidth: 240,
     minHeight: 32,
     paddingHorizontal: space.sm,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface2,
   },
   small: { minHeight: 28, paddingHorizontal: 6 },

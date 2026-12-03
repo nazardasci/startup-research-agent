@@ -1,22 +1,22 @@
 {
   "expo": {
-    "name": "Startup Research Agent",
+    "name": "Ideon",
     "slug": "startup-research-agent",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "sra",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B1220",
+    "backgroundColor": "#16181F",
     "ios": {
       "supportsTablet": true,
       "infoPlist": {}
     },
     "android": {
       "package": "com.nazardasci.sra",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#0B1220",
+        "backgroundColor": "#16181F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -37,12 +37,12 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#0B1220",
+          "backgroundColor": "#16181F",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0B1220"
+            "backgroundColor": "#16181F"
           }
         }
       ]
@@ -60,6 +60,14 @@
         "projectId": "c93a8f76-852d-40e1-b34c-a719ad127ca6"
       }
     },
-    "owner": "nazar_25"
+    "owner": "nazar_25",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c93a8f76-852d-40e1-b34c-a719ad127ca6",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

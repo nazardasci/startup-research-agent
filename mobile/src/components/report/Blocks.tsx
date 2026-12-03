@@ -515,8 +515,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
   },
   pressed: { opacity: 0.8 },
-  inBadge: { width: 22, height: 22, borderRadius: 4, backgroundColor: "#0A66C2", alignItems: "center", justifyContent: "center" },
-  inText: { fontFamily: fonts.semibold, fontSize: 13, color: "#FFFFFF" },
+  inBadge: { width: 22, height: 22, borderRadius: 4, backgroundColor: colors.linkedin, alignItems: "center", justifyContent: "center" },
+  inText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.onLinkedin },
   linkedinText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.brand },
   message: { padding: space.md, borderLeftWidth: 2, borderLeftColor: colors.line, backgroundColor: colors.surface },
 });

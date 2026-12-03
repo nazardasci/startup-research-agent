@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import IdeonMark from "@/components/IdeonMark";
 import { Body, Heading } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { colors, fonts, space } from "@/lib/theme";
@@ -13,8 +14,8 @@ export default function AuthScreen({ title, description, children }: { title: st
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.brand}>
-            <View style={styles.mark} />
-            <Text style={styles.brandText}>{t("Brand.name")}</Text>
+            <IdeonMark size={36} />
+            <Text style={styles.brandText}>{t("Mobile.brand")}</Text>
           </View>
           <View style={styles.intro}>
             <Heading style={styles.title}>{title}</Heading>
@@ -42,8 +43,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center", padding: space.xl, gap: space.xl },
   brand: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  mark: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brand },
-  brandText: { fontFamily: fonts.heading, fontSize: 16, color: colors.text },
+  brandText: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, letterSpacing: 0.3 },
   intro: { gap: space.sm },
   title: { fontSize: 28, lineHeight: 36 },
 });

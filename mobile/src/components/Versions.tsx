@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     minWidth: 64,
     paddingHorizontal: space.md,
     paddingVertical: 6,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface2,

@@ -2,6 +2,10 @@ import { toReportScreen, type ReportScreenData, type ReportScreenRow } from "./f
 import { summarize, type ReportRow, type ReportSummary } from "./report-content";
 import { supabase } from "./supabase";
 import type { Locale } from "./translate";
+import type { AgentName } from "@sra/shared";
+
+/** Ajan başına bulgu sayısı (rapor ekranındaki ajan satırları); çıktı yoksa null */
+export type FindingCounts = Partial<Record<AgentName, number | null>>;
 
 // RLS sayesinde sadece kullanıcının kendi raporları gelir. Hata olursa fırlatır
 // (ekran bunu kullanıcıya söyler, boş liste gibi davranmaz).
@@ -29,4 +33,15 @@ export async function fetchReportScreen(id: string, locale: Locale): Promise<Rep
   if (error?.code === "22P02") return null;
   if (error) throw error;
   return data ? toReportScreen(data as unknown as ReportScreenRow, locale) : null;
+}
+
+/** Bir işin ajan bulgu sayıları (RLS: sadece kendi işleri). Okunamazsa boş: satırlar "Bulgu yok" der. */
+export async function fetchFindingCounts(jobId: string): Promise<FindingCounts> {
+  const { data, error } = await supabase.from("agent_runs").select("agent, output").eq("job_id", jobId);
+  if (error || !data) return {};
+  const counts: FindingCounts = {};
+  for (const row of data as { agent: AgentName; output: { findings?: unknown[] } | null }[]) {
+    counts[row.agent] = Array.isArray(row.output?.findings) ? row.output.findings.length : null;
+  }
+  return counts;
 }

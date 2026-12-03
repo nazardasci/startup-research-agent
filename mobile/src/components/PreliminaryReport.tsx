@@ -2,46 +2,69 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SCORE_WEIGHTS } from "@sra/agents/score";
+import type { AgentName } from "@sra/shared";
 import { linksForIds, type ReportSnapshot } from "../../../web/src/lib/jobs/progress.ts";
+import { AGENT_ICONS } from "@/components/AgentCard";
 import CriterionBar from "@/components/CriterionBar";
 import ScoreRing from "@/components/ScoreRing";
 import { Card, Label, Tag } from "@/components/Section";
 import SourceLinks, { LinkChip } from "@/components/SourceLinks";
 import { BandLabel, Body, Heading } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
-import { colors, fonts, space } from "@/lib/theme";
+import { colors, fonts, radius, space } from "@/lib/theme";
 
-// Ön rapor (web'deki PreliminaryReportCard ile aynı içerik): puan halkası ve
-// bant (renk + yazı), öneri ve gerekçe, özet, bayraklar, ilk rakipler, kriter
-// dökümü (puan/5 çubuğu, ağırlık, tek satır gerekçe, kaynak linkleri).
+// Ön rapor (web'deki PreliminaryReportCard ile aynı içerik), mobil düzen:
+//   1. Büyük fizibilite puanı kartı: halka, bant (renk + yazı), öneri ve gerekçe
+//   2. Ajan satırları: Pazar / Rakipler / Patent / Hibe + bulgu sayısı
+//   3. Ayrıntılar: özet, bayraklar, ilk rakipler, kriter dökümü (puan/5, ağırlık,
+//      tek satır gerekçe, kaynak linkleri)
+//   4. children: karar alanı (en altta turkuaz "Derin araştırma" butonu)
 // Toplam puanı kod hesapladı; metinler rapordan aynen, yeni sayı yok.
-// children: karar alanı.
+// Bulgu sayıları ajan çıktılarından sayılır (findings.length), LLM üretmez.
+
+const AGENT_ORDER: AgentName[] = ["market", "competitors", "patents", "grants"];
 
 export function percentLabel(weight: number, locale: string) {
   const value = Math.round(weight * 100);
   return locale === "tr" ? `%${value}` : `${value}%`;
 }
 
-export default function PreliminaryReport({ report, children }: { report: ReportSnapshot; children?: ReactNode }) {
+export default function PreliminaryReport({
+  report,
+  findings,
+  children,
+}: {
+  report: ReportSnapshot;
+  /** Ajan başına bulgu sayısı (null: ajan sonuç vermedi) */
+  findings: Partial<Record<AgentName, number | null>>;
+  children?: ReactNode;
+}) {
   const { t, locale } = useI18n();
   const { content } = report;
   const r = (key: string, params?: Record<string, string | number>) => t(`IdeaDetailPage.report.${key}`, params);
 
   return (
-    <Card>
-      <Heading style={styles.title}>{r("title")}</Heading>
-
-      <View style={styles.hero}>
-        <ScoreRing score={report.score} band={report.band} size={112} />
-        <View style={styles.heroText}>
-          <Label>{t("Score.label")}</Label>
-          <BandLabel band={report.band} />
-          <Text style={styles.recommendation}>
-            {r("recommendation")}: <Text style={styles.strong}>{r(`choice.${content.recommendation}`)}</Text>
-          </Text>
+    <View style={styles.stack}>
+      <Card style={styles.heroCard}>
+        <Label>{r("title")}</Label>
+        <ScoreRing score={report.score} band={report.band} size={176} />
+        <Text style={styles.heroLabel}>{t("Score.label")}</Text>
+        <BandLabel band={report.band} />
+        <View style={styles.verdict}>
+          <Text style={styles.verdictLabel}>{r("recommendation")}</Text>
+          <Text style={styles.verdictValue}>{r(`choice.${content.recommendation}`)}</Text>
         </View>
-      </View>
-      <Body>{content.recommendation_rationale}</Body>
+        <Body style={styles.center}>{content.recommendation_rationale}</Body>
+      </Card>
+
+      <Card>
+        <Heading style={styles.title}>{t("Mobile.reportScreen.agentsTitle")}</Heading>
+        {AGENT_ORDER.map((agent, i) => (
+          <AgentRow key={agent} agent={agent} count={findings[agent] ?? null} first={i === 0} />
+        ))}
+      </Card>
+
+      <Card>
 
       <View style={styles.block}>
         <Label>{r("summary")}</Label>
@@ -99,8 +122,26 @@ export default function PreliminaryReport({ report, children }: { report: Report
       <Body muted style={styles.small}>
         {r("scoreNote")}
       </Body>
+      </Card>
       {children}
-    </Card>
+    </View>
+  );
+}
+
+function AgentRow({ agent, count, first }: { agent: AgentName; count: number | null; first: boolean }) {
+  const { t } = useI18n();
+  const name = t(`IdeaDetailPage.progress.agents.${agent}`);
+  const findings = count == null ? t("Mobile.reportScreen.noFindings") : t("Mobile.reportScreen.findings", { count });
+  return (
+    <View accessible accessibilityLabel={t("Mobile.reportScreen.agentRow", { agent: name, findings })} style={[styles.agentRow, !first && styles.agentRowLine]}>
+      <View style={styles.agentIcon}>
+        <Ionicons name={AGENT_ICONS[agent]} size={20} color={colors.brand} />
+      </View>
+      <Text style={styles.agentName}>{name}</Text>
+      <View style={[styles.countPill, !count && styles.countPillEmpty]}>
+        <Text style={[styles.countText, !count && styles.countTextEmpty]}>{findings}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -123,11 +164,22 @@ function Rationale({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: space.lg },
   title: { fontSize: 20, lineHeight: 28 },
-  hero: { flexDirection: "row", alignItems: "center", gap: space.lg },
-  heroText: { flex: 1, gap: space.sm },
-  recommendation: { fontFamily: fonts.body, fontSize: 15, color: colors.muted },
-  strong: { fontFamily: fonts.heading, fontSize: 16, color: colors.text },
+  heroCard: { alignItems: "center", paddingVertical: space.xl },
+  heroLabel: { fontFamily: fonts.medium, fontSize: 15, color: colors.muted },
+  verdict: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.brandSoft },
+  verdictLabel: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+  verdictValue: { fontFamily: fonts.heading, fontSize: 15, color: colors.brand },
+  center: { textAlign: "center" },
+  agentRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52 },
+  agentRowLine: { borderTopWidth: 1, borderTopColor: colors.line },
+  agentIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 },
+  agentName: { flex: 1, fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
+  countPill: { paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.brandSoft },
+  countPillEmpty: { backgroundColor: colors.surface2 },
+  countText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.brand, fontVariant: ["tabular-nums"] },
+  countTextEmpty: { color: colors.muted },
   block: { gap: space.sm },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   small: { fontSize: 14, lineHeight: 20 },

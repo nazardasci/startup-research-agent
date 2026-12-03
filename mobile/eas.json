@@ -12,8 +12,11 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://startup-research-agent-pi.vercel.app"
-      }
+      },
+      "channel": "preview"
     },
-    "production": {}
+    "production": {
+      "channel": "production"
+    }
   }
 }

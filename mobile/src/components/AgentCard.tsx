@@ -11,7 +11,7 @@ import { colors, fonts, radius, space } from "@/lib/theme";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-const AGENT_ICONS: Record<AgentName, IconName> = {
+export const AGENT_ICONS: Record<AgentName, IconName> = {
   market: "trending-up-outline",
   competitors: "people-outline",
   patents: "document-lock-outline",
@@ -101,7 +101,7 @@ export default function AgentCard({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  card: { gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
   iconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface2, alignItems: "center", justifyContent: "center" },
   name: { flex: 1, fontFamily: fonts.semibold, fontSize: 16, color: colors.text },

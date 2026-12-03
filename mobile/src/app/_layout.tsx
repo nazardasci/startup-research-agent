@@ -5,14 +5,17 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native";
 import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold } from "@expo-google-fonts/figtree";
 import { Sora_600SemiBold, Sora_700Bold } from "@expo-google-fonts/sora";
+import LanguagePicker from "@/components/firstrun/LanguagePicker";
+import Onboarding from "@/components/firstrun/Onboarding";
 import { Body, Heading, Loading } from "@/components/ui";
 import { missingEnv } from "@/lib/env";
-import { I18nProvider, useI18n } from "@/lib/i18n";
+import { I18nProvider, useFirstRun, useI18n } from "@/lib/i18n";
 import { SessionProvider, useSession } from "@/lib/session";
 import { colors, fonts, space } from "@/lib/theme";
 
-// Kök düzen: yazı tipleri, dil, oturum. Oturum yoksa sadece giriş/kayıt,
-// varsa sekmeler ve rapor detayı açılabilir (Stack.Protected).
+// Kök düzen: yazı tipleri, dil, oturum. İlk açılışta önce dil seçimi, sonra
+// tanıtım (bir kez; Ayarlar'dan tekrar izlenebilir), sonra uygulama.
+// Oturum yoksa sadece giriş/kayıt, varsa sekmeler ve rapor detayı açılabilir (Stack.Protected).
 
 const theme = {
   ...DarkTheme,
@@ -39,8 +42,11 @@ function ConfigError() {
 function Root() {
   const { t } = useI18n();
   const { session, loading } = useSession();
+  const { stage } = useFirstRun();
   if (missingEnv.length) return <ConfigError />;
-  if (loading) return <Loading />;
+  if (loading || stage === null) return <Loading />;
+  if (stage === "language") return <LanguagePicker />;
+  if (stage === "onboarding") return <Onboarding />;
   const signedIn = session !== null;
   return (
     <Stack
