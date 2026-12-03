@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261203000001 20261203000002
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
