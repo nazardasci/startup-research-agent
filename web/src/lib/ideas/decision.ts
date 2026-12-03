@@ -9,8 +9,3 @@ export type DecisionChoice = "reject" | "improve" | "accept";
 export function improveRoundsLeft(used: number): number {
   return Math.max(0, MAX_IMPROVE_ROUNDS - Math.max(0, used));
 }
-
-/** Bugün açılan iş sayısı günlük sınıra ulaştı mı */
-export function isDailyLimitReached(jobsToday: number, limit: number): boolean {
-  return jobsToday >= limit;
-}

@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { revokeMyShare, saveProfile, signOutEverywhere } from "@/lib/account/actions";
 import type { AccountOverview, ShareLinkItem } from "@/lib/account/queries";
+import type { KindRemaining, QuotaView } from "@/lib/ideas/quota";
 import { cn } from "@/lib/utils";
 
 // Ayarlar (web). Mobilde aynı bölümler aynı sırayla (mobile/src/app/(tabs)/settings.tsx):
@@ -21,10 +22,13 @@ const LOCALES: Locale[] = ["tr", "en"];
 
 export default function SettingsView({
   overview,
+  quota,
   shares,
   email,
 }: {
   overview: AccountOverview;
+  /** null: kota okunamadı (bölüm yine toplamları gösterir) */
+  quota: QuotaView | null;
   shares: ShareLinkItem[];
   email: string | null;
 }) {
@@ -32,7 +36,7 @@ export default function SettingsView({
     <div className="flex max-w-3xl flex-col gap-6">
       <ProfileSection name={overview.profile.name} email={email} createdAt={overview.profile.createdAt} />
       <PreferencesSection reportLanguage={overview.profile.reportLanguage} />
-      <UsageSection overview={overview} />
+      <UsageSection overview={overview} quota={quota} />
       <SecuritySection />
       <SharesSection initial={shares} />
       <DataSection email={email} />
@@ -239,44 +243,67 @@ function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
 
 // ---------- Kullanım ----------
 
-function UsageSection({ overview }: { overview: AccountOverview }) {
+function UsageSection({ overview, quota }: { overview: AccountOverview; quota: QuotaView | null }) {
   const t = useTranslations("SettingsPage");
+  const tq = useTranslations("Quota");
   const format = useFormatter();
   const ids = useId();
-  const { usage } = overview;
-  const ratio = usage.limit ? usage.remaining / usage.limit : 0;
+  const card = "flex flex-col gap-2 rounded-lg bg-surface-2 p-4";
+  const value = "font-heading text-2xl font-semibold text-foreground tabular-nums";
   return (
     <Section id={`${ids}-usage`} title={t("usage.title")}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
-          <p className="text-sm text-muted-foreground">{t("usage.today")}</p>
-          <p
-            className="font-heading text-2xl font-semibold text-foreground tabular-nums"
-            aria-label={t("usage.remainingAria", { remaining: usage.remaining, limit: usage.limit })}
-          >
-            {t("usage.remaining", { remaining: usage.remaining, limit: usage.limit })}
-          </p>
-          <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-background">
-            <span
-              className={cn("block h-full rounded-full", usage.remaining === 0 ? "bg-score-weak" : "bg-brand")}
-              style={{ width: `${Math.round(ratio * 100)}%` }}
-            />
-          </span>
-          <p className="text-xs text-muted-foreground">
-            {t("usage.resets", { time: format.dateTime(new Date(usage.resetsAt), { dateStyle: "medium", timeStyle: "short" }) })}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
+      {quota && (
+        <p className="text-sm text-foreground">
+          {quota.unlimited
+            ? tq("unlimited")
+            : quota.systemBusy
+              ? tq("systemBusy")
+              : tq("remaining", { scan: quota.scan.remaining, deep: quota.deep.remaining })}
+        </p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {quota && (
+          <>
+            <QuotaCard label={t("usage.today")} kind={quota.scan} unlimited={quota.unlimited} />
+            <QuotaCard label={t("usage.todayDeep")} kind={quota.deep} unlimited={quota.unlimited} />
+          </>
+        )}
+        <div className={card}>
           <p className="text-sm text-muted-foreground">{t("usage.ideas")}</p>
-          <p className="font-heading text-2xl font-semibold text-foreground tabular-nums">{format.number(overview.ideaCount)}</p>
+          <p className={value}>{format.number(overview.ideaCount)}</p>
         </div>
-        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
+        <div className={card}>
           <p className="text-sm text-muted-foreground">{t("usage.reports")}</p>
-          <p className="font-heading text-2xl font-semibold text-foreground tabular-nums">{format.number(overview.reportCount)}</p>
+          <p className={value}>{format.number(overview.reportCount)}</p>
         </div>
       </div>
+      {quota && (
+        <p className="text-xs text-muted-foreground">
+          {t("usage.resets", { time: format.dateTime(new Date(quota.resetsAt), { dateStyle: "medium", timeStyle: "short" }) })}
+        </p>
+      )}
       <p className="max-w-[72ch] text-sm text-muted-foreground">{t("usage.resetsNote")}</p>
     </Section>
+  );
+}
+
+function QuotaCard({ label, kind, unlimited }: { label: string; kind: KindRemaining; unlimited: boolean }) {
+  const t = useTranslations("SettingsPage");
+  const ratio = unlimited ? 1 : kind.limit ? kind.remaining / kind.limit : 0;
+  const empty = !unlimited && kind.remaining === 0;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p
+        className="font-heading text-2xl font-semibold text-foreground tabular-nums"
+        aria-label={unlimited ? undefined : t("usage.remainingAria", { remaining: kind.remaining, limit: kind.limit })}
+      >
+        {unlimited ? "∞" : t("usage.remaining", { remaining: kind.remaining, limit: kind.limit })}
+      </p>
+      <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-background">
+        <span className={cn("block h-full rounded-full", empty ? "bg-score-weak" : "bg-brand")} style={{ width: `${Math.round(ratio * 100)}%` }} />
+      </span>
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { changePassword, type PasswordPort } from "./password.ts";
 import { confirmsEmail, deleteAccount, ownPdfPaths, type AccountStore } from "./delete-account.ts";
-import { dailyUsage, nextResetIso } from "./usage.ts";
+import { nextResetIso } from "./usage.ts";
 
 // Hesap silme ve kullanım. Kullanıcılar, fikirler ve dosyalar ÖRNEKTİR (sahte).
 
@@ -119,15 +119,12 @@ test("hesap silme onayı: kendi e-postası yazılmalı", () => {
   assert.equal(confirmsEmail(undefined, "ornek@example.com"), false);
 });
 
-test("kullanım: kalan hak ve İstanbul'da gece yarısı sıfırlanma", () => {
+test("kullanım: haklar İstanbul'da gece yarısı yenilenir", () => {
   // 25 Kasım 2026 14:00 İstanbul (UTC+3) -> sıfırlanma 26 Kasım 00:00 İstanbul = 25 Kasım 21:00 UTC
   const now = new Date("2026-11-25T11:00:00Z");
   assert.equal(nextResetIso(now), "2026-11-25T21:00:00.000Z");
   // Gece yarısından hemen sonra: ertesi gün
   assert.equal(nextResetIso(new Date("2026-11-25T21:00:30Z")), "2026-11-26T21:00:00.000Z");
-  assert.deepEqual(dailyUsage(3, 1, now), { limit: 3, used: 1, remaining: 2, resetsAt: "2026-11-25T21:00:00.000Z" });
-  assert.equal(dailyUsage(3, 5, now).remaining, 0);
-  assert.equal(dailyUsage(0, 0, now).remaining, 0);
 });
 
 // ---------- Şifre değiştirme ----------

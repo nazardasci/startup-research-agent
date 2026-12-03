@@ -10,6 +10,7 @@ import {
   type ProfileUpdate,
   type ShareLinkItem,
 } from "../../../web/src/lib/account/queries.ts";
+import { fetchQuota, type QuotaView } from "./api";
 import { env } from "./env";
 import { postJson } from "./http";
 import { supabase } from "./supabase";
@@ -22,7 +23,8 @@ import type { Locale } from "./translate";
 
 export type { AccountOverview, ShareLinkItem } from "../../../web/src/lib/account/queries.ts";
 
-export type AccountScreen = { overview: AccountOverview; shares: ShareLinkItem[] };
+/** quota: GET /api/quota (limitler sunucuda); okunamazsa null, Kullanım bölümü toplamları yine gösterir */
+export type AccountScreen = { overview: AccountOverview; shares: ShareLinkItem[]; quota: QuotaView | null };
 
 async function session() {
   const { data } = await supabase.auth.getSession();
@@ -32,8 +34,12 @@ async function session() {
 
 export async function fetchAccountScreen(locale: Locale): Promise<AccountScreen> {
   const { user } = await session();
-  const [overview, shares] = await Promise.all([fetchAccountOverview(supabase, user.id), fetchShareLinks(supabase, locale)]);
-  return { overview, shares };
+  const [overview, shares, quota] = await Promise.all([
+    fetchAccountOverview(supabase, user.id),
+    fetchShareLinks(supabase, locale),
+    fetchQuota(),
+  ]);
+  return { overview, shares, quota };
 }
 
 export async function saveProfile(update: ProfileUpdate): Promise<boolean> {

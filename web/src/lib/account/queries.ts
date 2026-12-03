@@ -1,8 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { startOfDayIso } from "../ideas/day.ts";
 import { cachedTexts, type ReportLocale } from "../reports/localize.ts";
-import { dailyUsage, type DailyUsage } from "./usage.ts";
 
 // Ayarlar sayfasının veri katmanı. Web (sunucu, çerez istemcisi) ve mobil
 // (publishable key + kullanıcının oturumu) aynı dosyayı kullanır; sorgular
@@ -18,7 +16,6 @@ export type AccountProfile = {
 
 export type AccountOverview = {
   profile: AccountProfile;
-  usage: DailyUsage;
   ideaCount: number;
   reportCount: number;
 };
@@ -38,19 +35,17 @@ function fail(error: { message: string } | null, what: string) {
   if (error) throw new Error(`${what}: ${error.message}`);
 }
 
-export async function fetchAccountOverview(supabase: SupabaseClient, userId: string, now = new Date()): Promise<AccountOverview> {
-  const [profile, ideas, reports, jobsToday] = await Promise.all([
-    supabase.from("profiles").select("name, ui_language, report_language, daily_report_limit, created_at").eq("id", userId).single(),
+export async function fetchAccountOverview(supabase: SupabaseClient, userId: string): Promise<AccountOverview> {
+  // Günlük kalan hak burada değil: limitler sunucu env'inde (web: getQuotaStatus, mobil: GET /api/quota)
+  const [profile, ideas, reports] = await Promise.all([
+    supabase.from("profiles").select("name, ui_language, report_language, created_at").eq("id", userId).single(),
     supabase.from("ideas").select("id", { count: "exact", head: true }),
     supabase.from("reports").select("id", { count: "exact", head: true }),
-    // Onay ve karar API'leriyle aynı kural: bugün (Europe/Istanbul) açılan işler
-    supabase.from("jobs").select("id", { count: "exact", head: true }).gte("created_at", startOfDayIso(now)),
   ]);
   fail(profile.error, "Profil okunamadı");
   fail(ideas.error, "Fikirler sayılamadı");
   fail(reports.error, "Raporlar sayılamadı");
-  fail(jobsToday.error, "Bugünkü işler sayılamadı");
-  const row = profile.data as { name: string | null; ui_language: string; report_language: string; daily_report_limit: number; created_at: string };
+  const row = profile.data as { name: string | null; ui_language: string; report_language: string; created_at: string };
   return {
     profile: {
       name: row.name,
@@ -58,7 +53,6 @@ export async function fetchAccountOverview(supabase: SupabaseClient, userId: str
       reportLanguage: locale(row.report_language),
       createdAt: row.created_at,
     },
-    usage: dailyUsage(row.daily_report_limit, jobsToday.count ?? 0, now),
     ideaCount: ideas.count ?? 0,
     reportCount: reports.count ?? 0,
   };

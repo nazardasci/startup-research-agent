@@ -36,7 +36,7 @@ Bir fikir silinirse ona bağlı her şey silinir (`on delete cascade`).
 
 | Tablo | Ne tutar | Kim yazar |
 |---|---|---|
-| `profiles` | Ad, `ui_language` / `report_language` (`tr`\|`en`), `daily_report_limit` (varsayılan 3) | Kayıtta trigger açar; kullanıcı sadece ad ve dilleri değiştirebilir |
+| `profiles` | Ad, `ui_language` / `report_language` (`tr`\|`en`), `daily_report_limit` (eski birleşik limit; artık kullanılmıyor, bkz. Günlük kota) | Kayıtta trigger açar; kullanıcı sadece ad ve dilleri değiştirebilir |
 | `ideas` | `title`, `status` (`draft`\|`rejected`\|`archived`\|`accepted`), `improve_rounds` | Web (kullanıcı) |
 | `idea_versions` | `version_no` (1, 2, …), `definition` (= `IdeaDefinition` JSON'u), `approved_at` | Web |
 | `jobs` | `type` (`scan`\|`deep`), `status`, `budget_usd`, `spent_usd`, `started_at`, `finished_at`, `error`, `report_language` (`tr`\|`en`, fikrin girildiği arayüz dili; eski işlerde null → worker `profiles.report_language`'e düşer) | Web sunucusu oluşturur (`queued`), **worker** günceller |
@@ -107,8 +107,7 @@ Rapor PDF'leri için private **`reports`** bucket'ı var (sadece `application/pd
 
 Kullanıcı tanımı onaylayınca `POST /api/ideas` (`web/src/app/api/ideas/route.ts`):
 
-1. Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı `profiles.daily_report_limit`'ten azsa devam eder,
-   değilse `429` döner.
+1. Günlük kota (aşağıda): tarama hakkı ve global sınır uygunsa devam eder, değilse `429` döner.
 2. `ideas` (başlık) ve `idea_versions` (`version_no = 1`, `definition`) kullanıcının oturumuyla (RLS) yazılır.
 3. `idea_versions.approved_at` ve `jobs` satırı `service_role` ile yazılır: `type = 'scan'`, `status = 'queued'`,
    `budget_usd = 0.25` (servisler ücretsiz katmanda; sınır kural 4 gereği yine zorunlu),
@@ -128,7 +127,25 @@ için ve bir kez (`decisions_report_id_key`):
   (`version_no + 1`) + yeni `scan` işi; `ideas.improve_rounds + 1` (en fazla 2, service role).
 - **accept:** `decisions` + `ideas.status = 'accepted'` + `deep` iş kuyruğa (`budget_usd = 1`, geçici).
 
-Günlük limit iyileştirme ve kabulde de sayılır.
+Günlük kota iyileştirme, yeniden tarama (retry) ve kabulde de kontrol edilir.
+
+## Günlük kota
+
+Kurallar `web/src/lib/ideas/quota.ts`, sayım ve son kontrol `web/src/lib/ideas/jobs.ts` (`insertJob`): kuyruğa iş
+yazan tek yer olduğu için web ve mobil aynı kurala tabidir. Rotalar aynı kontrolü model çağrısı ve kayıtlardan önce de
+yapar (`checkDailyQuota`). Yeni tablo yok; sayım `jobs` + `idea_versions` → `ideas.user_id` üzerinden, service role ile.
+
+| Env (sunucu) | Varsayılan | Ne sayılır |
+|---|---|---|
+| `SRA_DAILY_SCAN_LIMIT` | 3 | kullanıcının `scan` işleri (ön tarama, iyileştirme, yeniden tarama) |
+| `SRA_DAILY_DEEP_LIMIT` | 1 | kullanıcının `deep` işleri |
+| `SRA_GLOBAL_DAILY_JOB_LIMIT` | 30 | tüm kullanıcıların işleri |
+| `SRA_QUOTA_BYPASS_USER_IDS` | boş | virgülle ayrılmış user id'ler: hiçbir sınıra takılmaz |
+
+- Gün Europe/Istanbul gece yarısında başlar. `status = 'failed'` işler sayılmaz.
+- Doluysa `429`: `{ error: "dailyLimit" | "dailyDeepLimit", used, limit }` ya da `{ error: "globalLimit" }`.
+- Kalan hak: `GET /api/quota` (çerez ya da Bearer) → `{ scan, deep: { used, limit, remaining }, unlimited, systemBusy, resetsAt }`.
+- Kontrol ile ekleme arasında kilit yok: aynı anda gelen iki istek sınırı en fazla birkaç iş aşabilir.
 
 ## Henüz kararlaştırılmayanlar
 
