@@ -215,3 +215,16 @@ test("today's date and year are given to the model", async () => {
   });
   assert.ok(JSON.stringify(model.doGenerateCalls[0].prompt).includes("2026-11-25"));
 });
+
+test("onError: called when the loop fails but partial sources are kept", async () => {
+  const { search } = fakeSearch([[src("https://example.com/a")]]);
+  const errors: unknown[] = [];
+  const sources = await gatherSourcesAgentically({
+    ...base,
+    search,
+    onError: (e) => errors.push(e),
+    model: scriptedModel([{ query: "query one" }, "fail"]),
+  });
+  assert.equal(sources.length, 1);
+  assert.equal(errors.length, 1);
+});

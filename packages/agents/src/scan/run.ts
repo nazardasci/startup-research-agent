@@ -53,6 +53,8 @@ export type ScanAgentDeps = {
   agentic?: boolean;
   /** Hata ayiklama: market dongusunun her aramasini bildirir. Sadece istenirse loglanir. */
   onSearch?: (agent: string, query: string, resultCount: number) => void;
+  /** Agentic döngü hata verdi ama o ana kadarki kaynaklar tutuldu (ya da ek arama başarısız oldu). */
+  onAgenticError?: (agent: string, error: unknown) => void;
 };
 
 export type ScanAgentResult = {
@@ -400,6 +402,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
         maxResults,
         signal: deps.signal,
         onSearch: deps.onSearch ? (q, n) => deps.onSearch!(input.agent, q, n) : undefined,
+        onError: deps.onAgenticError ? (e) => deps.onAgenticError!(input.agent, e) : undefined,
       });
     } catch (error) {
       if (deps.signal?.aborted) throw error;
