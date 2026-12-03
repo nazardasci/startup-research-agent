@@ -3,6 +3,7 @@ import { IdeaDefinitionSchema, type IdeaDefinition } from "@sra/shared";
 import { z } from "zod";
 import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type Locale } from "@/lib/ideas/jobs";
 import { MAX_IMPROVE_ROUNDS } from "@/lib/ideas/decision";
+import { quotaDeniedBody, type QuotaDenied } from "@/lib/ideas/quota";
 import { definitionChanges } from "@/lib/ideas/versions";
 import { isTerminal } from "@/lib/jobs/progress";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -40,6 +41,8 @@ export type DecisionError =
   | "alreadyDecided"
   | "noRoundsLeft"
   | "dailyLimit"
+  | "dailyDeepLimit"
+  | "globalLimit"
   | "improveFailed"
   | "noChange"
   | "scanRunning"
@@ -47,6 +50,11 @@ export type DecisionError =
 
 function fail(error: DecisionError, status: number, extra: Record<string, unknown> = {}) {
   return Response.json({ error, ...extra }, { status });
+}
+
+/** Kota reddi: 429 { error: "dailyLimit" | "dailyDeepLimit", used, limit } ya da { error: "globalLimit" } */
+function quotaFail(denied: QuotaDenied) {
+  return Response.json(quotaDeniedBody(denied), { status: 429 });
 }
 
 const UNIQUE_VIOLATION = "23505";
@@ -153,18 +161,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
 
     if (body.choice === "improve" && idea.improve_rounds >= MAX_IMPROVE_ROUNDS) return fail("noRoundsLeft", 409);
 
-    const quota = await checkDailyQuota(supabase, userId, body.locale);
-    if (!quota.ok) {
-      return quota.error === "dailyLimit" ? fail("dailyLimit", 429, { limit: quota.limit }) : fail("failed", 500);
-    }
+    // accept -> derin araştırma kotası; improve -> tarama kotası (model çağrısından önce)
+    const quota = await checkDailyQuota(supabase, userId, body.choice === "accept" ? "deep" : "scan", body.locale);
+    if (!quota.ok) return quota.error === "createFailed" ? fail("failed", 500) : quotaFail(quota);
 
     if (body.choice === "accept") {
       const decision = await decide();
       if ("conflict" in decision) return fail("alreadyDecided", 409);
-      const { error: jobError } = await insertJob(
+      const { error: jobError, denied } = await insertJob(
         admin,
         { idea_version_id: latest.id, type: "deep", budget_usd: DEEP_BUDGET_USD },
         quota.reportLanguage,
+        userId,
       );
       const { error: statusError } = jobError
         ? { error: jobError }
@@ -172,7 +180,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
       if (jobError || statusError) {
         await admin.from("jobs").delete().eq("idea_version_id", latest.id).eq("type", "deep").eq("status", "queued");
         await undoDecision(decision.id);
-        return fail("failed", 500);
+        return denied ? quotaFail(denied) : fail("failed", 500);
       }
       return Response.json({ ok: true });
     }
@@ -208,9 +216,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
       await undoDecision(decision.id);
       return versionError?.code === UNIQUE_VIOLATION ? fail("alreadyDecided", 409) : fail("failed", 500);
     }
-    const [{ error: approveError }, { error: jobError }, { error: roundError }] = await Promise.all([
+    const [{ error: approveError }, { error: jobError, denied }, { error: roundError }] = await Promise.all([
       admin.from("idea_versions").update({ approved_at: new Date().toISOString() }).eq("id", version.id),
-      insertJob(admin, { idea_version_id: version.id, type: "scan", budget_usd: SCAN_BUDGET_USD }, quota.reportLanguage),
+      insertJob(admin, { idea_version_id: version.id, type: "scan", budget_usd: SCAN_BUDGET_USD }, quota.reportLanguage, userId),
       admin.from("ideas").update({ improve_rounds: idea.improve_rounds + 1 }).eq("id", ideaId),
     ]);
     if (approveError || jobError || roundError) {
@@ -218,7 +226,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
       await admin.from("idea_versions").delete().eq("id", version.id);
       if (!roundError) await admin.from("ideas").update({ improve_rounds: idea.improve_rounds }).eq("id", ideaId);
       await undoDecision(decision.id);
-      return fail("failed", 500);
+      return denied ? quotaFail(denied) : fail("failed", 500);
     }
     return Response.json({ ok: true }, { status: 201 });
   } catch (error) {
@@ -260,16 +268,15 @@ async function retryScan(
       .maybeSingle();
     if (report) return fail("alreadyDecided", 409);
 
-    const quota = await checkDailyQuota(supabase, userId, locale);
-    if (!quota.ok) {
-      return quota.error === "dailyLimit" ? fail("dailyLimit", 429, { limit: quota.limit }) : fail("failed", 500);
-    }
-    const { error } = await insertJob(
+    const quota = await checkDailyQuota(supabase, userId, "scan", locale);
+    if (!quota.ok) return quota.error === "createFailed" ? fail("failed", 500) : quotaFail(quota);
+    const { error, denied } = await insertJob(
       createAdminClient(),
       { idea_version_id: latest.id, type: "scan", budget_usd: SCAN_BUDGET_USD },
       quota.reportLanguage,
+      userId,
     );
-    if (error) return fail("failed", 500);
+    if (error) return denied ? quotaFail(denied) : fail("failed", 500);
     return Response.json({ ok: true }, { status: 201 });
   } catch (error) {
     console.error("[decision] retry failed:", JSON.stringify(describeError(error)));

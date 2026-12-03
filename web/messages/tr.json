@@ -197,7 +197,8 @@
       "invalidInput": "Fikrini en az birkaç kelimeyle yaz.",
       "defineFailed": "Fikrini şu an işleyemedik. Biraz sonra tekrar dene.",
       "invalidDefinition": "Zorunlu alanların hepsini doldur; anahtar kelimelerden en az birer tane gerekli.",
-      "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
+      "dailyLimit": "Bugünkü tarama hakkın doldu ({used}/{limit}). Yarın 00:00'da yenilenir.",
+      "globalLimit": "Sistem bugün yoğun, yarın tekrar dene.",
       "createFailed": "Fikrin kaydedilemedi. Tekrar dene."
     }
   },
@@ -341,7 +342,9 @@
         "notFound": "Rapor bulunamadı. Sayfayı yenile.",
         "alreadyDecided": "Bu rapor için zaten karar verilmiş. Sayfayı yenile.",
         "noRoundsLeft": "İyileştirme hakkın doldu (en fazla 2 tur).",
-        "dailyLimit": "Bugünkü tarama hakkını ({limit}) doldurdun. Yarın yeniden deneyebilirsin.",
+        "dailyLimit": "Bugünkü tarama hakkın doldu ({used}/{limit}). Yarın 00:00'da yenilenir.",
+        "dailyDeepLimit": "Bugünkü derin araştırma hakkın doldu ({used}/{limit}). Yarın 00:00'da yenilenir.",
+        "globalLimit": "Sistem bugün yoğun, yarın tekrar dene.",
         "improveFailed": "Değişikliğe göre yeni tanım çıkaramadık. Başka bir ifadeyle tekrar dene.",
         "failed": "Kararın kaydedilemedi. Tekrar dene.",
         "noChange": "Bu değişiklik tanımı değiştirmedi, tur harcanmadı. Daha somut bir değişiklik yaz.",
@@ -665,10 +668,11 @@
     "usage": {
       "title": "Kullanım",
       "today": "Bugünkü tarama hakkı",
+      "todayDeep": "Bugünkü derin araştırma hakkı",
       "remaining": "{remaining} / {limit}",
       "remainingAria": "Günlük {limit} hakkın {remaining} tanesi kaldı",
       "resets": "Yenilenme: {time}",
-      "resetsNote": "Haklar her gün gece yarısı (Türkiye saati) yenilenir. Taramalar, yeniden taramalar ve derin araştırmalar hakkından düşer.",
+      "resetsNote": "Haklar her gün gece yarısı (Türkiye saati) yenilenir. Ön tarama, iyileştirme ve yeniden taramalar tarama hakkından; derin araştırmalar derin araştırma hakkından düşer. Başarısız olan işler hak düşürmez.",
       "ideas": "Toplam fikir",
       "reports": "Toplam rapor"
     },
@@ -731,5 +735,10 @@
       "emailMismatch": "Yazdığın e-posta hesabının e-postasıyla aynı değil.",
       "nameTooLong": "Ad en fazla 80 karakter olabilir."
     }
+  },
+  "Quota": {
+    "remaining": "Bugün kalan: {scan} tarama, {deep} derin araştırma",
+    "unlimited": "Bu hesap günlük sınırlardan muaf.",
+    "systemBusy": "Sistem bugün yoğun, yarın tekrar dene."
   }
 }

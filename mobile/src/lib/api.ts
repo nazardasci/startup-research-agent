@@ -1,7 +1,8 @@
 import type { IdeaDefinition } from "@sra/shared";
 import type { DefineAnswer, DefineResult } from "@sra/agents";
 import { env } from "./env";
-import { postJson, shareUrl, type ApiResult, type FlowError } from "./http";
+import type { QuotaView } from "../../../web/src/lib/ideas/quota.ts";
+import { getJson, postJson, shareUrl, type ApiResult, type FlowError } from "./http";
 import { supabase } from "./supabase";
 import type { Locale } from "./translate";
 
@@ -11,7 +12,8 @@ import type { Locale } from "./translate";
 // (@sra/agents'tan sadece tip alınır; model kodu uygulamaya girmez.)
 
 export type { ApiFailure, ApiResult, FlowError } from "./http";
-export { shareUrl } from "./http";
+export type { QuotaView } from "../../../web/src/lib/ideas/quota.ts";
+export { QUOTA_ERRORS, quotaParams, shareUrl } from "./http";
 
 async function accessToken(): Promise<string | null> {
   // getSession süresi dolmak üzere olan token'ı yeniler
@@ -27,7 +29,7 @@ async function post<T, E extends string>(path: string, body: unknown, fallback: 
 
 /** Tanım adımı: metin + cevaplar -> sorular | tanım | ret gerekçesi. Günlük limit doluysa model çağrılmaz (dailyLimit). */
 export async function defineIdea(input: { locale: Locale; text: string; round: number; answers: DefineAnswer[] }) {
-  const result = await postJson<DefineResult | { status: "error"; error: FlowError; limit?: number }>(
+  const result = await postJson<DefineResult | { status: "error"; error: FlowError; used?: number; limit?: number }>(
     fetch,
     `${env.apiUrl}/api/ideas/define`,
     await accessToken(),
@@ -35,7 +37,8 @@ export async function defineIdea(input: { locale: Locale; text: string; round: n
     "defineFailed",
   );
   if (result.ok && result.data.status === "error") {
-    return { ok: false as const, code: result.data.error, ...(result.data.limit != null ? { limit: result.data.limit } : {}) };
+    const { error, used, limit } = result.data;
+    return { ok: false as const, code: error, ...(used != null ? { used } : {}), ...(limit != null ? { limit } : {}) };
   }
   return result as ApiResult<DefineResult>;
 }
@@ -48,6 +51,13 @@ export async function createIdea(definition: IdeaDefinition) {
   return result as ApiResult<{ id: string }>;
 }
 
+// ---------- Günlük kota ----------
+
+/** Bugün kalan hak (GET /api/quota; limitler sunucu env'inde). Okunamazsa null: ekran satırı gizler. */
+export async function fetchQuota(): Promise<QuotaView | null> {
+  return getJson<QuotaView>(fetch, `${env.apiUrl}/api/quota`, await accessToken());
+}
+
 // ---------- Kararlar (IdeaDetailPage.decision.errors.*) ----------
 
 export const DECISION_ERRORS = [
@@ -57,6 +67,8 @@ export const DECISION_ERRORS = [
   "alreadyDecided",
   "noRoundsLeft",
   "dailyLimit",
+  "dailyDeepLimit",
+  "globalLimit",
   "improveFailed",
   "noChange",
   "scanRunning",

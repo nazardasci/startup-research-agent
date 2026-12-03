@@ -13,6 +13,7 @@ import { flattenAnswers, setRoundAnswers, type AnswersByRound } from "@/lib/idea
 import { defineIdea, type DefineActionResult } from "@/lib/ideas/define-action";
 import DefineQuestions from "./DefineQuestions";
 import DefinitionCard from "./DefinitionCard";
+import QuotaSummary from "./QuotaSummary";
 
 // Ana paneldeki fikir akışı:
 //   metin -> (sunucuda runDefineStep) -> sorular | tanım kartı | ret gerekçesi
@@ -31,7 +32,11 @@ export type FlowError =
   | "defineFailed"
   | "invalidDefinition"
   | "dailyLimit"
+  | "globalLimit"
   | "createFailed";
+
+type ErrorState = { code: FlowError; used?: number; limit?: number };
+const QUOTA_ERRORS: readonly FlowError[] = ["dailyLimit", "globalLimit"];
 
 export default function IdeaFlow() {
   const t = useTranslations("IdeaFlow");
@@ -42,7 +47,9 @@ export default function IdeaFlow() {
   const [phase, setPhase] = useState<Phase>({ kind: "compose" });
   // Cevaplar tur bazında: aynı tur tekrar gönderilirse eklenmez, değiştirilir
   const [answersByRound, setAnswersByRound] = useState<AnswersByRound>({});
-  const [error, setError] = useState<{ code: FlowError; limit?: number } | null>(null);
+  const [error, setError] = useState<ErrorState | null>(null);
+  // Kota hatasından sonra kalan hak satırı yeniden okunur
+  const [quotaKey, setQuotaKey] = useState(0);
   const [pending, startTransition] = useTransition();
   // Butonlar istek sürerken devre dışı; ref ayrıca, React yeniden çizmeden
   // gelen çift tıklamayı/Enter'ı da engeller
@@ -62,7 +69,7 @@ export default function IdeaFlow() {
   }
 
   function handleResult(result: DefineActionResult) {
-    if (result.status === "error") return setError({ code: result.error, limit: result.limit });
+    if (result.status === "error") return showError({ code: result.error, used: result.used, limit: result.limit });
     if (result.status === "questions") {
       setPhase({ kind: "questions", round: result.round, questions: result.questions });
     } else if (result.status === "definition") {
@@ -70,6 +77,11 @@ export default function IdeaFlow() {
     } else {
       setPhase({ kind: "rejected", reason: result.reason });
     }
+  }
+
+  function showError(next: ErrorState) {
+    setError(next);
+    if (QUOTA_ERRORS.includes(next.code)) setQuotaKey((key) => key + 1);
   }
 
   function define(round: number, answers: DefineAnswer[]) {
@@ -106,12 +118,12 @@ export default function IdeaFlow() {
           // Rapor dili: profildeki varsayılan rapor dili (Ayarlar > Tercihler)
           body: JSON.stringify({ definition }),
         });
-        const body = (await response.json().catch(() => ({}))) as { id?: string; error?: FlowError; limit?: number };
+        const body = (await response.json().catch(() => ({}))) as { id?: string; error?: FlowError; used?: number; limit?: number };
         if (response.ok && body.id) {
           router.push(`/ideas/${body.id}`);
           return;
         }
-        setError({ code: body.error ?? "createFailed", limit: body.limit });
+        showError({ code: body.error ?? "createFailed", used: body.used, limit: body.limit });
       } catch {
         setError({ code: "createFailed" });
       }
@@ -120,7 +132,7 @@ export default function IdeaFlow() {
 
   const errorAlert = error && (
     <Alert variant="destructive">
-      <AlertDescription>{t(`errors.${error.code}`, { limit: error.limit ?? 0 })}</AlertDescription>
+      <AlertDescription>{t(`errors.${error.code}`, { used: error.used ?? error.limit ?? 0, limit: error.limit ?? 0 })}</AlertDescription>
     </Alert>
   );
 
@@ -191,9 +203,12 @@ export default function IdeaFlow() {
           className="min-h-36 resize-y rounded-b-none border-0 bg-transparent px-5 py-4 text-base leading-7 focus-visible:ring-0 md:text-base"
         />
         <div className="flex flex-col gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p id="idea-hint" className="text-sm text-muted-foreground">
-            {t("composer.hint")}
-          </p>
+          <div className="flex flex-col gap-1">
+            <p id="idea-hint" className="text-sm text-muted-foreground">
+              {t("composer.hint")}
+            </p>
+            <QuotaSummary refreshKey={quotaKey} />
+          </div>
           <Button type="submit" size="lg" className="h-10 px-5" disabled={pending} aria-disabled={pending}>
             {pending && <Spinner />}
             {pending ? t("composer.pending") : t("composer.submit")}

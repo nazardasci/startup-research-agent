@@ -1,11 +1,23 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfDayIso } from "@/lib/ideas/day";
-import { isDailyLimitReached } from "@/lib/ideas/decision";
+import {
+  countUsage,
+  evaluateQuota,
+  quotaConfigFromEnv,
+  quotaStatus,
+  type JobKind,
+  type QuotaDenied,
+  type QuotaJob,
+  type QuotaStatus,
+  type QuotaUsage,
+} from "@/lib/ideas/quota";
 import { triggerWorker } from "@/lib/server/trigger-worker";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // İş (jobs) açmanın ortak kuralları: /api/ideas (ilk tarama) ve
-// /api/ideas/[id]/decision (iyileştirme taraması, derin araştırma).
+// /api/ideas/[id]/decision (iyileştirme taraması, yeniden tarama, derin araştırma).
+// Günlük kota kuralları: lib/ideas/quota.ts.
 
 // Her işin maliyet üst sınırı (CLAUDE.md kural 4). Servisler ücretsiz katmanda;
 // worker harcamayı liste fiyatlarıyla tahmin eder (packages/agents/src/cost.ts).
@@ -21,36 +33,104 @@ export type Locale = "tr" | "en";
 export type Quota =
   | { ok: true; reportLanguage: Locale }
   | { ok: false; error: "createFailed" }
-  | { ok: false; error: "dailyLimit"; limit: number };
+  | ({ ok: false } & QuotaDenied);
+
+type JobRow = {
+  type: string;
+  status: string;
+  created_at: string;
+  idea_versions: { ideas: { user_id: string } | { user_id: string }[] | null } | { ideas: unknown }[] | null;
+};
+
+const one = <T>(value: T | T[] | null | undefined): T | undefined => (Array.isArray(value) ? value[0] : (value ?? undefined));
 
 /**
- * Günlük limit: bugün (Europe/Istanbul) açılan iş sayısı < profiles.daily_report_limit.
- * RLS sayesinde sadece kullanıcının kendi işleri sayılır. Rapor dili: istekteki
- * arayüz dili, yoksa profildeki varsayılan.
+ * Bugünkü (Europe/Istanbul), başarısız olmamış işlerin hepsi, sahipleriyle.
+ * Kullanıcının jobs'ı sadece kendi işleriyle görebildiği için global sayım service
+ * role ister. Günde en fazla SRA_GLOBAL_DAILY_JOB_LIMIT kadar satır döner.
  */
-export async function checkDailyQuota(supabase: SupabaseClient, userId: string, locale?: Locale): Promise<Quota> {
-  const [{ data: profile, error: profileError }, { count, error: countError }] = await Promise.all([
-    supabase.from("profiles").select("daily_report_limit, report_language").eq("id", userId).single(),
-    supabase.from("jobs").select("id", { count: "exact", head: true }).gte("created_at", startOfDayIso(new Date())),
-  ]);
-  if (profileError || countError || count === null || !profile) return { ok: false, error: "createFailed" };
-  if (isDailyLimitReached(count, profile.daily_report_limit)) return { ok: false, error: "dailyLimit", limit: profile.daily_report_limit };
-  return { ok: true, reportLanguage: locale ?? (profile.report_language === "en" ? "en" : "tr") };
+async function loadUsage(admin: SupabaseClient, userId: string, now: Date): Promise<QuotaUsage> {
+  const { data, error } = await admin
+    .from("jobs")
+    .select("type, status, created_at, idea_versions ( ideas ( user_id ) )")
+    .gte("created_at", startOfDayIso(now))
+    .neq("status", "failed");
+  if (error || !data) throw new Error(`jobs sayılamadı: ${error?.message}`);
+  const jobs: QuotaJob[] = (data as JobRow[]).map((row) => {
+    const version = one(row.idea_versions) as { ideas: unknown } | undefined;
+    const idea = one(version?.ideas as { user_id: string } | { user_id: string }[] | null);
+    return { type: row.type, status: row.status, created_at: row.created_at, user_id: idea?.user_id ?? "" };
+  });
+  return countUsage(jobs, userId, now);
+}
+
+/**
+ * Ön kontrol (model çağrısı, karar ve kayıtlardan ÖNCE): kullanıcı bugün `kind`
+ * türünde yeni bir iş açabilir mi. Asıl kontrol insertJob içinde tekrarlanır.
+ * Rapor dili: istekteki arayüz dili, yoksa profildeki varsayılan.
+ */
+export async function checkDailyQuota(
+  supabase: SupabaseClient,
+  userId: string,
+  kind: JobKind,
+  locale?: Locale,
+  now = new Date(),
+): Promise<Quota> {
+  try {
+    const [{ data: profile, error: profileError }, usage] = await Promise.all([
+      supabase.from("profiles").select("report_language").eq("id", userId).single(),
+      loadUsage(createAdminClient(), userId, now),
+    ]);
+    if (profileError || !profile) return { ok: false, error: "createFailed" };
+    const decision = evaluateQuota(kind, usage, userId, quotaConfigFromEnv(process.env));
+    if (!decision.ok) return decision;
+    return { ok: true, reportLanguage: locale ?? (profile.report_language === "en" ? "en" : "tr") };
+  } catch (error) {
+    console.error("[quota]", error instanceof Error ? error.message : String(error));
+    return { ok: false, error: "createFailed" };
+  }
+}
+
+/** Arayüz için kalan hak (web: fikir girişi ve Ayarlar; mobil: GET /api/quota). */
+export async function getQuotaStatus(userId: string, now = new Date()): Promise<QuotaStatus> {
+  const usage = await loadUsage(createAdminClient(), userId, now);
+  return quotaStatus(usage, userId, quotaConfigFromEnv(process.env));
 }
 
 export type NewJob = {
   idea_version_id: string;
-  type: "scan" | "deep";
+  type: JobKind;
   budget_usd: number;
+};
+
+export type InsertJobResult = {
+  error: { message: string; code?: string } | null;
+  /** Kota doluysa iş eklenmedi (error da dolu): rota 429 ve quotaDeniedBody döner */
+  denied: QuotaDenied | null;
 };
 
 /**
  * İşi service role ile kuyruğa ekler (kullanıcının jobs'a yazma izni yok).
- * Kuyruğa iş yazan TEK yer burasıdır: başarılı eklemeden sonra GitHub Actions
- * worker'ı yanıt gönderildikten sonra tetiklenir (env yoksa atlanır). Rota sonradan
- * işi geri alsa bile zarar yok: worker boş kuyruğu görüp çıkar.
+ * Kuyruğa iş yazan TEK yer burasıdır, bu yüzden günlük kota da burada son kez
+ * kontrol edilir (web ve mobil aynı kurala tabi). Başarılı eklemeden sonra GitHub
+ * Actions worker'ı yanıt gönderildikten sonra tetiklenir (env yoksa atlanır). Rota
+ * sonradan işi geri alsa bile zarar yok: worker boş kuyruğu görüp çıkar.
  */
-export async function insertJob(admin: SupabaseClient, job: NewJob, reportLanguage: Locale) {
+export async function insertJob(
+  admin: SupabaseClient,
+  job: NewJob,
+  reportLanguage: Locale,
+  userId: string,
+): Promise<InsertJobResult> {
+  let usage: QuotaUsage;
+  try {
+    usage = await loadUsage(admin, userId, new Date());
+  } catch (error) {
+    return { error: { message: error instanceof Error ? error.message : String(error) }, denied: null };
+  }
+  const decision = evaluateQuota(job.type, usage, userId, quotaConfigFromEnv(process.env));
+  if (!decision.ok) return { error: { message: `quota: ${decision.error}` }, denied: decision };
+
   const row = { ...job, status: "queued" };
   let result = await admin.from("jobs").insert({ ...row, report_language: reportLanguage });
   // jobs.report_language migration'ı (20261115000001) henüz uygulanmadıysa
@@ -60,5 +140,5 @@ export async function insertJob(admin: SupabaseClient, job: NewJob, reportLangua
     result = await admin.from("jobs").insert(row);
   }
   if (!result.error) triggerWorker();
-  return result;
+  return { error: result.error, denied: null };
 }

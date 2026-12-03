@@ -2,14 +2,23 @@
 // Hata kodları web ile aynı (IdeaFlow.errors.*, IdeaDetailPage.decision.errors.*);
 // sunucuya hiç ulaşılamazsa "unreachable".
 
-export type FlowError = "unauthorized" | "invalidInput" | "defineFailed" | "invalidDefinition" | "dailyLimit" | "createFailed";
+export type FlowError = "unauthorized" | "invalidInput" | "defineFailed" | "invalidDefinition" | "dailyLimit" | "globalLimit" | "createFailed";
 
 /** unreachable: sunucuya hiç ulaşılamadı (yanlış IP, web kapalı, farklı ağ) */
-export type ApiFailure<E extends string = FlowError> = { code: E | "unauthorized" | "unreachable"; limit?: number };
+/** used / limit: günlük kota hatalarında (dailyLimit, dailyDeepLimit) mesajdaki "(3/3)" */
+export type ApiFailure<E extends string = FlowError> = { code: E | "unauthorized" | "unreachable"; used?: number; limit?: number };
 
 export type ApiResult<T, E extends string = FlowError> = { ok: true; data: T } | ({ ok: false } & ApiFailure<E>);
 
-export const FLOW_ERRORS = ["unauthorized", "invalidInput", "defineFailed", "invalidDefinition", "dailyLimit", "createFailed"] as const;
+export const FLOW_ERRORS = ["unauthorized", "invalidInput", "defineFailed", "invalidDefinition", "dailyLimit", "globalLimit", "createFailed"] as const;
+
+/** Günlük kota hataları: tekrar denemenin anlamı yok, yarın yenilenir */
+export const QUOTA_ERRORS: readonly string[] = ["dailyLimit", "dailyDeepLimit", "globalLimit"];
+
+/** Çeviri parametreleri: eski sunucu sadece limit gönderirse used = limit */
+export function quotaParams(failure: { used?: number; limit?: number }) {
+  return { used: failure.used ?? failure.limit ?? 0, limit: failure.limit ?? 0 };
+}
 
 export type Fetch = typeof fetch;
 
@@ -37,7 +46,24 @@ export async function postJson<T, E extends string = FlowError>(
   const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (response.ok && json) return { ok: true, data: json as T };
   const code = typeof json?.error === "string" && codes.includes(json.error) ? (json.error as E) : fallback;
-  return { ok: false, code, ...(typeof json?.limit === "number" ? { limit: json.limit } : {}) };
+  return {
+    ok: false,
+    code,
+    ...(typeof json?.used === "number" ? { used: json.used } : {}),
+    ...(typeof json?.limit === "number" ? { limit: json.limit } : {}),
+  };
+}
+
+/** GET + Bearer; hata ya da ağ sorununda null (saf; test edilir). */
+export async function getJson<T>(fetcher: Fetch, url: string, token: string | null): Promise<T | null> {
+  if (!token) return null;
+  try {
+    const response = await fetcher(url, { headers: { authorization: `Bearer ${token}` } });
+    if (!response.ok) return null;
+    return ((await response.json().catch(() => null)) as T | null) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 

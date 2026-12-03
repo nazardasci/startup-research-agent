@@ -5,6 +5,8 @@ import PageHeader from "@/components/app/PageHeader";
 import Loading from "@/components/Loading";
 import SettingsView from "@/components/settings/SettingsView";
 import { fetchAccountOverview, fetchShareLinks } from "@/lib/account/queries";
+import { getQuotaStatus } from "@/lib/ideas/jobs";
+import { quotaView, type QuotaView } from "@/lib/ideas/quota";
 import { requireUser } from "@/lib/auth/user";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +28,21 @@ async function Settings() {
   const user = await requireUser();
   const locale = (await getLocale()) === "en" ? "en" : "tr";
   const supabase = await createClient();
-  const [overview, shares] = await Promise.all([fetchAccountOverview(supabase, user.id), fetchShareLinks(supabase, locale)]);
-  return <SettingsView overview={overview} shares={shares} email={user.email} />;
+  const [overview, shares, quota] = await Promise.all([
+    fetchAccountOverview(supabase, user.id),
+    fetchShareLinks(supabase, locale),
+    loadQuota(user.id),
+  ]);
+  return <SettingsView overview={overview} quota={quota} shares={shares} email={user.email} />;
+}
+
+/** Kalan günlük hak (sunucu env'indeki limitlerle); okunamazsa bölüm sadece toplamları gösterir */
+async function loadQuota(userId: string): Promise<QuotaView | null> {
+  try {
+    const now = new Date();
+    return quotaView(await getQuotaStatus(userId, now), now);
+  } catch (error) {
+    console.error("[settings] quota:", error instanceof Error ? error.message : String(error));
+    return null;
+  }
 }

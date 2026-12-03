@@ -7,7 +7,7 @@ import { flattenAnswers, setRoundAnswers, type AnswersByRound } from "../../../.
 import DefineQuestions from "@/components/DefineQuestions";
 import DefinitionForm from "@/components/DefinitionForm";
 import { Body, Button, Heading, Loading, Notice } from "@/components/ui";
-import { createIdea, defineIdea, type ApiFailure } from "@/lib/api";
+import { createIdea, defineIdea, QUOTA_ERRORS, quotaParams, type ApiFailure } from "@/lib/api";
 import { env } from "@/lib/env";
 import { useI18n } from "@/lib/i18n";
 import { colors, radius, space } from "@/lib/theme";
@@ -106,11 +106,12 @@ export default function NewIdea() {
   const errorText = (failure: ApiFailure) =>
     failure.code === "unreachable"
       ? t("Mobile.flow.unreachable", { url: env.apiUrl })
-      : t(`IdeaFlow.errors.${failure.code}`, { limit: failure.limit ?? 0 });
+      : t(`IdeaFlow.errors.${failure.code}`, quotaParams(failure));
+  const quotaError = error ? QUOTA_ERRORS.includes(error.code) : false;
 
   const errorNotice = error && (
     <View style={styles.errorBox} accessibilityRole="alert">
-      {error.code === "dailyLimit" && <Heading style={styles.errorTitle}>{t("Mobile.flow.dailyLimitTitle")}</Heading>}
+      {quotaError && <Heading style={styles.errorTitle}>{t("Mobile.flow.dailyLimitTitle")}</Heading>}
       <Notice tone="error">{errorText(error)}</Notice>
     </View>
   );
@@ -157,11 +158,11 @@ export default function NewIdea() {
       </View>
     );
   } else {
-    // Günlük limit doluysa tekrar denemenin anlamı yok (model zaten çağrılmadı)
+    // Günlük kota doluysa tekrar denemenin anlamı yok (model zaten çağrılmadı)
     body = (
       <View style={styles.errorBox}>
-        {error?.code !== "dailyLimit" && <Button label={t("Mobile.retry")} onPress={retry} loading={pending} />}
-        <Button variant={error?.code === "dailyLimit" ? "secondary" : "ghost"} label={t("IdeaFlow.startOver")} onPress={startOver} disabled={pending} />
+        {!quotaError && <Button label={t("Mobile.retry")} onPress={retry} loading={pending} />}
+        <Button variant={quotaError ? "secondary" : "ghost"} label={t("IdeaFlow.startOver")} onPress={startOver} disabled={pending} />
       </View>
     );
   }

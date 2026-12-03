@@ -37,6 +37,8 @@ const ERROR_CODES = [
   "alreadyDecided",
   "noRoundsLeft",
   "dailyLimit",
+  "dailyDeepLimit",
+  "globalLimit",
   "improveFailed",
   "noChange",
   "scanRunning",
@@ -63,7 +65,7 @@ export default function DecisionPanel({
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("idle");
   const [pending, setPending] = useState<DecisionChoice | null>(null);
-  const [error, setError] = useState<{ code: ErrorCode; limit?: number } | null>(null);
+  const [error, setError] = useState<{ code: ErrorCode; used?: number; limit?: number } | null>(null);
   const [selected, setSelected] = useState<string>(reasons.length ? "0" : CUSTOM);
   const [custom, setCustom] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -93,9 +95,9 @@ export default function DecisionPanel({
         router.refresh();
         return; // sayfa yenilenince bu panel kaybolur
       }
-      const body = (await response.json().catch(() => null)) as { error?: string; limit?: number } | null;
+      const body = (await response.json().catch(() => null)) as { error?: string; used?: number; limit?: number } | null;
       const code = ERROR_CODES.find((c) => c === body?.error) ?? "failed";
-      setError({ code, limit: body?.limit });
+      setError({ code, used: body?.used, limit: body?.limit });
     } catch {
       setError({ code: "failed" });
     }
@@ -105,7 +107,7 @@ export default function DecisionPanel({
   const errorAlert = error && (
     <Alert variant="destructive">
       <CircleXIcon />
-      <AlertDescription>{t(`errors.${error.code}`, { limit: error.limit ?? 0 })}</AlertDescription>
+      <AlertDescription>{t(`errors.${error.code}`, { used: error.used ?? error.limit ?? 0, limit: error.limit ?? 0 })}</AlertDescription>
     </Alert>
   );
   const option =
@@ -257,7 +259,7 @@ export function RetryScan({ ideaId }: { ideaId: string }) {
   const locale = useLocale();
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ code: ErrorCode; limit?: number } | null>(null);
+  const [error, setError] = useState<{ code: ErrorCode; used?: number; limit?: number } | null>(null);
 
   async function retry() {
     setPending(true);
@@ -272,8 +274,8 @@ export function RetryScan({ ideaId }: { ideaId: string }) {
         router.refresh();
         return;
       }
-      const body = (await response.json().catch(() => null)) as { error?: string; limit?: number } | null;
-      setError({ code: ERROR_CODES.find((c) => c === body?.error) ?? "failed", limit: body?.limit });
+      const body = (await response.json().catch(() => null)) as { error?: string; used?: number; limit?: number } | null;
+      setError({ code: ERROR_CODES.find((c) => c === body?.error) ?? "failed", used: body?.used, limit: body?.limit });
     } catch {
       setError({ code: "failed" });
     }
@@ -289,7 +291,7 @@ export function RetryScan({ ideaId }: { ideaId: string }) {
       {error && (
         <Alert variant="destructive">
           <CircleXIcon />
-          <AlertDescription>{t(`errors.${error.code}`, { limit: error.limit ?? 0 })}</AlertDescription>
+          <AlertDescription>{t(`errors.${error.code}`, { used: error.used ?? error.limit ?? 0, limit: error.limit ?? 0 })}</AlertDescription>
         </Alert>
       )}
       <Button variant="outline" size="lg" disabled={pending} onClick={() => void retry()}>
