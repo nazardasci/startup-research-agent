@@ -26,6 +26,8 @@ import {
   type SwotQuadrantId,
 } from "@sra/shared";
 import en from "../../../messages/en.json";
+import es from "../../../messages/es.json";
+import ru from "../../../messages/ru.json";
 import tr from "../../../messages/tr.json";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 import { reportHighlights } from "@/lib/reports/highlights";
@@ -44,7 +46,8 @@ import { getScoreBand, type ScoreBand } from "@/lib/score";
 // Etiketler raporun dilinde (tr.json / en.json), metinler rapordan aynen; yeni
 // sayı üretilmez. Türkçe karakterler için Noto Sans TTF gömülür (public/fonts).
 
-const MESSAGES = { tr, en } as const;
+// es/ru: sadece mobilin ve PDF'in kullandığı alanlar (web arayüzü tr/en, bkz. i18n/routing.ts)
+const MESSAGES = { tr, en, es, ru } as const;
 type Locale = keyof typeof MESSAGES;
 
 const INK = "#111827";

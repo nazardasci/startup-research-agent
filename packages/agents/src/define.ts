@@ -6,6 +6,7 @@ import {
   type IdeaDefinition,
   type IdeaStage,
 } from "@sra/shared";
+import type { ReportLanguage } from "@sra/shared";
 import { getModel, type AgentModel } from "./models.ts";
 
 // Tanım adımı: kullanıcının serbest metninden IdeaDefinition çıkarır.
@@ -20,7 +21,8 @@ import { getModel, type AgentModel } from "./models.ts";
 // Kararı model verir ama sınırları kod uygular: soru sayısı, tur sayısı,
 // sadece eksik alanlar için soru ve son şema doğrulaması.
 
-export type DefineLocale = "tr" | "en";
+/** Fikir tanımının ve raporun dili (mobil es/ru da seçebilir) */
+export type DefineLocale = ReportLanguage;
 
 export const MAX_QUESTIONS = 5;
 export const MAX_ROUNDS = 2;
@@ -105,18 +107,22 @@ const isAskableField = (value: string): value is AskableField =>
   (ASKABLE_FIELDS as readonly string[]).includes(value);
 export type DefineModelOutput = z.infer<typeof ModelOutputSchema>;
 
-const LANGUAGE_NAME: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE_NAME: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 // Bilgi yoksa uydurulmaz (CLAUDE.md kural 5): alan bu metinle işaretlenir,
 // kullanıcı düzenlenebilir kartta doldurur.
 export const NOT_SPECIFIED: Record<DefineLocale, string> = {
   tr: "Belirtilmedi",
   en: "Not specified",
+  es: "No especificado",
+  ru: "Не указано",
 };
 
 const STAGE_ASSUMPTION: Record<DefineLocale, string> = {
   tr: "Aşama belirtilmedi; 'fikir' aşaması varsayıldı.",
   en: "Stage was not specified; assumed to be the idea stage.",
+  es: "No se indicó la etapa; se asumió la etapa de idea.",
+  ru: "Стадия не указана; принята стадия идеи.",
 };
 
 function systemPrompt(locale: DefineLocale, finalRound: boolean): string {

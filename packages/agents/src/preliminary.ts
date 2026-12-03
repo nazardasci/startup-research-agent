@@ -57,7 +57,7 @@ const AGENT_FOR_CRITERION: Partial<Record<Criterion, AgentName>> = {
   funding: "grants",
 };
 
-const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 const MESSAGES = {
   tr: {
@@ -73,6 +73,20 @@ const MESSAGES = {
     badRecommendation: "The recommendation was invalid; 'improve' was used.",
     competitorsFromTable: "Competitors were taken directly from the competitor table.",
     languageMismatch: "Some texts may not be in English (a rewrite was attempted).",
+  },
+  es: {
+    droppedSentences: (n: number) => `Se eliminaron ${n} frase(s) con cifras que no aparecen en los hallazgos de los agentes.`,
+    scoreFallback: (c: string) => `La puntuación de "${c}" no era válida; se usó la del agente de análisis.`,
+    badRecommendation: "La recomendación no era válida; se usó «mejorar».",
+    competitorsFromTable: "Los competidores se tomaron directamente de la tabla de competidores.",
+    languageMismatch: "Es posible que algunos textos no estén en español (se intentó reescribirlos).",
+  },
+  ru: {
+    droppedSentences: (n: number) => `Удалено предложений с числами, которых нет в выводах агентов: ${n}.`,
+    scoreFallback: (c: string) => `Оценка «${c}» была некорректной; использована оценка агента анализа.`,
+    badRecommendation: "Рекомендация была некорректной; использовано «доработать».",
+    competitorsFromTable: "Конкуренты взяты напрямую из таблицы конкурентов.",
+    languageMismatch: "Часть текста может быть написана не на русском (была попытка переписать).",
   },
 } as const;
 

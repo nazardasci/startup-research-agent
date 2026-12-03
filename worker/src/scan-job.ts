@@ -1,3 +1,4 @@
+import type { ReportLanguage } from "@sra/shared";
 import {
   describeError,
   estimateCostUsd,
@@ -33,7 +34,7 @@ import {
   type Source,
 } from "@sra/shared";
 import type { Logger } from "./log.ts";
-import { round4, type JobFinish, type JobRow, type JobStore, type RunStatus } from "./store.ts";
+import { pickReportLanguage, round4, type JobFinish, type JobRow, type JobStore, type RunStatus } from "./store.ts";
 
 // Hızlı tarama işi: 4 ajan, aynı anda en fazla scanConcurrency (SRA_SCAN_CONCURRENCY,
 // varsayılan 2; Groq dakikalık token sınırı). SRA_AGENT_MODELS ile ajanlar farklı
@@ -219,7 +220,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
     return { status: "failed", error: "Fikir tanımı geçersiz", spent_usd: startingSpent };
   }
   const definition = parsed.data;
-  const locale = context.locale === "en" ? "en" : "tr";
+  const locale = pickReportLanguage(context.locale, null);
   if (mode === "deep" && !deps.runFull) {
     return { status: "failed", error: "Detaylı rapor ajanı tanımlı değil", spent_usd: startingSpent };
   }
@@ -432,7 +433,7 @@ function mainModel(
 export type PreliminaryStepInput = {
   job: Pick<JobRow, "id" | "idea_version_id">;
   definition: IdeaDefinition;
-  locale: "tr" | "en";
+  locale: ReportLanguage;
   outputs: AgentOutput[];
   missing: AgentName[];
   budget: number;

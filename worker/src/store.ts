@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isReportLanguage, type ReportLanguage } from "@sra/shared";
 import type { ScoreResult } from "@sra/agents";
 import {
   AgentOutputSchema,
@@ -102,8 +103,9 @@ export interface JobStore {
  * İşin rapor dili: önce işe kaydedilen dil (fikrin girildiği arayüz dili),
  * yoksa kullanıcının profilindeki varsayılan, o da yoksa Türkçe.
  */
-export function pickReportLanguage(jobLanguage: string | null | undefined, profileLanguage: string | null | undefined) {
-  for (const lang of [jobLanguage, profileLanguage]) if (lang === "tr" || lang === "en") return lang;
+/** İşin dili (tr/en/es/ru), yoksa profilinki (tr/en), o da yoksa tr */
+export function pickReportLanguage(jobLanguage: string | null | undefined, profileLanguage: string | null | undefined): ReportLanguage {
+  for (const lang of [jobLanguage, profileLanguage]) if (isReportLanguage(lang)) return lang;
   return "tr";
 }
 

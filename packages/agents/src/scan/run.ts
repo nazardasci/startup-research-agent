@@ -99,6 +99,32 @@ const MESSAGES = {
     noFindings: "No findings were supported by the sources.",
     languageMismatch: "Some texts may not be in English (a rewrite was attempted).",
   },
+  es: {
+    searchFailed: (q: string) => `La búsqueda falló: "${q}"`,
+    noSources: "No se encontraron fuentes.",
+    droppedNoSource: (n: number) => `Se descartaron ${n} hallazgo(s) por no tener fuente.`,
+    droppedUnverified: (n: number) => `Se descartaron ${n} hallazgo(s) porque sus cifras no estaban en la fuente.`,
+    droppedRows: (n: number) => `Se descartaron ${n} fila(s) de la tabla por tener una fuente no válida.`,
+    clearedValues: (n: number) => `Se dejaron vacíos ${n} valor(es) (precio, fecha, cifra, URL) que no aparecen en la fuente.`,
+    scoreAdjusted: "La puntuación se ajustó al rango 1-5.",
+    scoreSources: "Las fuentes de la puntuación no eran válidas; se usaron las de los hallazgos.",
+    noScore: "No se pudo dar una puntuación con fuentes.",
+    noFindings: "Las fuentes no respaldaron ningún hallazgo.",
+    languageMismatch: "Es posible que algunos textos no estén en español (se intentó reescribirlos).",
+  },
+  ru: {
+    searchFailed: (q: string) => `Поиск не удался: «${q}»`,
+    noSources: "Источники не найдены.",
+    droppedNoSource: (n: number) => `Отброшено выводов без источника: ${n}.`,
+    droppedUnverified: (n: number) => `Отброшено выводов, чьих чисел нет в источнике: ${n}.`,
+    droppedRows: (n: number) => `Отброшено строк таблицы с некорректным источником: ${n}.`,
+    clearedValues: (n: number) => `Оставлено пустыми значений (цена, дата, число, ссылка), которых нет в источнике: ${n}.`,
+    scoreAdjusted: "Оценка приведена к диапазону 1–5.",
+    scoreSources: "Источники оценки были некорректными; использованы источники выводов.",
+    noScore: "Не удалось дать оценку с источниками.",
+    noFindings: "Источники не подтвердили ни одного вывода.",
+    languageMismatch: "Часть текста может быть написана не на русском (была попытка переписать).",
+  },
 } as const;
 
 // ---------- Modelden beklenen çıktı ----------
@@ -130,7 +156,7 @@ export type ScanModelOutput = {
   confidence: string;
 };
 
-const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName): string {
   const { task, rowFields } = agentTask(spec.agent, mode);

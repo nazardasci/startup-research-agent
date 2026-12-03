@@ -1,3 +1,4 @@
+import { ReportLanguageSchema } from "@sra/shared";
 import { describeError } from "@sra/agents";
 import { z } from "zod";
 import { ensureTranslation } from "@/lib/reports/translation";
@@ -10,7 +11,8 @@ import { createRequestClient } from "@/lib/supabase/request";
 
 export const maxDuration = 300;
 
-const BodySchema = z.object({ locale: z.enum(["tr", "en"]) });
+// Web tr/en gönderir; mobil arayüzü es/ru ise o dili (rapor o dile çevrilir)
+const BodySchema = z.object({ locale: ReportLanguageSchema });
 
 export async function POST(request: Request, ctx: RouteContext<"/api/reports/[id]/translate">) {
   const { id } = await ctx.params;

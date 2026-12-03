@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createRequestClient } from "@/lib/supabase/request";
 import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 import { quotaDeniedBody } from "@/lib/ideas/quota";
+import { JobLocaleSchema } from "@/lib/ideas/report-language";
 
 // POST /api/ideas: onaylanan fikir tanımından kayıtları oluşturur.
 //   1. ideas          (kullanıcının oturumuyla, RLS ile)
@@ -13,9 +14,9 @@ import { quotaDeniedBody } from "@/lib/ideas/quota";
 // doluysa 429 { error: "dailyLimit", used, limit } ya da { error: "globalLimit" }.
 // Hata kodları IdeaFlow.errors.* çeviri anahtarlarıdır.
 
-// locale (isteğe bağlı): işin rapor dili. Web ve mobil göndermez; o zaman
-// profiles.report_language (Ayarlar > Tercihler > Varsayılan rapor dili) kullanılır.
-const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: z.enum(["tr", "en"]).optional() });
+// locale (isteğe bağlı): işin rapor dili (tr/en/es/ru). Web göndermez; mobil sadece
+// arayüzü es/ru ise gönderir. Yoksa profiles.report_language (Ayarlar > Varsayılan rapor dili).
+const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: JobLocaleSchema });
 
 type ErrorCode = "unauthorized" | "invalidDefinition" | "createFailed";
 

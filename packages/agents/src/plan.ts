@@ -69,7 +69,7 @@ export type PlanResult = {
   searches: number;
 };
 
-const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 const MESSAGES = {
   tr: {
@@ -85,6 +85,20 @@ const MESSAGES = {
     fewInstitutions: (n: number) => `Only ${n} institution(s) could be found with sources.`,
     dropped: (n: number) => `${n} plan item(s) with numbers not found in the findings were dropped.`,
     flagged: (n: number) => `${n} sentence(s) in the added sections were flagged by the source check.`,
+  },
+  es: {
+    roadmapFailed: "No se pudo elaborar el plan de implementación.",
+    contactsFailed: "No se pudo elaborar la sección de contactos.",
+    fewInstitutions: (n: number) => `Solo se encontraron ${n} institución(es) con fuentes.`,
+    dropped: (n: number) => `Se eliminaron ${n} punto(s) del plan con cifras que no aparecen en los hallazgos.`,
+    flagged: (n: number) => `La verificación de fuentes marcó ${n} frase(s) en las secciones añadidas.`,
+  },
+  ru: {
+    roadmapFailed: "Не удалось составить план внедрения.",
+    contactsFailed: "Не удалось составить раздел контактов.",
+    fewInstitutions: (n: number) => `Найдено организаций с источниками: всего ${n}.`,
+    dropped: (n: number) => `Удалено пунктов плана с числами, которых нет в выводах: ${n}.`,
+    flagged: (n: number) => `Проверка источников отметила предложений в добавленных разделах: ${n}.`,
   },
 } as const;
 

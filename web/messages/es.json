@@ -1,0 +1,672 @@
+{
+  "Brand": {
+    "name": "Startup Research Agent"
+  },
+  "Common": {
+    "loading": "Cargando…"
+  },
+  "AppStatus": {
+    "error": {
+      "title": "Algo salió mal",
+      "description": "No pudimos cargar esta página. Vuelve a intentarlo en un momento.",
+      "retry": "Reintentar",
+      "home": "Volver al panel"
+    },
+    "notFound": {
+      "title": "Página no encontrada",
+      "description": "La idea o el informe que buscas no existe o no es tuyo.",
+      "home": "Volver al panel",
+      "reports": "Ir a los informes"
+    }
+  },
+  "Auth": {
+    "signOut": "Cerrar sesión",
+    "fields": {
+      "name": "Nombre completo",
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "passwordHint": "Al menos 8 caracteres.",
+      "namePlaceholder": "Lucía García",
+      "emailPlaceholder": "tu@ejemplo.com"
+    },
+    "login": {
+      "title": "Iniciar sesión",
+      "submit": "Iniciar sesión",
+      "pending": "Iniciando sesión…",
+      "noAccount": "¿No tienes cuenta?",
+      "signupLink": "Regístrate",
+      "description": "Retoma tus ideas e informes donde los dejaste."
+    },
+    "signup": {
+      "title": "Crear cuenta",
+      "submit": "Crear cuenta",
+      "pending": "Creando la cuenta…",
+      "haveAccount": "¿Ya tienes cuenta?",
+      "loginLink": "Inicia sesión",
+      "checkEmailTitle": "Revisa tu correo",
+      "checkEmail": "Enviamos un enlace de confirmación a {email}. Ábrelo para activar tu cuenta.",
+      "description": "Crea tu cuenta y escribe tu primera idea."
+    },
+    "confirmError": {
+      "title": "Enlace no válido",
+      "description": "El enlace de confirmación no es válido o ha caducado. Prueba a iniciar sesión o a registrarte de nuevo.",
+      "backToLogin": "Volver a iniciar sesión"
+    },
+    "errors": {
+      "invalidEmail": "Escribe un correo electrónico válido.",
+      "passwordRequired": "Escribe tu contraseña.",
+      "passwordTooShort": "La contraseña debe tener al menos 8 caracteres.",
+      "passwordTooLong": "La contraseña puede tener como máximo 72 caracteres.",
+      "nameRequired": "Escribe tu nombre.",
+      "nameTooLong": "El nombre puede tener como máximo 100 caracteres.",
+      "invalidCredentials": "El correo o la contraseña no son correctos.",
+      "emailNotConfirmed": "Aún no has confirmado tu correo. Revisa tu bandeja de entrada.",
+      "userExists": "Ya existe una cuenta con este correo.",
+      "weakPassword": "La contraseña es demasiado débil. Elige una más larga o más compleja.",
+      "rateLimited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+      "unknown": "Algo salió mal. Vuelve a intentarlo.",
+      "samePassword": "La nueva contraseña no puede ser igual a la actual."
+    }
+  },
+  "Dashboard": {
+    "greeting": "Hola, {name}",
+    "greetingNoName": "Hola",
+    "intro": "Describe tu idea en unas frases; los agentes analizarán el mercado, la competencia, las patentes y las ayudas.",
+    "recent": {
+      "title": "Informes recientes",
+      "empty": "Tus informes aparecerán aquí cuando escribas tu primera idea.",
+      "loadError": "No pudimos cargar tus informes. Prueba a actualizar la página.",
+      "untitled": "Idea sin título",
+      "noScore": "Sin puntuación",
+      "kind": {
+        "preliminary": "Informe preliminar",
+        "full": "Informe detallado"
+      }
+    }
+  },
+  "ReportsPage": {
+    "title": "Informes",
+    "description": "Tus informes preliminares y detallados, del más reciente al más antiguo."
+  },
+  "Quota": {
+    "remaining": "Te quedan hoy: {scan, plural, one {# análisis} other {# análisis}} y {deep, plural, one {# investigación a fondo} other {# investigaciones a fondo}}",
+    "unlimited": "Esta cuenta no tiene límites diarios.",
+    "systemBusy": "Hoy el sistema está saturado. Vuelve a intentarlo mañana."
+  },
+  "Score": {
+    "label": "Puntuación de viabilidad",
+    "value": "{score}/{max}",
+    "aria": "Puntuación de viabilidad {score}/{max}, {band}",
+    "bands": {
+      "good": "Buena",
+      "medium": "Media",
+      "weak": "Débil"
+    }
+  },
+  "ReportTranslation": {
+    "translating": "Traduciendo el informe al español…",
+    "translatingBody": "Este informe se escribió en otro idioma. La traducción puede tardar uno o dos minutos; se guarda, así que la próxima vez no tendrás que esperar.",
+    "failed": "No se pudo traducir el informe; se muestra en su idioma original.",
+    "retry": "Traducir de nuevo"
+  },
+  "IdeaFlow": {
+    "composer": {
+      "label": "Escribe una idea nueva",
+      "placeholder": "Escribe una idea nueva: ¿qué problema resuelves y para quién?",
+      "hint": "Bastan unas frases; te preguntaremos lo que falte.",
+      "submit": "Investigar",
+      "pending": "Revisando tu idea…"
+    },
+    "questions": {
+      "title": "Aclaremos algunas cosas",
+      "intro": "Las necesitamos para que la investigación sea precisa. Si no sabes alguna respuesta, puedes dejarla en blanco.",
+      "round": "Ronda {round} de {max}",
+      "placeholder": "Tu respuesta breve",
+      "otherPlaceholder": "O escribe tu propia respuesta",
+      "submit": "Continuar",
+      "pending": "Procesando tus respuestas…"
+    },
+    "definition": {
+      "title": "La definición de tu idea",
+      "intro": "Los agentes investigarán a partir de esta definición. Corrige lo que haga falta y empieza el análisis.",
+      "missingNote": "Esto no estaba en tu texto; si lo completas, la investigación será más precisa.",
+      "keywordsHint": "Sepáralas con comas.",
+      "assumptionsHint": "Una suposición por línea.",
+      "submit": "Confirmar y empezar el análisis",
+      "pending": "Guardando…"
+    },
+    "rejected": {
+      "title": "No podemos investigar esta solicitud"
+    },
+    "startOver": "Empezar de nuevo",
+    "optional": "(opcional)",
+    "fields": {
+      "title": "Nombre de la idea",
+      "problem": "Problema",
+      "target_customer": "Cliente objetivo",
+      "solution": "Solución",
+      "value_proposition": "Propuesta de valor",
+      "sector": "Sector",
+      "geography": "Mercado / región",
+      "revenue_model": "Modelo de ingresos",
+      "stage": "Etapa",
+      "keywords_tr": "Palabras clave en turco",
+      "keywords_en": "Palabras clave en inglés",
+      "technology": "Tecnología",
+      "team_resources": "Equipo y recursos",
+      "assumptions": "Suposiciones"
+    },
+    "stages": {
+      "idea": "Idea",
+      "prototype": "Prototipo",
+      "mvp": "MVP",
+      "selling": "En venta"
+    },
+    "errors": {
+      "unauthorized": "Tu sesión ha caducado. Actualiza la página y vuelve a iniciar sesión.",
+      "invalidInput": "Describe tu idea con al menos unas palabras.",
+      "defineFailed": "Ahora mismo no pudimos procesar tu idea. Vuelve a intentarlo en un momento.",
+      "invalidDefinition": "Completa todos los campos obligatorios; hace falta al menos una palabra clave en cada idioma.",
+      "dailyLimit": "Ya usaste todos los análisis de hoy ({used}/{limit}). Se renuevan mañana a las 00:00 (hora de Turquía).",
+      "globalLimit": "Hoy el sistema está saturado. Vuelve a intentarlo mañana.",
+      "createFailed": "No pudimos guardar tu idea. Vuelve a intentarlo."
+    }
+  },
+  "SettingsPage": {
+    "title": "Ajustes",
+    "description": "Tu perfil, preferencias, uso, seguridad y datos.",
+    "loadError": "No se pudieron cargar los ajustes. Actualiza la página.",
+    "profile": {
+      "title": "Perfil",
+      "name": "Nombre visible",
+      "namePlaceholder": "Tu nombre",
+      "nameHint": "Aparece en el saludo y en el menú. Si lo dejas vacío, se muestra tu correo.",
+      "email": "Correo electrónico",
+      "emailHint": "El correo electrónico no se puede cambiar.",
+      "createdAt": "Cuenta creada",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Tu perfil se guardó."
+    },
+    "preferences": {
+      "title": "Preferencias",
+      "uiLanguage": "Idioma de la interfaz",
+      "uiLanguageHint": "Los menús, botones y mensajes se muestran en este idioma.",
+      "reportLanguage": "Idioma predeterminado de los informes",
+      "reportLanguageHint": "Los informes de tus ideas nuevas se escriben en este idioma. Si no coincide con el idioma de la interfaz, el informe se traduce al abrirlo.",
+      "languages": {
+        "tr": "Turco",
+        "en": "Inglés"
+      },
+      "saved": "Tu preferencia se guardó."
+    },
+    "usage": {
+      "title": "Uso",
+      "today": "Análisis de hoy",
+      "todayDeep": "Investigación a fondo de hoy",
+      "remaining": "{remaining} / {limit}",
+      "remainingAria": "Te quedan {remaining} de tus {limit} usos diarios",
+      "resets": "Se renueva: {time}",
+      "resetsNote": "Los límites se renuevan cada día a medianoche (hora de Turquía). El análisis inicial, las mejoras y los nuevos análisis gastan un análisis; la investigación a fondo gasta una investigación a fondo. Los trabajos fallidos no cuentan.",
+      "ideas": "Ideas en total",
+      "reports": "Informes en total"
+    },
+    "security": {
+      "title": "Seguridad",
+      "password": "Cambiar la contraseña",
+      "passwordBody": "Por seguridad, primero comprobamos tu contraseña actual.",
+      "currentPassword": "Contraseña actual",
+      "newPassword": "Nueva contraseña",
+      "newPasswordHint": "Al menos 8 caracteres.",
+      "change": "Cambiar la contraseña",
+      "changing": "Cambiando…",
+      "changed": "Tu contraseña se cambió.",
+      "signOutAll": "Cerrar sesión en todos los dispositivos",
+      "signOutAllBody": "Cierra la sesión en todos los navegadores y teléfonos donde tengas la cuenta abierta, incluido este.",
+      "signOutAllConfirm": "¿Cerrar sesión en todos los dispositivos?",
+      "signOutAllYes": "Sí, cerrar sesión",
+      "signingOut": "Cerrando sesión…"
+    },
+    "shares": {
+      "title": "Mis enlaces compartidos",
+      "description": "Enlaces activos que creaste para tus informes detallados. Un enlace revocado deja de funcionar al instante.",
+      "empty": "No tienes enlaces compartidos activos.",
+      "expires": "Caduca: {date}",
+      "createdAt": "Creado: {date}",
+      "views": "{count, plural, =0 {Sin visitas} one {# visita} other {# visitas}}",
+      "revoke": "Revocar",
+      "revokeAria": "Revocar el enlace de {title}",
+      "revoking": "Revocando…",
+      "openReport": "Abrir el informe",
+      "untitled": "Informe sin título"
+    },
+    "data": {
+      "title": "Datos",
+      "export": "Descargar mis datos",
+      "exportBody": "Tus ideas, versiones, informes, decisiones y enlaces compartidos se descargan en un único archivo JSON.",
+      "exporting": "Preparando…",
+      "deleteTitle": "Eliminar mi cuenta",
+      "deleteBody": "Tu cuenta, todas tus ideas, informes, PDF y enlaces compartidos se eliminan para siempre.",
+      "deleteWarning": "No se puede deshacer. Quizá quieras descargar tus datos antes.",
+      "deleteStart": "Eliminar mi cuenta",
+      "deleteConfirmTitle": "¿Seguro que quieres eliminar tu cuenta?",
+      "deleteConfirmLabel": "Para confirmar, escribe tu correo: {email}",
+      "deleteConfirm": "Eliminar mi cuenta para siempre",
+      "deleting": "Eliminando…",
+      "cancel": "Cancelar",
+      "deleted": "Tu cuenta se eliminó."
+    },
+    "errors": {
+      "unauthorized": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+      "failed": "Algo salió mal. Vuelve a intentarlo.",
+      "invalidInput": "Revisa los datos.",
+      "wrongPassword": "La contraseña actual no es correcta.",
+      "samePassword": "La nueva contraseña no puede ser igual a la actual.",
+      "weakPassword": "Esta contraseña es demasiado débil. Elige una más larga y difícil de adivinar.",
+      "rateLimited": "Demasiados intentos. Espera un poco y vuelve a intentarlo.",
+      "passwordRequired": "Escribe tu contraseña actual.",
+      "passwordTooShort": "La nueva contraseña debe tener al menos 8 caracteres.",
+      "passwordTooLong": "La nueva contraseña puede tener como máximo 72 caracteres.",
+      "emailMismatch": "El correo que escribiste no coincide con el de tu cuenta.",
+      "nameTooLong": "El nombre puede tener como máximo 80 caracteres."
+    }
+  },
+  "IdeaDetailPage": {
+    "title": "Detalles de la idea",
+    "createdAt": "Creada: {date}",
+    "version": "Versión {number} de la definición",
+    "jobType": {
+      "scan": "Análisis rápido",
+      "deep": "Investigación a fondo"
+    },
+    "jobStatus": {
+      "queued": "En cola",
+      "running": "En curso",
+      "done": "Terminado",
+      "partial": "Terminado en parte",
+      "failed": "Fallido"
+    },
+    "jobBody": {
+      "queued": "Tu análisis está en cola. Verás el progreso aquí en cuanto empiecen los agentes.",
+      "running": "Los agentes están investigando el mercado, la competencia, las patentes y las ayudas; después llega el informe preliminar.",
+      "done": "El análisis y el informe preliminar están listos.",
+      "partial": "Parte del análisis se completó; las secciones que faltan se indican en el informe.",
+      "failed": "No se pudo completar el análisis. Puedes volver a enviar tu idea."
+    },
+    "empty": {
+      "title": "Esta idea aún no tiene análisis",
+      "body": "Escribe tu idea en el panel y pulsa Investigar; seguirás el análisis desde aquí.",
+      "action": "Escribir una idea nueva"
+    },
+    "progress": {
+      "agents": {
+        "market": "Mercado",
+        "competitors": "Competencia",
+        "patents": "Patentes",
+        "grants": "Ayudas"
+      },
+      "runStatus": {
+        "waiting": "En espera",
+        "running": "En curso",
+        "done": "Terminado",
+        "partial": "Parcial",
+        "failed": "Fallido"
+      },
+      "elapsed": "Tiempo transcurrido",
+      "notStarted": "Sin empezar",
+      "durationSeconds": "{seconds} s",
+      "durationMinutes": "{minutes} min {seconds} s",
+      "duration": "Duración",
+      "findings": "Hallazgos",
+      "noValue": "—",
+      "summary": "Resumen",
+      "sources": "Fuentes",
+      "opensInNewTab": "(se abre en una pestaña nueva)",
+      "runPartial": "Algunas búsquedas no se completaron; el informe se preparó con los hallazgos disponibles.",
+      "runFailed": "Este agente no pudo dar resultados.",
+      "runEmpty": "No se encontraron hallazgos con fuentes.",
+      "jobPartial": "Algunas búsquedas no se completaron; el informe se preparó con los hallazgos disponibles.",
+      "jobFailed": "No se pudo completar el análisis. Puedes volver a enviar tu idea.",
+      "live": "En directo",
+      "polling": "Se actualiza cada 3 segundos",
+      "pollingError": "Ahora mismo no podemos ver el estado; lo seguimos intentando.",
+      "reportPending": "Los agentes terminaron; el agente principal está escribiendo el informe preliminar…",
+      "reportMissing": "No se pudo generar un informe preliminar para este análisis.",
+      "agentsHeading": "Agentes",
+      "jobPartialNoReport": "Algunas búsquedas no se completaron; no se pudo preparar el informe preliminar.",
+      "openFullReport": "Abrir el informe detallado",
+      "fullReportPending": "Los agentes terminaron; el agente principal está escribiendo el informe detallado…",
+      "fullReportMissing": "No se pudo generar un informe detallado para esta investigación.",
+      "jobFailedDeep": "No se pudo completar la investigación a fondo."
+    },
+    "report": {
+      "title": "Informe preliminar",
+      "scoreNote": "El agente principal propuso la puntuación de cada criterio a partir de los hallazgos con fuentes de los agentes de análisis; el total lo calculó el código con pesos fijos.",
+      "summary": "Resumen",
+      "missingAgents": "Agentes sin resultados: {agents}. Estas secciones solo están evaluadas en parte.",
+      "agents": {
+        "market": "Mercado",
+        "competitors": "Competencia",
+        "patents": "Patentes",
+        "grants": "Ayudas"
+      },
+      "flags": "Alertas",
+      "noFlags": "No hay alertas de riesgo destacables.",
+      "flag": {
+        "saturated_market": "Mercado saturado",
+        "patent_conflict": "Conflicto de patentes",
+        "regulatory": "Riesgo regulatorio",
+        "small_market": "Mercado pequeño",
+        "low_evidence": "Poca evidencia"
+      },
+      "competitors": "Primeros competidores",
+      "criteria": "Desglose por criterios",
+      "criterion": {
+        "market": "Mercado",
+        "competition": "Competencia",
+        "differentiation": "Diferenciación",
+        "patent_risk": "Riesgo de patentes",
+        "funding": "Financiación y ayudas",
+        "feasibility": "Viabilidad"
+      },
+      "criterionValue": "{value}/{max}",
+      "weight": "Peso {weight}",
+      "sources": "Fuentes",
+      "recommendation": "Recomendación",
+      "choice": {
+        "reject": "Descartar",
+        "improve": "Mejorar",
+        "accept": "Aceptar"
+      },
+      "opensInNewTab": "(se abre en una pestaña nueva)"
+    },
+    "decision": {
+      "title": "Tu decisión",
+      "reject": "Descartar",
+      "improve": "Mejorar",
+      "accept": "Aceptar",
+      "roundsLeft": "{count, plural, one {Te queda # ronda de mejora.} other {Te quedan # rondas de mejora.}}",
+      "noRoundsLeft": "Ya usaste las dos rondas de mejora. Puedes aceptar o descartar esta versión.",
+      "rejectConfirm": "La idea se archivará y tu decisión quedará guardada para este informe. ¿Seguro?",
+      "rejectYes": "Sí, descartar",
+      "cancel": "Cancelar",
+      "improveLegend": "Elige una sugerencia de giro o escribe tu propio cambio. Cada sugerencia muestra el criterio relacionado y su justificación en el informe.",
+      "customOption": "Mi propio cambio",
+      "customLabel": "¿Qué debería cambiar en la idea?",
+      "customPlaceholder": "Por ejemplo: centrarme solo en los estudiantes de mi universidad",
+      "improveNote": "La definición se actualiza con este cambio y empieza un nuevo análisis rápido. Rondas restantes: {count}.",
+      "improveSubmit": "Empezar el nuevo análisis",
+      "improving": "Actualizando la definición…",
+      "acceptedTitle": "Estamos preparando el informe detallado.",
+      "acceptedBody": "La investigación a fondo está en cola; la verás aquí cuando esté lista.",
+      "rejectedNote": "Descartaste esta idea; se ha archivado.",
+      "decidedNote": "Ya tomaste una decisión sobre este informe.",
+      "errors": {
+        "unauthorized": "Tu sesión ha caducado. Actualiza la página y vuelve a iniciar sesión.",
+        "invalidInput": "Describe el cambio con al menos unas palabras.",
+        "notFound": "No encontramos el informe. Actualiza la página.",
+        "alreadyDecided": "Ya se tomó una decisión sobre este informe. Actualiza la página.",
+        "noRoundsLeft": "Ya usaste todas las rondas de mejora (2 como máximo).",
+        "dailyLimit": "Ya usaste todos los análisis de hoy ({used}/{limit}). Se renuevan mañana a las 00:00 (hora de Turquía).",
+        "dailyDeepLimit": "Ya usaste la investigación a fondo de hoy ({used}/{limit}). Se renueva mañana a las 00:00 (hora de Turquía).",
+        "globalLimit": "Hoy el sistema está saturado. Vuelve a intentarlo mañana.",
+        "improveFailed": "No pudimos crear una definición nueva con este cambio. Prueba a expresarlo de otra forma.",
+        "failed": "No pudimos guardar tu decisión. Vuelve a intentarlo.",
+        "noChange": "Este cambio no modificó la definición, así que no se gastó ninguna ronda. Prueba con un cambio más concreto.",
+        "scanRunning": "Ya hay un análisis en curso para esta versión. Actualiza la página."
+      },
+      "acceptedReadyTitle": "Aceptaste esta idea.",
+      "acceptedReadyBody": "El informe detallado está listo; ábrelo con el botón de arriba.",
+      "improveTitle": "Mejorar la idea",
+      "pivotLinked": "Criterio relacionado: {criterion} ({value}/5)",
+      "pivotWeakest": "No está ligada a un criterio concreto. El criterio más débil del informe: {criterion} ({value}/5)",
+      "retryTitle": "Este análisis no generó un informe.",
+      "retryBody": "Puedes volver a analizar esta versión. Cuenta para tu límite diario, pero no gasta una ronda de mejora.",
+      "retry": "Repetir el análisis"
+    },
+    "jobBodyDeep": {
+      "queued": "La investigación a fondo está en cola. Verás el progreso aquí en cuanto empiecen los agentes.",
+      "running": "Los agentes están investigando a fondo el mercado, la competencia, las patentes y las ayudas; después llega el informe detallado.",
+      "done": "La investigación a fondo y el informe detallado están listos.",
+      "partial": "Parte de la investigación a fondo se completó; las secciones que faltan se indican en el informe.",
+      "failed": "No se pudo completar la investigación a fondo."
+    },
+    "versions": {
+      "title": "Historial de versiones",
+      "tabs": "Versiones de la idea",
+      "tab": "v{number}",
+      "score": "Puntuación",
+      "band": "Nivel",
+      "decision": "Decisión",
+      "noScore": "Sin puntuación",
+      "noBand": "Ninguno",
+      "change": "Cambio solicitado",
+      "definition": "Ver la definición",
+      "noDefinition": "No se pudo leer la definición de esta versión.",
+      "empty": "Sin especificar",
+      "noDecision": "Aún sin decisión",
+      "scanning": "Análisis en curso",
+      "noReport": "No se generó informe",
+      "choice": {
+        "reject": "Descartada",
+        "improve": "Mejorada",
+        "accept": "Aceptada"
+      },
+      "date": "Fecha"
+    },
+    "compare": {
+      "title": "Comparación v{from} → v{to}",
+      "total": "Puntuación total",
+      "criteria": "Por criterio",
+      "up": "sube {value}",
+      "down": "baja {value}",
+      "same": "Sin cambios",
+      "flagsAdded": "Alertas nuevas",
+      "flagsRemoved": "Alertas eliminadas",
+      "noFlagChange": "Las alertas no cambiaron.",
+      "pivot": "Resumen del giro",
+      "changes": "Qué cambió en la definición",
+      "noChanges": "Los campos de la definición no cambiaron.",
+      "before": "Antes",
+      "after": "Después",
+      "empty": "Sin especificar",
+      "evidenceNote": "En al menos uno de estos informes algún agente no dio resultados. Parte de la diferencia de puntuación puede deberse a la falta de evidencia y no al cambio en la idea."
+    }
+  },
+  "ReportPage": {
+    "title": "Informe detallado",
+    "meta": "{idea} · {date}",
+    "back": "Volver a la idea",
+    "toc": "Contenido",
+    "sections": {
+      "executive_summary": "Resumen ejecutivo",
+      "market": "Análisis de mercado",
+      "competitors": "Análisis de la competencia",
+      "patents": "Patentes y riesgo de propiedad intelectual",
+      "grants": "Ayudas y opciones de financiación",
+      "score": "Puntuación de viabilidad",
+      "risks": "Riesgos",
+      "recommendations": "Recomendaciones y próximos pasos",
+      "roadmap": "Plan de implementación / hoja de ruta",
+      "contacts": "A quién contactar",
+      "canvas": "Lienzo del modelo de negocio",
+      "swot": "Análisis DAFO"
+    },
+    "bibliography": "Referencias",
+    "noText": "No se pudo redactar texto con fuentes para esta sección.",
+    "flag": {
+      "unsourced_number": "Esta frase contiene una cifra pero no cita ninguna fuente.",
+      "unknown_source": "Esta frase cita una fuente que no existe."
+    },
+    "flaggedNote": "{count, plural, =0 {La verificación de fuentes no marcó ninguna frase.} one {La verificación de fuentes marcó # frase; se muestra en gris con un icono de advertencia.} other {La verificación de fuentes marcó # frases; se muestran en gris con un icono de advertencia.}}",
+    "sourceRef": "Fuente {id}",
+    "missingAgents": "Agentes sin resultados: {agents}. Estas secciones solo están evaluadas en parte.",
+    "agents": {
+      "market": "Mercado",
+      "competitors": "Competencia",
+      "patents": "Patentes",
+      "grants": "Ayudas"
+    },
+    "table": {
+      "name": "Nombre",
+      "product": "Producto",
+      "price": "Precio",
+      "pricingModel": "Modelo de precios",
+      "difference": "Diferencia",
+      "program": "Programa",
+      "amount": "Apoyo",
+      "deadline": "Plazo",
+      "title": "Patente",
+      "patentNumber": "Número",
+      "owner": "Titular",
+      "relevance": "Relevancia",
+      "criterion": "Criterio",
+      "value": "Puntuación",
+      "weight": "Peso",
+      "points": "Puntos",
+      "rationale": "Justificación",
+      "source": "Fuente"
+    },
+    "notFound": "No encontrado",
+    "notStated": "No indicado",
+    "verifyDate": "Fecha por comprobar",
+    "noCompetitors": "Las fuentes no muestran competidores.",
+    "noGrants": "Las fuentes no muestran ningún programa adecuado.",
+    "noPatents": "Las fuentes no muestran patentes relacionadas.",
+    "criterion": {
+      "market": "Mercado",
+      "competition": "Competencia",
+      "differentiation": "Diferenciación",
+      "patent_risk": "Riesgo de patentes",
+      "funding": "Financiación y ayudas",
+      "feasibility": "Viabilidad"
+    },
+    "criterionValue": "{value}/5",
+    "formula": "Puntuación = Σ peso × (puntuación del criterio − 1) / 4 × 100 = {sum} = {total}",
+    "formulaNote": "El agente principal propuso las puntuaciones de los criterios (1-5) a partir de los hallazgos con fuentes de la investigación a fondo; el total lo calculó el código con esta fórmula.",
+    "total": "Total",
+    "accessed": "Consultado: {date}",
+    "opensInNewTab": "(se abre en una pestaña nueva)",
+    "pdf": {
+      "download": "Descargar PDF",
+      "preparing": "Preparando el PDF…",
+      "error": "No se pudo preparar el PDF. Vuelve a intentarlo."
+    },
+    "pdfDoc": {
+      "cover": "Informe de viabilidad",
+      "date": "Fecha: {date}",
+      "flaggedLegend": "Las frases en gris que empiezan por [!] fueron marcadas por la verificación de fuentes."
+    },
+    "plan": {
+      "phase": {
+        "mvp": "Validación del MVP",
+        "pilot": "Piloto",
+        "growth": "Crecimiento"
+      },
+      "period": {
+        "mvp": "Meses 0-3",
+        "pilot": "Meses 3-6",
+        "growth": "Meses 6-12"
+      },
+      "goal": "Objetivo",
+      "tasks": "Tareas",
+      "metrics": "Métricas de éxito",
+      "metricsNote": "Las cifras son objetivos, no resultados de la investigación.",
+      "team": "Equipo / funciones",
+      "risks": "Riesgos",
+      "budget": "Presupuesto",
+      "noBudget": "No hay datos para estimarlo",
+      "grants": "Programas de apoyo adecuados",
+      "deadline": "Plazo: {date}",
+      "noDeadline": "Plazo no indicado",
+      "mvpFeatures": "Funciones imprescindibles del MVP",
+      "deferred": "Aplazado a propósito",
+      "institutions": "Instituciones",
+      "institutionsNote": "Las instituciones se encontraron con búsquedas web; consulta su web para ver la información actualizada antes de presentar una solicitud.",
+      "noInstitutions": "No se encontraron instituciones con fuentes.",
+      "institutionType": {
+        "technopark": "Parque tecnológico",
+        "tto": "Oficina de transferencia tecnológica",
+        "incubator": "Incubadora",
+        "kosgeb": "KOSGEB",
+        "angel_network": "Red de inversores ángel",
+        "association": "Asociación sectorial",
+        "public_body": "Ayuntamiento / organismo público",
+        "other": "Otro"
+      },
+      "table": {
+        "name": "Institución",
+        "type": "Tipo",
+        "why": "Por qué importa",
+        "phase": "Fase"
+      },
+      "roles": "Perfiles para entrevistar",
+      "rolesNote": "Perfiles objetivo para las 10 primeras entrevistas con clientes y expertos. No se recogen datos personales; la búsqueda en LinkedIn se abre con tu propia cuenta.",
+      "linkedin": "Buscar «{role}» en LinkedIn",
+      "questions": "5 preguntas para la entrevista",
+      "message": "Plantilla del primer mensaje",
+      "messageNote": "Personaliza las partes entre [corchetes].",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar",
+      "noOfficialSite": "No se encontró la web oficial"
+    },
+    "strategy": {
+      "canvasNote": "Lean Canvas: los elementos salen de los hallazgos. Los elementos atenuados con la etiqueta «Suposición» tienen poca evidencia; valídalos en las entrevistas.",
+      "swotNote": "Las oportunidades y amenazas se basan, siempre que es posible, en los hallazgos de mercado, competencia, patentes y ayudas.",
+      "assumption": "Suposición",
+      "assumptionHint": "Poca evidencia: una suposición por validar",
+      "empty": "No hay hallazgos para esta casilla.",
+      "box": {
+        "problem": "Problema",
+        "customer_segments": "Segmentos de clientes",
+        "unique_value_proposition": "Propuesta de valor única",
+        "solution": "Solución",
+        "channels": "Canales",
+        "revenue_streams": "Fuentes de ingresos",
+        "cost_structure": "Estructura de costes",
+        "key_metrics": "Métricas clave",
+        "unfair_advantage": "Ventaja diferencial"
+      },
+      "quadrant": {
+        "strengths": "Fortalezas",
+        "weaknesses": "Debilidades",
+        "opportunities": "Oportunidades",
+        "threats": "Amenazas"
+      },
+      "internal": "Internas",
+      "external": "Externas"
+    },
+    "share": {
+      "button": "Compartir",
+      "title": "Enlace para compartir",
+      "description": "Crea un enlace de solo lectura que se abre sin iniciar sesión. Quien tenga el enlace puede ver el informe y el PDF; tu cuenta y tu correo no se muestran.",
+      "duration": "Válido durante",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "create": "Crear enlace",
+      "creating": "Creando…",
+      "created": "Tu enlace está listo. Solo se muestra ahora; cópialo y guárdalo.",
+      "linkLabel": "Enlace para compartir",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar",
+      "active": "Enlaces activos",
+      "none": "No hay enlaces activos.",
+      "createdAt": "Creado: {date}",
+      "expiresAt": "Caduca: {date}",
+      "views": "{count, plural, =0 {Sin visitas} one {# visita} other {# visitas}}",
+      "revoke": "Revocar",
+      "revoking": "Revocando…",
+      "error": "Algo salió mal. Vuelve a intentarlo.",
+      "close": "Cerrar",
+      "loading": "Cargando enlaces…"
+    },
+    "backToTop": "Volver arriba",
+    "hero": {
+      "toolbar": "Acciones del informe",
+      "verdict": "Recomendación",
+      "risks": "Principales riesgos",
+      "findings": "Hallazgos clave"
+    }
+  }
+}

@@ -72,3 +72,26 @@ test("doğru dildeyse tek çağrı; yanlış dildeyse aynı model bir kez yenide
   assert.equal(result.rewritten, "failed");
   assert.equal(stubborn.prompts.length, 2, "en fazla bir yeniden yazma");
 });
+
+// es/ru raporlar (mobil arayüz İspanyolca/Rusça). Metinler ÖRNEKTİR.
+const ES = "El mercado global de libros de texto usados está creciendo y los estudiantes lo ven como una opción más barata en la región.";
+const RU = "Мировой рынок подержанных учебников растёт, и студенты считают его более дешёвым вариантом в своём регионе.";
+
+test("dil tahmini: İspanyolca ve Rusça; yanlış dil yakalanır", () => {
+  assert.equal(detectLanguage([ES]).language, "es");
+  assert.equal(detectLanguage([RU]).language, "ru");
+  // Rusça metinde Latin harfli ürün adı geçmesi dili değiştirmez
+  assert.equal(detectLanguage([`${RU} Платформы Chegg и VitalSource уже есть.`]).language, "ru");
+  assert.equal(isWrongLanguage([EN], "es"), true);
+  assert.equal(isWrongLanguage([TR], "ru"), true);
+  assert.equal(isWrongLanguage([ES], "es"), false);
+  assert.equal(isWrongLanguage([RU], "ru"), false);
+  // Önceki dillerin tahmini bozulmadı
+  assert.equal(detectLanguage([TR]).language, "tr");
+  assert.equal(detectLanguage([EN]).language, "en");
+});
+
+test("dil talimatı: İspanyolca ve Rusça", () => {
+  assert.match(languageInstruction("es"), /ONLY in Spanish/);
+  assert.match(languageInstruction("ru"), /ONLY in Russian/);
+});

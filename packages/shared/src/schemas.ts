@@ -135,7 +135,15 @@ export const ReportFlagSchema = z.enum([
   "low_evidence",
 ]);
 export const RecommendationSchema = z.enum(["reject", "improve", "accept"]);
-export const ReportLanguageSchema = z.enum(["tr", "en"]);
+/**
+ * Raporun (işin) dili. Web arayüzü sadece tr/en (next-intl routing); mobil uygulama
+ * es/ru da seçebilir, o dilde açılan işlerin ajan ve rapor metinleri o dilde yazılır.
+ */
+export const REPORT_LANGUAGES = ["tr", "en", "es", "ru"] as const;
+export const ReportLanguageSchema = z.enum(REPORT_LANGUAGES);
+export type ReportLanguage = z.infer<typeof ReportLanguageSchema>;
+export const isReportLanguage = (value: unknown): value is ReportLanguage =>
+  typeof value === "string" && (REPORT_LANGUAGES as readonly string[]).includes(value);
 
 export const ReportCompetitorSchema = z.object({
   name: text(),

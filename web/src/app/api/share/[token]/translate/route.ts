@@ -1,3 +1,4 @@
+import { ReportLanguageSchema } from "@sra/shared";
 import { describeError } from "@sra/agents";
 import { z } from "zod";
 import { ensureTranslation } from "@/lib/reports/translation";
@@ -10,7 +11,8 @@ import { resolveShare } from "@/lib/share/report";
 
 export const maxDuration = 300;
 
-const BodySchema = z.object({ locale: z.enum(["tr", "en"]) });
+// Web tr/en gönderir; mobil arayüzü es/ru ise o dili (rapor o dile çevrilir)
+const BodySchema = z.object({ locale: ReportLanguageSchema });
 
 export async function POST(request: Request, ctx: RouteContext<"/api/share/[token]/translate">) {
   if (!allowShareRequest(request.headers)) return Response.json({ error: "rateLimited" }, { status: 429 });
