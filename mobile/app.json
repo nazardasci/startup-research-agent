@@ -2,7 +2,7 @@
   "expo": {
     "name": "Startup Research Agent",
     "slug": "startup-research-agent",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "scheme": "sra",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,6 +12,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.nazardasci.sra",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0B1220",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -29,7 +31,20 @@
       "expo-secure-store",
       "expo-localization",
       "expo-font",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B1220",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0B1220"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

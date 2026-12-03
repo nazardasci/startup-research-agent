@@ -74,3 +74,10 @@ Expo Go sadece kendi içindeki yerel (native) modülleri çalıştırır. Yerel 
 
 - Metro ayarı gerekmez: SDK 52+ npm workspaces'ı kendisi tanır (`metro.config.js` yok). Paketler kökte kurulur.
 - `react` ve `react-native` monorepoda **tek kopya** olmalı. Web de React 19.3.0 kullanıyor. Sürüm yükseltirken `npm why react-native` ile kontrol edin.
+
+## Android APK (EAS Build)
+
+- Profil: `eas.json` içindeki `preview` (`buildType: "apk"`, `distribution: "internal"`, `environment: "preview"`). Paket adı `com.nazardasci.sra`, sürüm `app.json`'dan (`appVersionSource: "local"`): yeni APK'da `android.versionCode`'u bir artırın.
+- `EXPO_PUBLIC_API_URL` canlı site olarak `eas.json`'da sabit. `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` EAS'e `eas env:set --environment preview --visibility plaintext` ile bir kez verilir (`.env` git'e girmediği için EAS'e yüklenmez). Bunlar zaten public değerlerdir; secret / AI anahtarları mobil uygulamaya hiçbir şekilde verilmez.
+- Derleme (`mobile/` içinde): `npx eas-cli@latest build -p android --profile preview`
+- İkonlar ve splash `node mobile/scripts/generate-icons.mjs` ile web'deki beyin çiziminden üretilir.
