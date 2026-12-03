@@ -173,9 +173,9 @@ const styles = StyleSheet.create({
   danger: { color: colors.danger },
   center: { textAlign: "center" },
   button: {
-    minHeight: TOUCH,
-    borderRadius: radius.sm,
-    paddingHorizontal: space.lg,
+    minHeight: 48,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.xl,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

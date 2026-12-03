@@ -1,5 +1,5 @@
 import { describeError, MAX_ROUNDS, runDefineStep } from "@sra/agents";
-import { IdeaDefinitionSchema, type IdeaDefinition } from "@sra/shared";
+import { IdeaDefinitionSchema, ReportLanguageSchema, type IdeaDefinition } from "@sra/shared";
 import { z } from "zod";
 import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type Locale } from "@/lib/ideas/jobs";
 import { MAX_IMPROVE_ROUNDS } from "@/lib/ideas/decision";
@@ -24,14 +24,14 @@ import { createRequestClient } from "@/lib/supabase/request";
 
 const BodySchema = z.discriminatedUnion("choice", [
   z.object({ choice: z.literal("reject"), reportId: z.uuid() }),
-  z.object({ choice: z.literal("accept"), reportId: z.uuid(), locale: z.enum(["tr", "en"]).optional() }),
+  z.object({ choice: z.literal("accept"), reportId: z.uuid(), locale: ReportLanguageSchema.optional() }),
   z.object({
     choice: z.literal("improve"),
     reportId: z.uuid(),
-    locale: z.enum(["tr", "en"]),
+    locale: ReportLanguageSchema,
     change: z.string().trim().min(3).max(1000),
   }),
-  z.object({ choice: z.literal("retry"), locale: z.enum(["tr", "en"]) }),
+  z.object({ choice: z.literal("retry"), locale: ReportLanguageSchema }),
 ]);
 
 export type DecisionError =
@@ -92,6 +92,40 @@ const LABELS: Record<Locale, { current: string; change: string; fields: Record<s
       stage: "Stage",
       technology: "Technology",
       team_resources: "Team and resources",
+    },
+  },
+  es: {
+    current: "Idea actual",
+    change: "Cambio que pide el usuario (actualiza la idea en consecuencia y conserva lo demás)",
+    fields: {
+      title: "Título",
+      problem: "Problema",
+      target_customer: "Cliente objetivo",
+      solution: "Solución",
+      value_proposition: "Propuesta de valor",
+      sector: "Sector",
+      geography: "Geografía",
+      revenue_model: "Modelo de ingresos",
+      stage: "Etapa",
+      technology: "Tecnología",
+      team_resources: "Equipo y recursos",
+    },
+  },
+  ru: {
+    current: "Текущая идея",
+    change: "Изменение, которое просит пользователь (обнови идею с его учётом, остальное сохрани)",
+    fields: {
+      title: "Название",
+      problem: "Проблема",
+      target_customer: "Целевой клиент",
+      solution: "Решение",
+      value_proposition: "Ценностное предложение",
+      sector: "Отрасль",
+      geography: "География",
+      revenue_model: "Модель дохода",
+      stage: "Стадия",
+      technology: "Технология",
+      team_resources: "Команда и ресурсы",
     },
   },
 };

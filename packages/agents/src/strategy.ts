@@ -51,7 +51,7 @@ export type StrategyDeps = { model?: AgentModel; signal?: AbortSignal };
 
 export type StrategyResult = { report: FullReport; errors: string[] };
 
-const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 const MESSAGES = {
   tr: {
@@ -67,6 +67,20 @@ const MESSAGES = {
     swotEmpty: "The SWOT analysis could not be produced.",
     dropped: (n: number) => `${n} canvas/SWOT item(s) with unsourced numbers were dropped.`,
     thin: (n: number) => `${n} canvas box(es) have fewer than 3 items.`,
+  },
+  es: {
+    failed: "No se pudieron elaborar el lienzo del modelo de negocio ni el DAFO.",
+    canvasEmpty: "No se pudo elaborar el lienzo del modelo de negocio.",
+    swotEmpty: "No se pudo elaborar el análisis DAFO.",
+    dropped: (n: number) => `Se eliminaron ${n} elemento(s) del lienzo/DAFO con cifras sin fuente.`,
+    thin: (n: number) => `${n} casilla(s) del lienzo tienen menos de 3 elementos.`,
+  },
+  ru: {
+    failed: "Не удалось составить канву бизнес-модели и SWOT-анализ.",
+    canvasEmpty: "Не удалось составить канву бизнес-модели.",
+    swotEmpty: "Не удалось составить SWOT-анализ.",
+    dropped: (n: number) => `Удалено элементов канвы/SWOT с числами без источника: ${n}.`,
+    thin: (n: number) => `Блоков канвы, где меньше 3 элементов: ${n}.`,
   },
 } as const;
 

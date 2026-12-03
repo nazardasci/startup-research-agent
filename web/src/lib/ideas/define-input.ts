@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { ASKABLE_FIELDS, MAX_ROUNDS, type DefineResult } from "@sra/agents";
-import { routing } from "@/i18n/routing";
+import { ReportLanguageSchema } from "@sra/shared";
 
 // Tanım adımının girdisi: web'in Server Action'ı (define-action.ts) ve mobil
 // uygulamanın kullandığı POST /api/ideas/define aynı doğrulamayı kullanır.
 
 export const DefineInputSchema = z.object({
-  // İstemciden gelir (useLocale); sadece routing.locales'teki diller geçerli
-  locale: z.string().pipe(z.enum(routing.locales)),
+  // Tanımın dili. Web useLocale (tr/en) gönderir; mobil es/ru da gönderebilir.
+  // Web arayüzünün dilleri (routing.locales) bundan bağımsızdır.
+  locale: z.string().pipe(ReportLanguageSchema),
   text: z.string().trim().min(3).max(4000),
   round: z.int().min(0).max(MAX_ROUNDS).default(0),
   answers: z

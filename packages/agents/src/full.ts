@@ -63,7 +63,7 @@ const AGENT_FOR_CRITERION: Partial<Record<Criterion, AgentName>> = {
   funding: "grants",
 };
 
-const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English" };
+const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
 const MESSAGES = {
   tr: {
@@ -79,6 +79,20 @@ const MESSAGES = {
     scoreFallback: (c: string) => `The "${c}" score was invalid; the agent's or the preliminary report's score was used.`,
     emptySection: (s: string) => `No sourced text could be produced for the "${s}" section.`,
     languageMismatch: "Some texts may not be in English (a rewrite was attempted).",
+  },
+  es: {
+    droppedSentences: (n: number) => `Se eliminaron ${n} frase(s) con cifras que no aparecen en los hallazgos de los agentes.`,
+    flagged: (n: number) => `La verificación de fuentes marcó ${n} frase(s).`,
+    scoreFallback: (c: string) => `La puntuación de "${c}" no era válida; se usó la del agente o la del informe preliminar.`,
+    emptySection: (s: string) => `No se pudo redactar texto con fuentes para la sección "${s}".`,
+    languageMismatch: "Es posible que algunos textos no estén en español (se intentó reescribirlos).",
+  },
+  ru: {
+    droppedSentences: (n: number) => `Удалено предложений с числами, которых нет в выводах агентов: ${n}.`,
+    flagged: (n: number) => `Проверка источников отметила предложений: ${n}.`,
+    scoreFallback: (c: string) => `Оценка «${c}» была некорректной; использована оценка агента или предварительного отчёта.`,
+    emptySection: (s: string) => `Для раздела «${s}» не удалось написать текст с источниками.`,
+    languageMismatch: "Часть текста может быть написана не на русском (была попытка переписать).",
   },
 } as const;
 

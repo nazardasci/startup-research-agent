@@ -109,7 +109,7 @@ export default function DecisionArea({
     <View style={styles.area}>
       <Heading style={styles.title}>{d("title")}</Heading>
       {error && !improveOpen && <Notice tone="error">{errorText(error)}</Notice>}
-      <Button label={d("accept")} icon="checkmark-circle-outline" onPress={() => void submit({ choice: "accept", reportId, locale })} loading={pending === "accept"} disabled={busy} />
+      <Text style={styles.otherLabel}>{t("Mobile.reportScreen.otherChoices")}</Text>
       <Button
         variant="secondary"
         icon="git-branch-outline"
@@ -125,6 +125,16 @@ export default function DecisionArea({
       <Body muted style={styles.small}>
         {roundsLeft > 0 ? d("roundsLeft", { count: roundsLeft }) : d("noRoundsLeft")}
       </Body>
+      {/* Kabul = derin araştırma: ekranın en altında, turkuaz ana buton */}
+      <Button
+        label={t("Mobile.reportScreen.deepResearch")}
+        icon="sparkles-outline"
+        accessibilityHint={t("Mobile.reportScreen.deepResearchHint")}
+        onPress={() => void submit({ choice: "accept", reportId, locale })}
+        loading={pending === "accept"}
+        disabled={busy}
+        style={styles.deep}
+      />
       <ImproveSheet
         visible={improveOpen}
         reasons={reasons}
@@ -276,7 +286,10 @@ export function RetryScan({ ideaId, onChanged }: { ideaId: string; onChanged: ()
 }
 
 const styles = StyleSheet.create({
-  area: { gap: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.line },
+  // Ön raporun altında ayrı kart (rapor kartlarından sonra gelir)
+  area: { gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  otherLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.muted },
+  deep: { minHeight: 56, marginTop: space.sm },
   title: { fontSize: 18, lineHeight: 26 },
   small: { fontSize: 14, lineHeight: 20 },
   sheet: { flex: 1, backgroundColor: colors.bg },

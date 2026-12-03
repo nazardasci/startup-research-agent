@@ -6,7 +6,7 @@ import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { agentModelDeps } from "./agent-models.ts";
 import { runDeepJob, runFullStep, type ScanJobDeps } from "./scan-job.ts";
-import { createSupabaseStore, loadAgentOutputs, round4, type JobFinish, type JobRow } from "./store.ts";
+import { createSupabaseStore, loadAgentOutputs, pickReportLanguage, round4, type JobFinish, type JobRow } from "./store.ts";
 
 // Geliştirme aracı: bir ön rapor için "Kabul et"i taklit eder (karar + fikir
 // accepted + deep işi) ve derin araştırmayı bu süreçte çalıştırır (iş running
@@ -81,7 +81,7 @@ async function newDeepJob(): Promise<{ job: JobRow; ideaId: string; language: st
     jobs: { report_language: string | null } | null;
   };
   const ideaId = preliminary.idea_versions.idea_id;
-  const language = preliminary.jobs?.report_language === "en" ? "en" : "tr";
+  const language = pickReportLanguage(preliminary.jobs?.report_language, null);
 
   // Kabul et: karar (raporun kararı yoksa) + fikir accepted
   const { data: decided } = await db.from("decisions").select("id").eq("report_id", preliminary.id).maybeSingle();
@@ -125,7 +125,7 @@ async function reportOnly(jobId: string): Promise<{ job: JobRow; ideaId: string;
   const job = data as JobRow & { idea_versions: { idea_id: string } };
   const context = await store.loadJobContext(job);
   const definition = IdeaDefinitionSchema.parse(context.definition);
-  const locale = context.locale === "en" ? "en" : "tr";
+  const locale = pickReportLanguage(context.locale, null);
   const { outputs, missing } = await loadAgentOutputs(db, job.id);
   const scan = await store.loadScanContext(job.idea_version_id);
   const budget = Number(job.budget_usd);

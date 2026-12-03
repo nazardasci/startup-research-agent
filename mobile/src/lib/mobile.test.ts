@@ -4,18 +4,19 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { summarize, type ReportRow } from "./report-content.ts";
-import { localeFromLanguage, lookup, translate, type Messages } from "./translate.ts";
+import { LOCALES, localeFromLanguage, lookup, pluralCategory, translate, type Locale, type Messages } from "./translate.ts";
 
 // Mobil çeviri ve rapor yardımcılarının testleri. Örnek veriler SAHTEDİR.
 
 const mobileDir = join(import.meta.dirname, "..", "..");
 const read = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Messages;
+// es/ru: İngilizce yedek OLMADAN birleştirilir; koddaki her anahtar bu dillerde de yazılmış olmalı
 const messages = Object.fromEntries(
-  (["tr", "en"] as const).map((locale) => [
+  LOCALES.map((locale) => [
     locale,
     { ...read(join(mobileDir, "..", "web", "messages", `${locale}.json`)), ...read(join(mobileDir, "messages", `${locale}.json`)) },
   ]),
-) as Record<"tr" | "en", Messages>;
+) as Record<Locale, Messages>;
 
 function leafKeys(obj: Messages, prefix = ""): string[] {
   return Object.entries(obj).flatMap(([key, value]) => {
@@ -32,10 +33,23 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-test("mobile/messages: tr ve en aynı anahtarlara sahip", () => {
-  const tr = leafKeys(read(join(mobileDir, "messages", "tr.json"))).sort();
+test("mobile/messages: 4 dil (tr, en, es, ru) aynı anahtarlara sahip", () => {
   const en = leafKeys(read(join(mobileDir, "messages", "en.json"))).sort();
-  assert.deepEqual(tr, en);
+  for (const locale of LOCALES) {
+    assert.deepEqual(leafKeys(read(join(mobileDir, "messages", `${locale}.json`))).sort(), en, locale);
+  }
+});
+
+test("web/messages es ve ru: içerdikleri her alanda İngilizceyle aynı anahtarlar, boş metin yok", () => {
+  const en = read(join(mobileDir, "..", "web", "messages", "en.json"));
+  for (const locale of ["es", "ru"] as const) {
+    const file = read(join(mobileDir, "..", "web", "messages", `${locale}.json`));
+    for (const [namespace, value] of Object.entries(file)) {
+      const expected = leafKeys(en[namespace] as Messages, namespace).sort();
+      assert.deepEqual(leafKeys(value as Messages, namespace).sort(), expected, `${locale}: ${namespace}`);
+      for (const key of expected) assert.ok(String(lookup(file, key)).trim(), `${locale}: ${key} boş`);
+    }
+  }
 });
 
 test("koddaki her t(...) anahtarı iki dilde de var", () => {
@@ -52,7 +66,7 @@ test("koddaki her t(...) anahtarı iki dilde de var", () => {
     }
   }
   assert.ok(uses.length > 30, `Çok az anahtar bulundu (${uses.length}); test kalıbı bozulmuş olabilir`);
-  const missing = (["tr", "en"] as const).flatMap((locale) =>
+  const missing = LOCALES.flatMap((locale) =>
     uses
       .filter(({ key, group }) => {
         const node = lookup(messages[locale], key);
@@ -69,6 +83,25 @@ test("çeviri: yer tutucular doldurulur, eksik anahtar kendisi döner", () => {
   assert.equal(localeFromLanguage("tr"), "tr");
   assert.equal(localeFromLanguage("de"), "en");
   assert.equal(localeFromLanguage(null), "en");
+});
+
+test("telefon dili: es ve ru desteklenir, bölge ekleri yok sayılır", () => {
+  assert.equal(localeFromLanguage("es"), "es");
+  assert.equal(localeFromLanguage("ES-mx"), "es");
+  assert.equal(localeFromLanguage("ru"), "ru");
+  assert.equal(localeFromLanguage("ru_RU"), "ru");
+  assert.equal(localeFromLanguage("uk"), "en");
+});
+
+test("Rusça çoğul: one / few / many", () => {
+  assert.deepEqual([1, 21, 2, 4, 22, 5, 11, 12, 14, 25, 0].map((n) => pluralCategory("ru", n)), [
+    "one", "one", "few", "few", "few", "many", "many", "many", "many", "many", "many",
+  ]);
+  const days = (count: number) => translate(messages.ru, "ReportPage.share.days", { count }, "ru");
+  assert.deepEqual([1, 3, 7, 21, 30].map(days), ["1 день", "3 дня", "7 дней", "21 день", "30 дней"]);
+  assert.equal(translate(messages.es, "ReportPage.share.days", { count: 1 }, "es"), "1 día");
+  assert.equal(translate(messages.es, "ReportPage.share.days", { count: 7 }, "es"), "7 días");
+  assert.equal(translate(messages.tr, "SettingsPage.shares.views", { count: 0 }, "tr"), translate(messages.tr, "SettingsPage.shares.views", { count: 0 }));
 });
 
 const row = (patch: Partial<ReportRow> = {}): ReportRow => ({

@@ -24,11 +24,13 @@ Font.registerHyphenationCallback((word) => [word]);
 
 type GlyphFont = { characterSet: number[]; glyphForCodePoint(codePoint: number): unknown };
 const primed = new WeakSet<object>();
-// Sadece Latin ve Latin Extended: bileşik harflerin tabanları bunlardır.
-// Kontrol karakterleri boşluk glifini, U+FB01 gibi hazır bağlı harfler "fi"
-// ligatürünü paylaşır; onlar önce yüklenirse satırlar sözcük ortasından kırılır.
+// Latin, Latin Extended ve Kiril (ru raporlar: "Й" = И + breve, "ё" = е + iki nokta):
+// bileşik harflerin tabanları bunlardır. Kontrol karakterleri boşluk glifini,
+// U+FB01 gibi hazır bağlı harfler "fi" ligatürünü paylaşır; onlar önce yüklenirse
+// satırlar sözcük ortasından kırılır, bu yüzden aralık dışında kalırlar.
 const isBaseLetter = (codePoint: number) =>
-  codePoint >= 0x20 && codePoint <= 0x24f && !(codePoint >= 0x7f && codePoint <= 0x9f);
+  (codePoint >= 0x20 && codePoint <= 0x24f && !(codePoint >= 0x7f && codePoint <= 0x9f)) ||
+  (codePoint >= 0x400 && codePoint <= 0x4ff);
 
 /**
  * Her PDF üretiminden önce çağrılır. fontkit glifleri önbelleğe alır: "İ" gibi

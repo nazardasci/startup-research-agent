@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FullReport, PreliminaryReport } from "@sra/shared";
-import { generateObjectInLanguage, type ReportLocale } from "./language.ts";
+import { generateObjectInLanguage, LANGUAGE_NAMES, type ReportLocale } from "./language.ts";
 import { getModel, type AgentModel } from "./models.ts";
 
 // Rapor çevirisi: rapor işin dilinde üretilir; arayüz başka dildeyse web ilk
@@ -22,7 +22,7 @@ export type TranslateResult<T> = { report: T; translated: number; kept: number }
 export const TRANSLATE_BATCH_CHARS = 3_000;
 export const TRANSLATE_MAX_OUTPUT_TOKENS = 4_000;
 
-const NAME: Record<ReportLocale, string> = { tr: "Turkish (Türkçe)", en: "English" };
+const NAME: Record<ReportLocale, string> = LANGUAGE_NAMES;
 
 const OutputSchema = z.object({ items: z.array(z.object({ id: z.string(), text: z.string() })) });
 type Output = z.infer<typeof OutputSchema>;

@@ -45,7 +45,10 @@
       "languageHint": "Your phone's language is used by default.",
       "account": "Account",
       "signedInAs": "Signed in as {email}",
-      "selected": "selected"
+      "selected": "selected",
+      "replayOnboarding": "Watch the intro again",
+      "replayHint": "Shows the app’s three-screen intro again.",
+      "reportFollowsUi": "While the app is in Spanish or Russian, new scans, improvements and deep research are written in that language too. The default here only applies to Turkish and English."
     },
     "auth": {
       "afterConfirm": "After you click the link, come back to the app and sign in.",
@@ -83,6 +86,40 @@
       "opensBrowser": "Opens in the browser",
       "expand": "Show all",
       "collapse": "Show less"
+    },
+    "brand": "Ideon",
+    "language": {
+      "title": "Choose your language",
+      "body": "The app and your new reports will use this language. You can change it any time in Settings.",
+      "continue": "Continue"
+    },
+    "onboarding": {
+      "skip": "Skip",
+      "next": "Next",
+      "start": "Get started",
+      "progress": "{current}/{total}",
+      "example": "Example",
+      "write": {
+        "title": "Write your idea",
+        "body": "A few sentences are enough: what problem are you solving, and for whom? We’ll ask about anything missing."
+      },
+      "agents": {
+        "title": "Let the agents research",
+        "body": "Market, competitor, patent and grant agents search the web, and every finding comes with its source."
+      },
+      "report": {
+        "title": "Get a sourced report",
+        "body": "Your report arrives with a feasibility score, a criteria breakdown and references. Download it as a PDF if you like."
+      }
+    },
+    "reportScreen": {
+      "agentsTitle": "Agent findings",
+      "findings": "{count, plural, one {# finding} other {# findings}}",
+      "noFindings": "No findings",
+      "agentRow": "{agent}: {findings}",
+      "deepResearch": "Deep research",
+      "deepResearchHint": "Accepts the idea and starts the detailed research. Uses one of today’s deep research runs.",
+      "otherChoices": "Other options"
     }
   }
 }

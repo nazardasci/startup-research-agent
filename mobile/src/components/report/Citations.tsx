@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: "row", gap: space.sm },
   bullet: { width: 18, fontFamily: fonts.medium, fontSize: 15, lineHeight: 22, color: colors.muted },
   itemText: { flex: 1, fontSize: 15, lineHeight: 22 },
-  backdrop: { flex: 1, justifyContent: "center", padding: space.lg, backgroundColor: "rgba(0,0,0,0.6)" },
+  backdrop: { flex: 1, justifyContent: "center", padding: space.lg, backgroundColor: colors.backdrop },
   dialog: {
     gap: space.md,
     padding: space.lg,

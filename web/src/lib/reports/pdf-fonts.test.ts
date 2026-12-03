@@ -61,3 +61,28 @@ test("uzun metin sözcük ortasından değil, boşluklardan kırılır", async (
   const expected = new Set(sentence.split(" "));
   for (const word of lines.join(" ").split(/\s+/)) assert.ok(expected.has(word), `bölünmüş sözcük: ${word}`);
 });
+
+// es/ru raporlar: Kiril ve İspanyolca harfler de aynen çıkmalı. "Й" ve "ё"
+// bileşik gliflerdir (И + breve, е + iki nokta); önce onlar çizilince aynı tuzak.
+// Metinler ÖRNEKTİR.
+const CYRILLIC = ["Отчёт о реализуемости", "Йошкар-Ола", "ИЙ ее ЕЁ", "Investigación ñandú ¿Qué?"];
+
+test("Kiril ve İspanyolca metin aynen çıkar (ru/es raporlar)", async () => {
+  await preparePdfFonts();
+  await renderToBuffer(h(Document, null, h(Page, { style: { fontFamily: PDF_FONT_FAMILY } }, h(Text, null, "Йё"))));
+  const pdf = await renderToBuffer(
+    h(
+      Document,
+      null,
+      h(
+        Page,
+        { style: { fontFamily: PDF_FONT_FAMILY, fontSize: 12, padding: 40 } },
+        ...CYRILLIC.map((sample) => h(Text, { key: sample }, sample)),
+      ),
+    ),
+  );
+  const doc = await getDocument({ data: new Uint8Array(pdf), useSystemFonts: false, verbosity: 0 }).promise;
+  const content = await (await doc.getPage(1)).getTextContent();
+  await doc.destroy();
+  assert.deepEqual(content.items.flatMap((item) => ("str" in item && item.str.trim() ? [item.str] : [])), CYRILLIC);
+});

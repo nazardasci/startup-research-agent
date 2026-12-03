@@ -1,3 +1,4 @@
+import type { ReportLanguage } from "@sra/shared";
 import type { z } from "zod";
 
 // Rapor arayüz dilinde gösterilir: içerik zaten o dildeyse olduğu gibi,
@@ -6,7 +7,8 @@ import type { z } from "zod";
 // çeviriyi başlatır: POST /api/reports/[id]/translate).
 // Sunucu ve tarayıcı (JobProgress) aynı kuralı kullanır.
 
-export type ReportLocale = "tr" | "en";
+/** Raporun gösterildiği dil: web tr/en, mobil ayrıca es/ru */
+export type ReportLocale = ReportLanguage;
 
 export type Localized<T> = { content: T; needsTranslation: boolean };
 

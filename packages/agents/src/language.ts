@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from "ai";
 import type { z } from "zod";
+import type { ReportLanguage } from "@sra/shared";
 
 // Rapor dili: tüm ajanlar (tarama, ana ajan, ileride derin araştırma) metinleri
 // işin dilinde (jobs.report_language = fikrin girildiği arayüz dili) yazar.
@@ -8,9 +9,16 @@ import type { z } from "zod";
 //   3. generateObjectInLanguage(): çıktı ağırlıkla başka dildeyse aynı modelden
 //      bir kez yeniden yazmasını ister
 
-export type ReportLocale = "tr" | "en";
+export type ReportLocale = ReportLanguage;
 
-const NAME: Record<ReportLocale, string> = { tr: "Turkish (Türkçe)", en: "English" };
+/** Prompt'larda dilin adı (model için İngilizce + kendi adıyla) */
+export const LANGUAGE_NAMES: Record<ReportLocale, string> = {
+  tr: "Turkish (Türkçe)",
+  en: "English",
+  es: "Spanish (Español)",
+  ru: "Russian (Русский)",
+};
+const NAME = LANGUAGE_NAMES;
 
 /** Prompta eklenen zorunlu dil talimatı */
 export function languageInstruction(locale: ReportLocale): string {
@@ -28,27 +36,40 @@ const TR_WORDS = new Set(
 const EN_WORDS = new Set(
   "the and of to for with is are in on that this by as from an be has have it its which or but not more than their there were was can".split(" "),
 );
+const ES_WORDS = new Set(
+  "el la los las del que y un una por con para es son se al lo como más pero sus su según también entre sobre está están hay muy mercado".split(" "),
+);
 const TR_LETTERS = /[çğıöşüİ]/;
+const ES_LETTERS = /[ñáéíóú]/;
+const CYRILLIC = /\p{Script=Cyrillic}/u;
 
-export type LanguageGuess = { tr: number; en: number; language: ReportLocale | "unknown" };
+export type LanguageGuess = { tr: number; en: number; es: number; ru: number; language: ReportLocale | "unknown" };
 
-/** Metinlerin dilini tahmin eder (sözcük ve Türkçe harf sayımı). Kısa metinde "unknown". */
+/**
+ * Metinlerin dilini tahmin eder (ayırt edici sözcükler, özel harfler; Rusça Kiril
+ * harflerinden). Kısa metinde ya da açık bir fark yoksa "unknown".
+ */
 export function detectLanguage(texts: string[]): LanguageGuess {
   const words = texts
     .join(" ")
     .toLocaleLowerCase("tr")
     .split(/[^\p{L}]+/u)
     .filter(Boolean);
-  let tr = 0;
-  let en = 0;
+  const counts = { tr: 0, en: 0, es: 0, ru: 0 };
   for (const word of words) {
-    if (TR_WORDS.has(word) || TR_LETTERS.test(word)) tr++;
-    if (EN_WORDS.has(word)) en++;
+    if (CYRILLIC.test(word)) {
+      counts.ru++;
+      continue;
+    }
+    if (TR_WORDS.has(word) || TR_LETTERS.test(word)) counts.tr++;
+    if (EN_WORDS.has(word)) counts.en++;
+    if (ES_WORDS.has(word) || ES_LETTERS.test(word)) counts.es++;
   }
-  if (words.length < 8 || tr + en < 3) return { tr, en, language: "unknown" };
-  if (tr >= en * 1.5) return { tr, en, language: "tr" };
-  if (en >= tr * 1.5) return { tr, en, language: "en" };
-  return { tr, en, language: "unknown" };
+  const total = counts.tr + counts.en + counts.es + counts.ru;
+  if (words.length < 8 || total < 3) return { ...counts, language: "unknown" };
+  // En yüksek sayı ikinciden en az 1.5 kat fazlaysa o dil
+  const [[best, top], [, second]] = (Object.entries(counts) as [ReportLocale, number][]).sort((a, b) => b[1] - a[1]);
+  return { ...counts, language: top >= second * 1.5 ? best : "unknown" };
 }
 
 /** Metin ağırlıkla beklenen dilden başka bir dilde mi? (emin değilse false) */

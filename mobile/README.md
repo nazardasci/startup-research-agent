@@ -74,3 +74,23 @@ Expo Go sadece kendi içindeki yerel (native) modülleri çalıştırır. Yerel 
 
 - Metro ayarı gerekmez: SDK 52+ npm workspaces'ı kendisi tanır (`metro.config.js` yok). Paketler kökte kurulur.
 - `react` ve `react-native` monorepoda **tek kopya** olmalı. Web de React 19.3.0 kullanıyor. Sürüm yükseltirken `npm why react-native` ile kontrol edin.
+
+## Android APK (EAS Build)
+
+- Profil: `eas.json` içindeki `preview` (`buildType: "apk"`, `distribution: "internal"`, `environment: "preview"`). Paket adı `com.nazardasci.sra`, sürüm `app.json`'dan (`appVersionSource: "local"`): yeni APK'da `android.versionCode`'u bir artırın.
+- `EXPO_PUBLIC_API_URL` canlı site olarak `eas.json`'da sabit. `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` EAS'e `eas env:set --environment preview --visibility plaintext` ile bir kez verilir (`.env` git'e girmediği için EAS'e yüklenmez). Bunlar zaten public değerlerdir; secret / AI anahtarları mobil uygulamaya hiçbir şekilde verilmez.
+- Derleme (`mobile/` içinde): `npx eas-cli@latest build -p android --profile preview`
+- İkonlar ve splash `node mobile/scripts/generate-icons.mjs` ile üretilir (koyu zemin, turkuaz "i" işareti; uygulamadaki `IdeonMark` ile aynı geometri).
+
+## EAS Update (APK'yı yeniden kurmadan güncelleme)
+
+- `expo-updates` kurulu; `app.json`: `runtimeVersion.policy = "appVersion"`, `updates.checkAutomatically = "ON_LOAD"`, `fallbackToCacheTimeout = 0`. Uygulama açılışta beklemeden arka planda güncellemeyi kontrol edip indirir, **bir sonraki açılışta** uygular.
+- `preview` profili `preview` kanalına bağlı (`eas.json`). Sadece JS/metin/görsel değişikliği yayınlamak için (`mobile/` içinde):
+  `npx eas-cli@latest update --channel preview --environment preview --message "kısa açıklama"`
+- Runtime sürümü `version`'dan gelir (şu an 1.1.0). Yerel modül eklendiğinde veya `version` artırıldığında yeni APK gerekir; eski APK'lar yeni sürümün güncellemelerini almaz.
+
+## Dil ve ilk açılış
+
+- Diller: Türkçe, English, Español, Русский. İlk açılışta dil seçimi (telefonun dili desteklenen dillerden biriyse önceden seçili), sonra 3 ekranlık tanıtım (bir kez; Ayarlar → "Tanıtımı tekrar izle"), sonra giriş.
+- Metinler: `web/messages/{tr,en}.json` + `mobile/messages/*.json`. `web/messages/es.json` ve `ru.json` sadece mobilin ve PDF'in kullandığı alanları içerir; web arayüzü tr/en kalır (`routing.locales`).
+- Arayüz es/ru iken yeni tarama, iyileştirme ve derin araştırma o dilde yazılır (istekte `locale`). Web bu raporları kendi dilinde (tr/en) çeviri önbelleğiyle gösterir.

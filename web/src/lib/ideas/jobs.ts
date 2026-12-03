@@ -1,6 +1,8 @@
 import "server-only";
+import type { ReportLanguage } from "@sra/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfDayIso } from "@/lib/ideas/day";
+import { jobReportLanguage } from "@/lib/ideas/report-language";
 import {
   countUsage,
   evaluateQuota,
@@ -28,7 +30,8 @@ export const SCAN_BUDGET_USD = 0.25;
 // yazılınca ölçümle gözden geçirilmeli.
 export const DEEP_BUDGET_USD = 1;
 
-export type Locale = "tr" | "en";
+/** İşin rapor dili: web tr/en gönderir, mobil es/ru da gönderebilir (arayüz dili ayrı: routing.locales) */
+export type Locale = ReportLanguage;
 
 export type Quota =
   | { ok: true; reportLanguage: Locale }
@@ -84,7 +87,7 @@ export async function checkDailyQuota(
     if (profileError || !profile) return { ok: false, error: "createFailed" };
     const decision = evaluateQuota(kind, usage, userId, quotaConfigFromEnv(process.env));
     if (!decision.ok) return decision;
-    return { ok: true, reportLanguage: locale ?? (profile.report_language === "en" ? "en" : "tr") };
+    return { ok: true, reportLanguage: jobReportLanguage(locale, profile.report_language) };
   } catch (error) {
     console.error("[quota]", error instanceof Error ? error.message : String(error));
     return { ok: false, error: "createFailed" };
@@ -138,6 +141,10 @@ export async function insertJob(
   if (result.error?.code === "PGRST204") {
     console.warn("[jobs] jobs.report_language sütunu yok; migration 20261115000001 uygulanmalı");
     result = await admin.from("jobs").insert(row);
+  }
+  // es/ru işleri için jobs.report_language kısıtının genişletilmesi gerekir (check_violation)
+  if (result.error?.code === "23514" && (reportLanguage === "es" || reportLanguage === "ru")) {
+    console.error("[jobs] jobs.report_language es/ru kabul etmiyor; migration 20261203000001 uygulanmalı");
   }
   if (!result.error) triggerWorker();
   return { error: result.error, denied: null };

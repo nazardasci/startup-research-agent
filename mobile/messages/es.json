@@ -1,0 +1,125 @@
+{
+  "Mobile": {
+    "tabs": {
+      "ideas": "Ideas",
+      "reports": "Informes",
+      "settings": "Ajustes"
+    },
+    "ideas": {
+      "title": "Ideas",
+      "listTitle": "Mis ideas",
+      "emptyTitle": "Aún no tienes ideas",
+      "emptyBody": "Escribe tu idea arriba y toca Investigar; podrás seguir su progreso aquí.",
+      "open": "Abrir {title}",
+      "row": "{title}, {date}, {status}",
+      "status": {
+        "queued": "En cola",
+        "scanning": "Analizando",
+        "reportReady": "Informe preliminar listo",
+        "noReport": "Sin informe preliminar",
+        "failed": "El análisis falló",
+        "accepted": "Aceptada",
+        "rejected": "Descartada"
+      }
+    },
+    "reports": {
+      "refreshHint": "Desliza hacia abajo para actualizar",
+      "open": "Abrir el informe de {title}",
+      "row": "{kind}, {title}, {date}, {score}"
+    },
+    "report": {
+      "title": "Informe",
+      "notFound": "No encontramos el informe o no es tuyo.",
+      "back": "Atrás",
+      "openSource": "Abrir la fuente",
+      "sourceMissing": "Esta fuente no está en las referencias del informe.",
+      "lanShareNote": "El enlace usa la dirección local de tu ordenador ({url}); solo puede abrirlo quien esté en la misma red wifi. Cuando la web esté publicada, el enlace funcionará para todo el mundo.",
+      "shareAgain": "Compartir",
+      "tocHint": "Te lleva a esta sección",
+      "decideOnIdea": "Puedes tomar tu decisión (descartar, mejorar, aceptar) en la pantalla de la idea.",
+      "openIdea": "Ir a la idea"
+    },
+    "settings": {
+      "title": "Ajustes",
+      "language": "Idioma",
+      "languageHint": "Por defecto se usa el idioma del teléfono.",
+      "account": "Cuenta",
+      "signedInAs": "Sesión iniciada como {email}",
+      "selected": "seleccionado",
+      "replayOnboarding": "Ver la introducción otra vez",
+      "replayHint": "Vuelve a mostrar la introducción de tres pantallas.",
+      "reportFollowsUi": "Mientras la app esté en español o en ruso, los análisis nuevos, las mejoras y las investigaciones a fondo también se escriben en ese idioma. Este valor predeterminado solo se aplica al turco y al inglés."
+    },
+    "auth": {
+      "afterConfirm": "Cuando abras el enlace, vuelve a la app e inicia sesión.",
+      "showPassword": "Mostrar la contraseña",
+      "hidePassword": "Ocultar la contraseña"
+    },
+    "config": {
+      "title": "Falta configuración",
+      "body": "Faltan estos valores en mobile/.env: {names}. Sigue los pasos de mobile/README.md y reinicia Expo."
+    },
+    "loadError": "No pudimos conectar. Revisa tu conexión a internet y vuelve a intentarlo.",
+    "retry": "Reintentar",
+    "flow": {
+      "title": "Idea nueva",
+      "unreachable": "No pudimos conectar con el servidor web ({url}). ¿Está la web (npm run dev) en marcha en el ordenador y el teléfono en la misma red wifi?",
+      "rejectedHint": "Puedes editar el texto y volver a intentarlo.",
+      "dailyLimitTitle": "Límite diario alcanzado",
+      "selected": "seleccionado",
+      "close": "Cerrar"
+    },
+    "idea": {
+      "title": "Idea",
+      "version": "Versión {number}",
+      "noJob": "Esta idea aún no tiene análisis.",
+      "notFound": "No encontramos la idea o no es tuya.",
+      "agentCard": "{agent}: {status}",
+      "jobStatus": "Estado del trabajo: {status}",
+      "status": "Estado",
+      "deepTitle": "Informe detallado",
+      "scanTitle": "Análisis de la versión {number}",
+      "showAgents": "Ver detalles de los agentes",
+      "hideAgents": "Ocultar detalles de los agentes"
+    },
+    "common": {
+      "opensBrowser": "Se abre en el navegador",
+      "expand": "Ver todo",
+      "collapse": "Ver menos"
+    },
+    "brand": "Ideon",
+    "language": {
+      "title": "Elige tu idioma",
+      "body": "La app y tus informes nuevos estarán en este idioma. Puedes cambiarlo cuando quieras en Ajustes.",
+      "continue": "Continuar"
+    },
+    "onboarding": {
+      "skip": "Saltar",
+      "next": "Siguiente",
+      "start": "Empezar",
+      "progress": "{current}/{total}",
+      "example": "Ejemplo",
+      "write": {
+        "title": "Escribe tu idea",
+        "body": "Con unas frases basta: ¿qué problema resuelves y para quién? Lo que falte, te lo preguntamos."
+      },
+      "agents": {
+        "title": "Deja que investiguen los agentes",
+        "body": "Los agentes de mercado, competencia, patentes y ayudas buscan en la web, y cada hallazgo llega con su fuente."
+      },
+      "report": {
+        "title": "Recibe un informe con fuentes",
+        "body": "Tu informe llega con una puntuación de viabilidad, el desglose por criterios y las referencias. Si quieres, descárgalo en PDF."
+      }
+    },
+    "reportScreen": {
+      "agentsTitle": "Hallazgos de los agentes",
+      "findings": "{count, plural, one {# hallazgo} other {# hallazgos}}",
+      "noFindings": "Sin hallazgos",
+      "agentRow": "{agent}: {findings}",
+      "deepResearch": "Investigación a fondo",
+      "deepResearchHint": "Acepta la idea y empieza la investigación detallada. Gasta una de las investigaciones a fondo de hoy.",
+      "otherChoices": "Otras opciones"
+    }
+  }
+}

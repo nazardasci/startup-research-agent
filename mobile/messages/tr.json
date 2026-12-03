@@ -45,7 +45,10 @@
       "languageHint": "Varsayılan olarak telefonun dili kullanılır.",
       "account": "Hesap",
       "signedInAs": "{email} ile giriş yapıldı",
-      "selected": "seçili"
+      "selected": "seçili",
+      "replayOnboarding": "Tanıtımı tekrar izle",
+      "replayHint": "Uygulamanın üç ekranlık tanıtımını yeniden gösterir.",
+      "reportFollowsUi": "Uygulama dili İspanyolca ya da Rusça olduğunda yeni taramalar, iyileştirmeler ve derin araştırmalar da bu dilde yazılır. Buradaki varsayılan yalnızca Türkçe ve İngilizce için geçerlidir."
     },
     "auth": {
       "afterConfirm": "Bağlantıya tıkladıktan sonra uygulamaya dön ve giriş yap.",
@@ -83,6 +86,40 @@
       "opensBrowser": "Tarayıcıda açılır",
       "expand": "Tamamını göster",
       "collapse": "Kısalt"
+    },
+    "brand": "Ideon",
+    "language": {
+      "title": "Dilini seç",
+      "body": "Uygulama ve yeni raporların bu dilde olur. İstediğin zaman Ayarlar’dan değiştirebilirsin.",
+      "continue": "Devam"
+    },
+    "onboarding": {
+      "skip": "Geç",
+      "next": "İleri",
+      "start": "Başla",
+      "progress": "{current}/{total}",
+      "example": "Örnek",
+      "write": {
+        "title": "Fikrini yaz",
+        "body": "Birkaç cümle yeter: hangi sorunu, kimin için çözüyorsun? Eksik kalanı biz sorarız."
+      },
+      "agents": {
+        "title": "Ajanlar araştırsın",
+        "body": "Pazar, rakip, patent ve hibe ajanları web’i tarar; her bulgu kaynağıyla gelir."
+      },
+      "report": {
+        "title": "Kaynaklı raporunu al",
+        "body": "Fizibilite puanı, kriter dökümü ve kaynakçasıyla raporun hazır. İstersen PDF olarak indir."
+      }
+    },
+    "reportScreen": {
+      "agentsTitle": "Ajan bulguları",
+      "findings": "{count, plural, one {# bulgu} other {# bulgu}}",
+      "noFindings": "Bulgu yok",
+      "agentRow": "{agent}: {findings}",
+      "deepResearch": "Derin araştırma",
+      "deepResearchHint": "Fikri kabul eder ve ayrıntılı araştırmayı başlatır. Günlük derin araştırma hakkından düşer.",
+      "otherChoices": "Diğer seçenekler"
     }
   }
 }

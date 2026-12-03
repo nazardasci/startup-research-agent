@@ -7,10 +7,13 @@ import { cachedTexts, type ReportLocale } from "../reports/localize.ts";
 // kullanıcının kendi istemcisiyle çalışır, RLS sadece kendi satırlarını verir.
 // React ve "server-only" yok: mobil de doğrudan içe aktarır.
 
+/** Profildeki dil tercihleri: web arayüzü tr/en (es/ru sadece mobilde, iş bazında) */
+export type ProfileLanguage = "tr" | "en";
+
 export type AccountProfile = {
   name: string | null;
-  uiLanguage: ReportLocale;
-  reportLanguage: ReportLocale;
+  uiLanguage: ProfileLanguage;
+  reportLanguage: ProfileLanguage;
   createdAt: string;
 };
 
@@ -29,7 +32,7 @@ export type ShareLinkItem = {
   viewCount: number;
 };
 
-const locale = (value: unknown): ReportLocale => (value === "en" ? "en" : "tr");
+const locale = (value: unknown): ProfileLanguage => (value === "en" ? "en" : "tr");
 
 function fail(error: { message: string } | null, what: string) {
   if (error) throw new Error(`${what}: ${error.message}`);

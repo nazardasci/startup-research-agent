@@ -18,6 +18,11 @@ npx supabase migration repair --remote --status applied 20261112000001 202611120
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
 eski dosyaları değiştirme. SQL Editor ile uyguladıysan yukarıdaki `repair` listesine onu da ekle.
 
+`20261203000001_job_report_language_es_ru.sql`: `jobs.report_language` kısıtına `es` ve `ru` ekler (mobil
+uygulama İspanyolca/Rusça iken işler o dilde açılır). Uygulanmadan önce es/ru iş açma isteği
+`createFailed` ile döner ve web log'una "migration 20261203000001 uygulanmalı" düşer; tr/en işleri etkilenmez.
+`profiles.ui_language` ve `profiles.report_language` tr/en olarak kalır (web arayüzü tr/en).
+
 ## Roller ve anahtarlar
 
 | Rol | Kim | Erişim |

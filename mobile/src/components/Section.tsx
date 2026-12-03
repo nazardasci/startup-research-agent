@@ -37,7 +37,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: space.sm,
     paddingVertical: 4,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface2,
   },
   tagText: { fontFamily: fonts.medium, fontSize: 13 },

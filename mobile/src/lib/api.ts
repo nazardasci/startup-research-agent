@@ -4,6 +4,7 @@ import { env } from "./env";
 import type { QuotaView } from "../../../web/src/lib/ideas/quota.ts";
 import { getJson, postJson, shareUrl, type ApiResult, type FlowError } from "./http";
 import { supabase } from "./supabase";
+import { jobLocaleFor } from "./first-run";
 import type { Locale } from "./translate";
 
 // Web API'si (EXPO_PUBLIC_API_URL). Ağır işler (model çağrısı, iş kuyruğu,
@@ -44,9 +45,14 @@ export async function defineIdea(input: { locale: Locale; text: string; round: n
 }
 
 /** Onaylanan tanımı kaydeder, taramayı kuyruğa alır -> fikir id'si */
-/** Rapor dili profildeki varsayılan rapor dilidir (Ayarlar), bu yüzden locale gönderilmez */
-export async function createIdea(definition: IdeaDefinition) {
-  const result = await postJson<{ id?: string }>(fetch, `${env.apiUrl}/api/ideas`, await accessToken(), { definition }, "createFailed");
+/**
+ * Rapor dili: arayüz es/ru ise o dil (jobLocaleFor), tr/en ise gönderilmez ve
+ * sunucu profildeki varsayılan rapor dilini (Ayarlar) kullanır.
+ */
+export async function createIdea(definition: IdeaDefinition, locale: Locale) {
+  const reportLocale = jobLocaleFor(locale);
+  const body = reportLocale ? { definition, locale: reportLocale } : { definition };
+  const result = await postJson<{ id?: string }>(fetch, `${env.apiUrl}/api/ideas`, await accessToken(), body, "createFailed");
   if (result.ok && !result.data.id) return { ok: false as const, code: "createFailed" as const };
   return result as ApiResult<{ id: string }>;
 }

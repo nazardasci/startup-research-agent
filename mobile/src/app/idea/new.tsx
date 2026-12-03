@@ -6,8 +6,9 @@ import type { AskableField, DefineAnswer, DefineQuestion, DefineResult } from "@
 import { flattenAnswers, setRoundAnswers, type AnswersByRound } from "../../../../web/src/lib/ideas/answers.ts";
 import DefineQuestions from "@/components/DefineQuestions";
 import DefinitionForm from "@/components/DefinitionForm";
+import QuotaLine from "@/components/QuotaLine";
 import { Body, Button, Heading, Loading, Notice } from "@/components/ui";
-import { createIdea, defineIdea, QUOTA_ERRORS, quotaParams, type ApiFailure } from "@/lib/api";
+import { createIdea, defineIdea, fetchQuota, QUOTA_ERRORS, quotaParams, type ApiFailure, type QuotaView } from "@/lib/api";
 import { env } from "@/lib/env";
 import { useI18n } from "@/lib/i18n";
 import { colors, radius, space } from "@/lib/theme";
@@ -40,6 +41,17 @@ export default function NewIdea() {
   // Çift dokunmayı engeller (React yeniden çizmeden gelen ikinci dokunuş)
   const inFlight = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
+  // Kalan günlük hak (tarama onaylanınca bir hak düşer); okunamazsa satır gizlenir
+  const [quota, setQuota] = useState<QuotaView | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetchQuota().then((value) => {
+      if (active) setQuota(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // İlk tanım adımı
   useEffect(() => {
@@ -83,8 +95,8 @@ export default function NewIdea() {
 
   function confirm(definition: IdeaDefinition) {
     void run(async () => {
-      // Rapor dili = fikrin girildiği arayüz dili (web ile aynı)
-      const result = await createIdea(definition);
+      // Rapor dili: arayüz es/ru ise o dil, değilse Ayarlar'daki varsayılan
+      const result = await createIdea(definition, locale);
       if (result.ok) router.replace({ pathname: "/idea/[id]", params: { id: result.data.id } });
       else setError(result);
     });
@@ -170,6 +182,7 @@ export default function NewIdea() {
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={96}>
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <QuotaLine quota={quota} />
         {errorNotice}
         {body}
       </ScrollView>

@@ -4,7 +4,7 @@ import { IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { runPreliminaryStep } from "./scan-job.ts";
-import { createSupabaseStore, loadAgentOutputs, round4, type JobRow } from "./store.ts";
+import { createSupabaseStore, loadAgentOutputs, pickReportLanguage, round4, type JobRow } from "./store.ts";
 
 // Bitmiş bir tarama işi için ön raporu bir kez üretir (ana ajan bu işten sonra
 // eklendiği için raporu olmayan eski işler). Ajanlar yeniden çalışmaz; kayıtlı
@@ -72,7 +72,7 @@ const context = await store.loadJobContext(job);
 const definition = IdeaDefinitionSchema.parse(context.definition);
 const { outputs, missing } = await loadAgentOutputs(db, job.id);
 const lang = arg("--lang");
-const locale = lang === "tr" || lang === "en" ? lang : context.locale === "en" ? "en" : "tr";
+const locale = pickReportLanguage(lang, context.locale);
 const spent = Number(job.spent_usd) || 0;
 log.info("ön rapor üretiliyor", { job: job.id, outputs: outputs.length, missing, locale });
 

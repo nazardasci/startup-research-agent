@@ -45,3 +45,17 @@ test("kısa metin önbelleği yoksa içerik çevrilmiş olsa da çeviri istenir"
 test("içerik arayüz dilindeyse kısa metin çevirisi istenmez", () => {
   assert.deepEqual(localizeWithTexts(tr, {}, "tr", Schema), { content: tr, needsTranslation: false, texts: {} });
 });
+
+test("mobilde es/ru yazılmış rapor web'de (tr/en) çevrilir; çeviri önbellekten gelir", async () => {
+  const { PreliminaryReportSchema } = await import("@sra/shared");
+  const Report = z.object({ language: PreliminaryReportSchema.shape.language, summary: z.string() });
+  const ru = { language: "ru" as const, summary: "Пример" };
+  const es = { language: "es" as const, summary: "Ejemplo" };
+  // İlk açılış: çeviri yok, web tr arayüzünde çeviri ister (translate rotası tr ile çağrılır)
+  assert.deepEqual(localizeContent(ru, null, "tr", Report), { content: ru, needsTranslation: true });
+  assert.deepEqual(localizeContent(es, {}, "en", Report), { content: es, needsTranslation: true });
+  // Çeviri önbelleğe yazıldıktan sonra tekrar çevrilmez
+  assert.deepEqual(localizeContent(ru, { tr: { content: tr } }, "tr", Report), { content: tr, needsTranslation: false });
+  // Mobil ru arayüzünde orijinal gösterilir
+  assert.deepEqual(localizeContent(ru, null, "ru", Report), { content: ru, needsTranslation: false });
+});

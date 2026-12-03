@@ -682,3 +682,12 @@ test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor 
   assert.equal((failing.fullReports[0].content as FullReport).roadmap, undefined);
   assert.equal((failing.fullReports[0].content as FullReport).swot, undefined);
 });
+
+test("rapor dili: işin dili (es/ru dahil) profilden önce gelir; geçersizse profil, o da yoksa tr", async () => {
+  const { pickReportLanguage } = await import("./store.ts");
+  assert.equal(pickReportLanguage("es", "tr"), "es");
+  assert.equal(pickReportLanguage("ru", "en"), "ru");
+  assert.equal(pickReportLanguage(null, "en"), "en");
+  assert.equal(pickReportLanguage("de", "en"), "en");
+  assert.equal(pickReportLanguage(undefined, null), "tr");
+});

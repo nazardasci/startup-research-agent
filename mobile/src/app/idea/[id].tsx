@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { AgentName } from "@sra/shared";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { pivotReasons } from "../../../../web/src/lib/ideas/versions.ts";
@@ -139,7 +140,7 @@ function ScanSection({ detail, track, now, mode, error, onChanged }: SectionProp
         <VersionComparison base={detail.comparison} report={report} versionNo={detail.versionNo} />
       )}
 
-      {report && <ReportWithDecision detail={detail} report={report} onChanged={onChanged} />}
+      {report && <ReportWithDecision detail={detail} report={report} runs={runs} onChanged={onChanged} />}
 
       {terminal && report ? (
         <Button
@@ -162,7 +163,22 @@ function ScanSection({ detail, track, now, mode, error, onChanged }: SectionProp
   );
 }
 
-function ReportWithDecision({ detail, report, onChanged }: { detail: Detail; report: ReportSnapshot; onChanged: () => Promise<void> }) {
+/** Ajan başına bulgu sayısı (ajan çıktısındaki findings dizisinin boyu; çıktı yoksa null) */
+function findingCounts(runs: JobTrack["runs"]): Partial<Record<AgentName, number | null>> {
+  return Object.fromEntries(AGENTS.map((agent) => [agent, runs[agent]?.output?.findings.length ?? null]));
+}
+
+function ReportWithDecision({
+  detail,
+  report,
+  runs,
+  onChanged,
+}: {
+  detail: Detail;
+  report: ReportSnapshot;
+  runs: JobTrack["runs"];
+  onChanged: () => Promise<void>;
+}) {
   const { t } = useI18n();
   const translation = useReportTranslation(report.id, report.needsTranslation, onChanged);
   if (translation.translating) {
@@ -184,7 +200,7 @@ function ReportWithDecision({ detail, report, onChanged }: { detail: Detail; rep
           <Button variant="secondary" label={t("ReportTranslation.retry")} onPress={translation.retry} />
         </View>
       )}
-      <PreliminaryReport report={report}>
+      <PreliminaryReport report={report} findings={findingCounts(runs)}>
         <DecisionArea
           ideaId={detail.id}
           reportId={report.id}

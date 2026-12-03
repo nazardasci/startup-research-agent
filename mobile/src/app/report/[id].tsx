@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import PreliminaryReport from "@/components/PreliminaryReport";
@@ -7,7 +7,7 @@ import { Card } from "@/components/Section";
 import { Body, Button, EmptyState, Heading, Loading, Notice } from "@/components/ui";
 import type { ReportScreenData } from "@/lib/full-report";
 import { useI18n } from "@/lib/i18n";
-import { fetchReportScreen } from "@/lib/reports";
+import { fetchFindingCounts, fetchReportScreen, type FindingCounts } from "@/lib/reports";
 import { colors, fonts, space } from "@/lib/theme";
 import { useLoader } from "@/lib/use-loader";
 import { useReportTranslation } from "@/lib/use-report-translation";
@@ -22,6 +22,19 @@ export default function Report() {
   const load = useCallback(() => fetchReportScreen(String(id), locale), [id, locale]);
   const { data, error, refreshing, refresh } = useLoader<ReportScreenData | null>(load);
   const translation = useReportTranslation(data?.report.id ?? null, data?.report.needsTranslation ?? false, refresh);
+  // Ön raporda ajan satırları için bulgu sayıları (ajan çıktılarından)
+  const jobId = data?.kind === "preliminary" ? data.report.job_id : null;
+  const [findings, setFindings] = useState<FindingCounts>({});
+  useEffect(() => {
+    if (!jobId) return;
+    let active = true;
+    void fetchFindingCounts(jobId).then((counts) => {
+      if (active) setFindings(counts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [jobId]);
 
   if (error && !data) {
     return (
@@ -74,7 +87,7 @@ export default function Report() {
         <Text style={styles.kind}>{t("Dashboard.recent.kind.preliminary")}</Text>
         <Heading>{data.ideaTitle || t("Dashboard.recent.untitled")}</Heading>
       </View>
-      <PreliminaryReport report={data.report}>
+      <PreliminaryReport report={data.report} findings={findings}>
         <Card style={styles.next}>
           <Body muted style={styles.small}>
             {t("Mobile.report.decideOnIdea")}
