@@ -4,6 +4,8 @@ import Brand from "@/components/Brand";
 import LocaleSwitcherSlot from "@/components/LocaleSwitcherSlot";
 import SignOutButton from "@/components/auth/SignOutButton";
 import { cn } from "@/lib/utils";
+import { getCurrentUser } from "@/lib/auth/user";
+import { isBatchUser } from "@/lib/batches/access";
 import NavLinks, { ActiveNavLinks, navItemClass } from "./NavLinks";
 import SidebarUser from "./SidebarUser";
 
@@ -25,7 +27,7 @@ export default function AppSidebar() {
         <ul className="flex gap-1 overflow-x-auto md:flex-col">
           {/* Önce vurgusuz çizilir, adres okununca aktif öğe vurgulanır */}
           <Suspense fallback={<NavLinks active={null} />}>
-            <ActiveNavLinks />
+            <SidebarNav />
           </Suspense>
           {/* Mobilde çıkış, diğer öğelerle aynı satırda */}
           <li className="ml-auto md:hidden">
@@ -44,4 +46,10 @@ export default function AppSidebar() {
       </div>
     </aside>
   );
+}
+
+/** Menü: oturumdaki hesap izinliyse (SRA_BATCH_USER_IDS) "Toplu değerlendirme" de görünür. */
+async function SidebarNav() {
+  const user = await getCurrentUser();
+  return <ActiveNavLinks batches={isBatchUser(user?.id, process.env)} />;
 }

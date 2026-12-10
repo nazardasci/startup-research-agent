@@ -1,0 +1,398 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { computeScore } from "@sra/agents/score";
+import type { Prescreen } from "@sra/agents";
+import {
+  batchGate,
+  batchHasRoom,
+  batchUserIdsFromEnv,
+  checkBatchFile,
+  DEFAULT_SCAN_SELECTION,
+  filesThatFit,
+  isBatchUser,
+  MAX_BATCH_FILES,
+  MAX_SCAN_SELECTION,
+} from "./access.ts";
+import { buildBatchDefinition } from "./definition.ts";
+import { countBatchIdeas, getBatchRows, getOwnBatch, getScanCandidates, listOwnBatches } from "./queries.ts";
+import {
+  checkSelection,
+  csvCell,
+  defaultSelection,
+  sortRows,
+  toBatchRow,
+  toCsv,
+  toggleSelection,
+  type BatchIdeaRow,
+  type BatchRow,
+  type CsvLabels,
+} from "./table.ts";
+import { BATCH_ERRORS } from "./types.ts";
+import { MAX_DOCUMENT_BYTES } from "../documents/types.ts";
+
+// Toplu değerlendirme testleri. Kullanıcı id'leri, fikirler, dosya adları ve
+// puanlar ÖRNEK VERİDİR. Ağ ve veritabanı yok: Supabase yerine sahte istemci.
+
+// ---------- Erişim ----------
+
+test("erişim: sadece SRA_BATCH_USER_IDS listesindeki hesaplar; boş liste herkese kapalı", () => {
+  const env = { SRA_BATCH_USER_IDS: " kurum-1 , kurum-2,, " };
+  assert.deepEqual([...batchUserIdsFromEnv(env)], ["kurum-1", "kurum-2"]);
+  assert.equal(isBatchUser("kurum-1", env), true);
+  assert.equal(isBatchUser("baska", env), false);
+  assert.equal(isBatchUser(null, env), false);
+  assert.equal(isBatchUser("kurum-1", {}), false);
+  // Kota muafiyet listesi toplu erişim vermez (ayrı liste)
+  assert.equal(isBatchUser("muaf", { SRA_QUOTA_BYPASS_USER_IDS: "muaf" }), false);
+});
+
+test("erişim: API oturum yoksa 401, listede değilse 403, izinliyse geçer", () => {
+  const env = { SRA_BATCH_USER_IDS: "kurum-1" };
+  assert.deepEqual(batchGate(null, env), { ok: false, status: 401, error: "unauthorized" });
+  assert.deepEqual(batchGate("baska", env), { ok: false, status: 403, error: "forbidden" });
+  assert.deepEqual(batchGate("kurum-1", env), { ok: true });
+});
+
+test("erişim: tüm rotalar erişimi aynı yardımcıyla (authorizeBatchRequest) kontrol eder", () => {
+  const api = join(import.meta.dirname, "..", "..", "app", "api", "batches");
+  for (const file of ["route.ts", "[id]/summarize/route.ts", "[id]/prescreen/route.ts", "[id]/scan/route.ts"]) {
+    const source = readFileSync(join(api, file), "utf8");
+    assert.match(source, /const auth = await authorizeBatchRequest\(request\);\n\s+if \(auth instanceof Response\) return auth;/, file);
+  }
+});
+
+// ---------- 10 dosya ve 4 MB sınırı ----------
+
+test("sınır: grupta en fazla 10 belge", () => {
+  assert.equal(MAX_BATCH_FILES, 10);
+  assert.equal(batchHasRoom(9), true);
+  assert.equal(batchHasRoom(10), false);
+  assert.equal(batchHasRoom(12), false);
+  // Seçim: gruptaki + seçilmiş + yeni en fazla 10
+  assert.equal(filesThatFit(0, 0, 12), 10);
+  assert.equal(filesThatFit(0, 7, 5), 3);
+  assert.equal(filesThatFit(8, 0, 5), 2);
+  assert.equal(filesThatFit(10, 0, 1), 0);
+  assert.equal(filesThatFit(4, 0, 3), 3);
+});
+
+test("sınır: dosya başına 4 MB, PDF/DOCX/TXT", () => {
+  assert.equal(MAX_DOCUMENT_BYTES, 4 * 1024 * 1024);
+  assert.equal(checkBatchFile("a.pdf", MAX_DOCUMENT_BYTES), null);
+  assert.equal(checkBatchFile("a.pdf", MAX_DOCUMENT_BYTES + 1), "tooLarge");
+  assert.equal(checkBatchFile("a.DOCX", 10), null);
+  assert.equal(checkBatchFile("a.txt", 0), "empty");
+  assert.equal(checkBatchFile("a.doc", 10), "unsupportedType");
+  assert.equal(checkBatchFile("a.png", 10), "unsupportedType");
+});
+
+// ---------- Tanım (soru-cevap yok) ----------
+
+const prescreenFields: Prescreen["definition"] = {
+  value_proposition: null,
+  sector: "Tarım",
+  geography: null,
+  keywords_tr: ["tarım"],
+  keywords_en: [],
+};
+
+test("tanım: belgede olmayan alan 'Belgede belirtilmemiş'; aşama yoksa 'idea' ve eksik olarak işaretlenir", () => {
+  const { definition, missing } = buildBatchDefinition(
+    { title: "Örnek Girişim", problem: "Örnek problem", target_customer: null, solution: "Örnek çözüm", revenue_model: null, team: null, stage: null },
+    prescreenFields,
+    "tr",
+    "dosya",
+  );
+  assert.equal(definition.title, "Örnek Girişim");
+  assert.equal(definition.target_customer, "Belgede belirtilmemiş");
+  assert.equal(definition.revenue_model, "Belgede belirtilmemiş");
+  assert.equal(definition.value_proposition, "Belgede belirtilmemiş");
+  assert.equal(definition.geography, "Belgede belirtilmemiş");
+  assert.equal(definition.sector, "Tarım");
+  assert.equal(definition.stage, "idea");
+  assert.deepEqual(definition.keywords_en, ["Örnek Girişim"]);
+  assert.deepEqual(
+    [...missing].sort(),
+    ["geography", "keywords_en", "revenue_model", "stage", "target_customer", "team_resources", "value_proposition"],
+  );
+});
+
+test("tanım: İngilizce ve başlık yoksa dosya adı", () => {
+  const { definition, missing } = buildBatchDefinition(
+    { title: null, problem: "p", target_customer: "c", solution: "s", revenue_model: "r", team: "t", stage: "mvp" },
+    { ...prescreenFields, keywords_en: ["agritech"] },
+    "en",
+    "application-3",
+  );
+  assert.equal(definition.title, "application-3");
+  assert.equal(definition.geography, "Not stated in the document");
+  assert.ok(missing.includes("title"));
+});
+
+// ---------- Tablo: satır, sıralama, seçim ----------
+
+const prescreen = (values: number[], flags: string[] = []) => {
+  const criteria = (["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"] as const).map((criterion, i) => ({
+    criterion,
+    value: values[i],
+    rationale: "Örnek gerekçe.",
+    flags: i === 0 ? flags : [],
+  }));
+  return { ...computeScore(criteria), criteria, flags };
+};
+
+let seq = 0;
+function idea(partial: Partial<BatchIdeaRow> & { values?: number[] } = {}): BatchIdeaRow {
+  seq++;
+  const { values = [3, 3, 3, 3, 3, 3], ...rest } = partial;
+  return {
+    id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+    title: `Örnek fikir ${seq}`,
+    status: "draft",
+    source_file_name: `ornek-${seq}.pdf`,
+    prescreen: prescreen(values),
+    created_at: `2026-12-10T10:00:${String(seq % 60).padStart(2, "0")}Z`,
+    idea_versions: [{ id: `v-${seq}`, version_no: 1, jobs: [], reports: [] }],
+    ...rest,
+  };
+}
+
+test("ön eleme puanı tabloya kodun hesapladığı toplamla gelir; bozuk jsonb tabloyu kırmaz", () => {
+  const row = toBatchRow(idea({ values: [5, 5, 5, 5, 5, 5] }));
+  assert.equal(row.prescreenScore, 100);
+  assert.equal(row.criteria.market?.value, 5);
+  assert.equal(row.status, "prescreened");
+  assert.equal(row.canScan, true);
+  const broken = toBatchRow(idea({ prescreen: { score: "çok iyi" } }));
+  assert.equal(broken.prescreenScore, null);
+});
+
+test("durum: kuyrukta, taranıyor, kaynaklı puan hazır, başarısız, detaylı rapor", () => {
+  const job = (status: string, type = "scan") => ({ id: `j-${status}-${type}`, type, status, created_at: "2026-12-10T11:00:00Z" });
+  const withJobs = (jobs: ReturnType<typeof job>[], reports: { id: string; kind: string; score: number | string | null; created_at: string }[] = []) =>
+    toBatchRow(idea({ idea_versions: [{ id: "v", version_no: 1, jobs, reports }] }));
+
+  assert.equal(withJobs([job("queued")]).status, "scanQueued");
+  assert.equal(withJobs([job("running")]).status, "scanRunning");
+  assert.equal(withJobs([job("failed")]).status, "scanFailed");
+  const scanned = withJobs([job("done")], [{ id: "r1", kind: "preliminary", score: "72.00", created_at: "2026-12-10T12:00:00Z" }]);
+  assert.equal(scanned.status, "scanned");
+  assert.equal(scanned.sourcedScore, 72);
+  assert.equal(scanned.canScan, false);
+  assert.equal(scanned.canAccept, true);
+  assert.equal(scanned.preliminaryReportId, "r1");
+  const deep = withJobs([job("done"), job("running", "deep")], [{ id: "r1", kind: "preliminary", score: 72, created_at: "2026-12-10T12:00:00Z" }]);
+  assert.equal(deep.status, "deepRunning");
+  assert.equal(deep.canAccept, false);
+});
+
+const row = (id: string, prescreenScore: number | null, sourcedScore: number | null = null, canScan = true): BatchRow => ({
+  ideaId: id,
+  title: id,
+  fileName: `${id}.pdf`,
+  createdAt: `2026-12-10T10:00:0${id.length % 10}Z`,
+  prescreenScore,
+  criteria: {},
+  flags: [],
+  sourcedScore,
+  status: sourcedScore === null ? "prescreened" : "scanned",
+  canScan,
+  canAccept: false,
+  preliminaryReportId: null,
+  fullReportId: null,
+});
+
+test("sıralama: ön eleme puanına göre azalan; puansız en sonda", () => {
+  const rows = [row("a", 40), row("b", 80), row("c", null), row("d", 60)];
+  assert.deepEqual(sortRows(rows, "prescreen").map((r) => r.ideaId), ["b", "d", "a", "c"]);
+  // Girdi değişmez
+  assert.deepEqual(rows.map((r) => r.ideaId), ["a", "b", "c", "d"]);
+});
+
+test("sıralama: kaynaklı puana göre yeniden sıralanır; kaynaklı puanı olmayanlar sonra (ön elemeye göre)", () => {
+  const rows = [row("a", 90, 50), row("b", 80, 75), row("c", 95), row("d", 30)];
+  assert.deepEqual(sortRows(rows, "sourced").map((r) => r.ideaId), ["b", "a", "c", "d"]);
+  assert.deepEqual(sortRows(rows, "prescreen").map((r) => r.ideaId), ["c", "a", "b", "d"]);
+});
+
+test("seçim: varsayılan ilk 3 (taranabilir), en fazla 5", () => {
+  assert.equal(DEFAULT_SCAN_SELECTION, 3);
+  assert.equal(MAX_SCAN_SELECTION, 5);
+  const rows = [row("a", 10), row("b", 90), row("c", 70, null, false), row("d", 50), row("e", 60), row("f", null)];
+  assert.deepEqual(defaultSelection(rows), ["b", "e", "d"]);
+
+  let selected: string[] = [];
+  for (const id of ["a", "b", "c", "d", "e", "f", "g"]) selected = toggleSelection(selected, id);
+  assert.deepEqual(selected, ["a", "b", "c", "d", "e"]);
+  // Çıkarınca yer açılır
+  selected = toggleSelection(selected, "b");
+  selected = toggleSelection(selected, "g");
+  assert.deepEqual(selected, ["a", "c", "d", "e", "g"]);
+});
+
+test("seçim: sunucu 0, 6 ve tekrarlı seçimi reddeder", () => {
+  assert.deepEqual(checkSelection([]), { ok: false, error: "emptySelection" });
+  assert.deepEqual(checkSelection(["1", "2", "3", "4", "5", "6"]), { ok: false, error: "tooMany" });
+  assert.deepEqual(checkSelection(["1", "1"]), { ok: false, error: "duplicate" });
+  assert.deepEqual(checkSelection(["1", "2", "3", "4", "5"]), { ok: true, ideaIds: ["1", "2", "3", "4", "5"] });
+});
+
+// ---------- CSV ----------
+
+const labels: CsvLabels = {
+  rank: "Sıra",
+  title: "Fikir",
+  fileName: "Dosya",
+  prescreenScore: "Ön eleme",
+  sourcedScore: "Kaynaklı puan",
+  criteria: { market: "Pazar", competition: "Rekabet", differentiation: "Farklılaşma", patent_risk: "Patent", funding: "Fon", feasibility: "Uygulanabilirlik" },
+  flags: "Bayraklar",
+  status: "Durum",
+  statuses: {
+    prescreened: "Ön elemede",
+    scanQueued: "q",
+    scanRunning: "r",
+    scanned: "Kaynaklı puan hazır",
+    scanFailed: "f",
+    deepRunning: "d",
+    fullReady: "h",
+    archived: "a",
+  },
+  basisNote: "Ön eleme: yalnızca belgeye dayalı, kaynaklı değil",
+};
+
+test("CSV: BOM, not satırı, başlık, sıra; tırnak ve formül hücreleri güvenli", () => {
+  const rows = toBatchRow(idea({ title: '=HYPERLINK("x")', source_file_name: "a,b.pdf", values: [5, 4, 3, 2, 1, 5] }));
+  const csv = toCsv([rows], labels);
+  assert.ok(csv.startsWith('\uFEFF"Ön eleme: yalnızca belgeye dayalı, kaynaklı değil"\r\n'));
+  const lines = csv.trimEnd().split("\r\n");
+  assert.equal(lines[1], "Sıra,Fikir,Dosya,Ön eleme,Kaynaklı puan,Pazar,Rekabet,Farklılaşma,Patent,Fon,Uygulanabilirlik,Bayraklar,Durum");
+  assert.match(lines[2], /^1,"'=HYPERLINK\(""x""\)","a,b\.pdf",\d+,,5,4,3,2,1,5,,Ön elemede$/);
+  assert.equal(csvCell("-1+1"), "'-1+1");
+  assert.equal(csvCell(-1), "-1");
+});
+
+// ---------- Sorgular: RLS'e uygun (kullanıcının istemcisi, sahiplik filtresi) ----------
+
+type Call = { table: string; ops: [string, ...unknown[]][] };
+
+/** Supabase sorgu kurucusunu taklit eder; çağrıları kaydeder. */
+function fakeClient(result: { data?: unknown; count?: number; error?: { message: string } | null }) {
+  const calls: Call[] = [];
+  const client = {
+    from(table: string) {
+      const call: Call = { table, ops: [] };
+      calls.push(call);
+      const builder: Record<string, unknown> = {};
+      for (const op of ["select", "eq", "in", "order", "limit", "insert", "update", "delete"]) {
+        builder[op] = (...args: unknown[]) => {
+          call.ops.push([op, ...args]);
+          return builder;
+        };
+      }
+      builder.maybeSingle = async () => ({ data: result.data ?? null, error: result.error ?? null });
+      builder.then = (resolve: (value: unknown) => void) =>
+        resolve({ data: result.data ?? null, count: result.count ?? null, error: result.error ?? null });
+      return builder;
+    },
+  };
+  return { client: client as never, calls };
+}
+
+const opsOf = (call: Call) => call.ops.map(([op]) => op);
+
+test("sorgular: sadece okuma; grup id ve batch_id ile filtrelenir (RLS sahipliği sağlar)", async () => {
+  const one = fakeClient({ data: { id: "b1", name: "Örnek grup", created_at: "2026-12-10T10:00:00Z" } });
+  assert.equal((await getOwnBatch(one.client, "b1"))?.name, "Örnek grup");
+  assert.equal(one.calls[0].table, "evaluation_batches");
+  assert.deepEqual(one.calls[0].ops[1], ["eq", "id", "b1"]);
+
+  const count = fakeClient({ count: 4 });
+  assert.equal(await countBatchIdeas(count.client, "b1"), 4);
+  assert.equal(count.calls[0].table, "ideas");
+  assert.deepEqual(count.calls[0].ops[1], ["eq", "batch_id", "b1"]);
+
+  const rows = fakeClient({ data: [idea()] });
+  assert.equal((await getBatchRows(rows.client, "b1")).length, 1);
+  assert.deepEqual(rows.calls[0].ops[1], ["eq", "batch_id", "b1"]);
+
+  const candidates = fakeClient({
+    data: [{ id: "i1", status: "draft", idea_versions: [{ id: "v1", version_no: 1, jobs: [{ type: "scan" }] }] }],
+  });
+  assert.deepEqual(await getScanCandidates(candidates.client, "b1", ["i1"]), [
+    { ideaId: "i1", versionId: "v1", status: "draft", hasScan: true },
+  ]);
+  assert.deepEqual(candidates.calls[0].ops.slice(1), [
+    ["eq", "batch_id", "b1"],
+    ["in", "id", ["i1"]],
+  ]);
+
+  const list = fakeClient({ data: [] });
+  await listOwnBatches(list.client);
+  // Hiçbir sorgu yazma yapmaz; kullanıcı filtresi RLS'e bırakılır (owner_id = auth.uid())
+  for (const call of [...one.calls, ...count.calls, ...rows.calls, ...candidates.calls, ...list.calls]) {
+    assert.ok(!opsOf(call).some((op) => ["insert", "update", "delete"].includes(op)), call.table);
+  }
+});
+
+test("sorgular: başkasının grubu (RLS boş döner) null; veritabanı hatası fırlatılır", async () => {
+  assert.equal(await getOwnBatch(fakeClient({ data: null }).client, "b2"), null);
+  await assert.rejects(getOwnBatch(fakeClient({ error: { message: "db down" } }).client, "b1"));
+});
+
+test("sorgular modülü service role (admin) istemcisi kullanmaz", () => {
+  const source = readFileSync(join(import.meta.dirname, "queries.ts"), "utf8");
+  assert.doesNotMatch(source, /createAdminClient|supabase\/admin|SECRET/);
+});
+
+test("migration: RLS açık, kullanıcı sadece kendi gruplarını görür, ideas izinleri genişlemez", () => {
+  const sql = readFileSync(
+    join(import.meta.dirname, "..", "..", "..", "..", "supabase", "migrations", "20261210000001_evaluation_batches.sql"),
+    "utf8",
+  );
+  assert.match(sql, /alter table public\.evaluation_batches enable row level security;/);
+  assert.match(sql, /for select to authenticated\s+using \(owner_id = \(select auth\.uid\(\)\)\)/);
+  assert.match(sql, /for insert to authenticated\s+with check \(owner_id = \(select auth\.uid\(\)\)\)/);
+  assert.doesNotMatch(sql, /grant (insert|update)[^;]*on public\.ideas/i);
+  assert.doesNotMatch(sql, /\bupdate public\.ideas\b|\bdelete from\b/i);
+});
+
+// ---------- Metinler ----------
+
+const webDir = join(import.meta.dirname, "..", "..", "..");
+const messages = (locale: string) => JSON.parse(readFileSync(join(webDir, "messages", `${locale}.json`), "utf8"));
+
+test("metinler: tr/en hata kodları, menü ve 'kaynaklı değil' uyarısı", () => {
+  for (const locale of ["tr", "en"]) {
+    const m = messages(locale);
+    for (const code of [...BATCH_ERRORS, "acceptFailed"]) assert.equal(typeof m.Batches.errors[code], "string", `${locale}: ${code}`);
+    assert.equal(typeof m.Nav.batches, "string");
+  }
+  assert.equal(messages("tr").Batches.basisNote, "Ön eleme: yalnızca belgeye dayalı, kaynaklı değil");
+  assert.equal(messages("en").Batches.basisNote, "Pre-screening: based on the document only, not sourced");
+});
+
+// ---------- Demo belgeleri (tests/fixtures/batch; KURGUSAL) ----------
+
+test("demo belgeleri: 6 belge (TR/EN, PDF/DOCX) okunur ve kurgusal olarak işaretli", async () => {
+  const { extractDocumentText } = await import("../documents/extract.ts");
+  const dir = join(webDir, "..", "tests", "fixtures", "batch");
+  const expected: [string, "pdf" | "docx", RegExp][] = [
+    ["01-guclu-akilli-sulama-tr.pdf", "pdf", /tasarruf oranını[\s\S]*Fikri Mülkiyet/],
+    ["02-strong-clinic-scheduling-en.docx", "docx", /no-show prediction/],
+    ["03-orta-kafe-stok-tr.docx", "docx", /StokKahve/],
+    ["04-medium-pet-sitting-en.pdf", "pdf", /co-founders \(made-up\)/],
+    ["05-zayif-sosyal-ag-tr.pdf", "pdf", /milyonlarca kullanıcıya/],
+    ["06-weak-crypto-rewards-en.docx", "docx", /crypto token/],
+  ];
+  for (const [name, kind, pattern] of expected) {
+    const result = await extractDocumentText(name, new Uint8Array(readFileSync(join(dir, name))));
+    assert.ok(result.ok, name);
+    if (!result.ok) continue;
+    assert.equal(result.kind, kind, name);
+    assert.match(result.text, pattern, name);
+    assert.match(result.text, /ÖRNEK \/ KURGUSAL|EXAMPLE \/ MADE-UP/, `${name}: kurgusal uyarısı`);
+  }
+});

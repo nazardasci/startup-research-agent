@@ -1,0 +1,271 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { ArrowRightIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, InfoIcon, UploadIcon, XIcon } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { Link } from "@/i18n/navigation";
+import { checkBatchFile, filesThatFit, MAX_BATCH_FILES, MAX_BATCH_NAME_CHARS } from "@/lib/batches/access";
+import type {
+  BatchError,
+  BatchPrescreenResponse,
+  BatchSummarizeResponse,
+  CreateBatchResponse,
+} from "@/lib/batches/types";
+import { DOCUMENT_ACCEPT } from "@/lib/documents/types";
+import { cn } from "@/lib/utils";
+
+// Toplu yükleme: grup adı + en fazla 10 belge. Her dosya TEK TEK ve iki ayrı
+// istekle gönderilir (Vercel'in ≈4,5 MB istek sınırı ve süre sınırı):
+//   1. /api/batches/[id]/summarize  -> okunuyor -> özetlendi
+//   2. /api/batches/[id]/prescreen  -> puanlandı (fikir kaydı burada açılır)
+// Dosya sunucuda saklanmaz; 2. istekte tarayıcı aynı dosyayı tekrar gönderir.
+// Bir dosyadaki hata diğerlerini durdurmaz.
+
+type FileStatus = "waiting" | "reading" | "summarized" | "scored" | "error";
+type Item = { key: string; file: File; status: FileStatus; error?: BatchError; reason?: string; score?: number };
+
+async function postJson<T>(url: string, init: RequestInit): Promise<T | { status: "error"; error: BatchError }> {
+  try {
+    const response = await fetch(url, init);
+    // Barındırma katmanının boyut reddi JSON değildir
+    if (response.status === 413) return { status: "error", error: "tooLarge" };
+    return ((await response.json().catch(() => null)) as T | null) ?? { status: "error", error: "createFailed" };
+  } catch {
+    return { status: "error", error: "createFailed" };
+  }
+}
+
+export default function BatchUpload({ existing }: { existing: { id: string; name: string; count: number } | null }) {
+  const t = useTranslations("Batches");
+  const locale = useLocale();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [batchId, setBatchId] = useState<string | null>(existing?.id ?? null);
+  const [running, setRunning] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const room = MAX_BATCH_FILES - (existing?.count ?? 0);
+  const update = (key: string, patch: Partial<Item>) =>
+    setItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+
+  function add(files: FileList | null | undefined) {
+    if (!files?.length || running || finished) return;
+    const incoming = Array.from(files);
+    const fit = filesThatFit(existing?.count ?? 0, items.length, incoming.length);
+    setFormError(fit < incoming.length ? t("new.tooManyFiles", { max: room }) : null);
+    const accepted = incoming.slice(0, fit).map((file, i) => {
+      const problem = checkBatchFile(file.name, file.size);
+      return {
+        key: `${Date.now()}-${i}-${file.name}`,
+        file,
+        status: problem ? ("error" as const) : ("waiting" as const),
+        error: problem ?? undefined,
+      };
+    });
+    setItems((current) => [...current, ...accepted]);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  async function processItem(id: string, item: Item) {
+    update(item.key, { status: "reading" });
+    const first = new FormData();
+    first.append("file", item.file);
+    first.append("locale", locale);
+    const summary = await postJson<BatchSummarizeResponse>(`/api/batches/${id}/summarize`, { method: "POST", body: first });
+    if (summary.status === "error") {
+      return update(item.key, { status: "error", error: summary.error, reason: "reason" in summary ? summary.reason : undefined });
+    }
+    update(item.key, { status: "summarized" });
+
+    const second = new FormData();
+    second.append("file", item.file);
+    second.append("locale", locale);
+    second.append("summary", JSON.stringify(summary.summary));
+    const scored = await postJson<BatchPrescreenResponse>(`/api/batches/${id}/prescreen`, { method: "POST", body: second });
+    if (scored.status === "error") return update(item.key, { status: "error", error: scored.error });
+    update(item.key, { status: "scored", score: scored.prescreen.score });
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (running) return;
+    if (!batchId && !name.trim()) return setFormError(t("new.nameRequired"));
+    const queue = items.filter((item) => item.status === "waiting");
+    if (queue.length === 0) return setFormError(t("new.noFiles"));
+    setFormError(null);
+    setRunning(true);
+    try {
+      let id = batchId;
+      if (!id) {
+        const created = await postJson<CreateBatchResponse>("/api/batches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim() }),
+        });
+        if (created.status === "error") return setFormError(t(`errors.${created.error}`, { max: MAX_BATCH_FILES }));
+        id = created.id;
+        setBatchId(id);
+      }
+      // Sırayla: aynı anda tek istek (sunucu ve model kotası için)
+      for (const item of queue) await processItem(id, item);
+      setFinished(true);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const ok = items.filter((i) => i.status === "scored").length;
+  const failed = items.filter((i) => i.status === "error").length;
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <Alert role="note">
+        <InfoIcon aria-hidden="true" />
+        <AlertDescription>
+          <span className="font-medium text-foreground">{t("basisNote")}.</span> {t("new.noQa")}
+        </AlertDescription>
+      </Alert>
+
+      <div className="rounded-xl border border-border bg-card">
+        <div className="flex flex-col gap-5 px-5 py-5">
+          {!existing && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="batch-name">{t("new.name")}</Label>
+              <Input
+                id="batch-name"
+                value={name}
+                maxLength={MAX_BATCH_NAME_CHARS}
+                placeholder={t("new.namePlaceholder")}
+                disabled={running || Boolean(batchId)}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-foreground">{t("new.files")}</span>
+            <label
+              htmlFor="batch-files"
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (!running) setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                add(event.dataTransfer.files);
+              }}
+              className={cn(
+                "flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-border px-5 py-8 text-center transition-colors hover:bg-surface-2",
+                "has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring/30",
+                dragging && "border-brand bg-brand/5",
+                (running || finished) && "pointer-events-none opacity-60",
+              )}
+            >
+              <UploadIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+              <span className="text-sm text-foreground">
+                <span className="font-medium text-brand underline-offset-4 hover:underline">{t("new.choose")}</span> {t("new.drop")}
+              </span>
+              <span className="text-sm text-muted-foreground">{t("new.formats", { max: room })}</span>
+              <input
+                ref={inputRef}
+                id="batch-files"
+                type="file"
+                multiple
+                accept={DOCUMENT_ACCEPT}
+                className="sr-only"
+                disabled={running || finished}
+                onChange={(event) => add(event.target.files)}
+              />
+            </label>
+            <span className="text-sm text-muted-foreground" aria-live="polite">
+              {t("new.count", { count: items.length, max: room })}
+            </span>
+          </div>
+
+          {items.length > 0 && (
+            <ul className="flex flex-col gap-2" aria-live="polite">
+              {items.map((item) => (
+                <li key={item.key} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
+                  <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-foreground" title={item.file.name}>
+                      {item.file.name}
+                    </span>
+                    {item.status === "error" && item.error && (
+                      <span className="block text-sm text-destructive">
+                        {item.reason ?? t(`errors.${item.error}`, { max: MAX_BATCH_FILES })}
+                      </span>
+                    )}
+                  </span>
+                  <StatusBadge status={item.status} score={item.score} label={t(`new.status.${item.status}`)} />
+                  {item.status !== "scored" && !running && !finished && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setItems((current) => current.filter((i) => i.key !== item.key))}
+                      aria-label={t("new.remove", { name: item.file.name })}
+                    >
+                      <XIcon aria-hidden="true" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-end">
+          {finished && batchId ? (
+            <>
+              <p className="text-sm text-muted-foreground sm:mr-auto">{t("new.done", { ok, failed })}</p>
+              <Link href={`/batches/${batchId}`} className={cn(buttonVariants({ size: "lg" }), "h-10 px-5")}>
+                {t("new.openBatch")}
+                <ArrowRightIcon aria-hidden="true" />
+              </Link>
+            </>
+          ) : (
+            <Button type="submit" size="lg" className="h-10 shrink-0 px-5" disabled={running || items.every((i) => i.status !== "waiting")}>
+              {running && <Spinner />}
+              {running ? t("new.pending") : t("new.submit")}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {formError && (
+        <Alert variant="destructive" aria-live="polite">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      )}
+    </form>
+  );
+}
+
+function StatusBadge({ status, score, label }: { status: FileStatus; score?: number; label: string }) {
+  const busy = status === "reading" || status === "summarized";
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 text-sm",
+        status === "error" ? "text-destructive" : status === "scored" ? "text-foreground" : "text-muted-foreground",
+      )}
+    >
+      {busy && <Spinner />}
+      {status === "scored" && <CircleCheckIcon aria-hidden="true" className="size-4" />}
+      {status === "error" && <CircleAlertIcon aria-hidden="true" className="size-4" />}
+      {label}
+      {status === "scored" && score !== undefined && <span className="tabular-nums">· {score}/100</span>}
+    </span>
+  );
+}

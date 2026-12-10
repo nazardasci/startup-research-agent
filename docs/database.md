@@ -1,7 +1,7 @@
 # Veritabanı notu (worker için)
 
 Eda için kısa rehber: tablolar, worker'ın neyi okuyup neyi yazacağı ve `claim_next_job()`.
-SQL'in kendisi `supabase/migrations/` altında (6 dosya, sırayla).
+SQL'in kendisi `supabase/migrations/` altında (sırayla).
 
 ## ⚠️ Migration geçmişi hakkında (önce bunu oku)
 
@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261203000001 20261203000002
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261203000001 20261203000002 20261210000001
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
@@ -28,6 +28,14 @@ uygulama İspanyolca/Rusça iken işler o dilde açılır). Uygulanmadan önce e
 `document_summary_usage` tablosunu (günlük belge özeti sayacı) ekler. Uygulanmadan önce belge özeti
 `summarizeFailed` ile döner (sayaç okunamıyor; `SRA_QUOTA_BYPASS_USER_IDS`'teki hesaplar hariç) ve fikrin
 kaynağı yazılamaz (fikir ve tarama yine açılır; log: "migration 20261203000002 uygulanmalı").
+
+`20261210000001_evaluation_batches.sql`: toplu değerlendirme (kurumlar) için `evaluation_batches` tablosu
+(`id`, `owner_id`, `name`, `created_at`; RLS: kullanıcı sadece kendi gruplarını görür ve kendi adına açar),
+`ideas.batch_id` (null olabilir; grup silinirse null olur) ve `ideas.prescreen` (jsonb; belgeye dayalı, kaynaklı
+olmayan ön eleme; toplamı kod hesaplar) sütunlarını ekler. Bu iki sütunu sadece sunucu (service role) yazar;
+kullanıcının `ideas` izinleri değişmez, mevcut satırlar değişmez. Uygulanmadan önce toplu değerlendirme
+sayfaları ve API'leri hata verir (log: "migration 20261210000001 uygulanmalı"); diğer akışlar etkilenmez.
+**Web'i deploy etmeden önce uygulanmalı.**
 
 ## Roller ve anahtarlar
 
