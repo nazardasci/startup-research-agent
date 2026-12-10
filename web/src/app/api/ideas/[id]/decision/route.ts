@@ -1,7 +1,8 @@
 import { describeError, MAX_ROUNDS, runDefineStep } from "@sra/agents";
 import { IdeaDefinitionSchema, ReportLanguageSchema, type IdeaDefinition } from "@sra/shared";
 import { z } from "zod";
-import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type Locale } from "@/lib/ideas/jobs";
+import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type JobQuotaOptions, type Locale } from "@/lib/ideas/jobs";
+import { batchQuotaOptions } from "@/lib/batches/server";
 import { MAX_IMPROVE_ROUNDS } from "@/lib/ideas/decision";
 import { quotaDeniedBody, type QuotaDenied } from "@/lib/ideas/quota";
 import { definitionChanges } from "@/lib/ideas/versions";
@@ -149,7 +150,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !z.uuid().safeParse(ideaId).success) return fail("invalidInput", 400);
   const body = parsed.data;
-  if (body.choice === "retry") return retryScan(supabase, ideaId, userId, body.locale);
+  // Toplu değerlendirme: izinli hesabın gruptaki fikrinde günlük kota yok (lib/batches/server.ts)
+  const quotaOptions = await batchQuotaOptions(supabase, userId, ideaId);
+  if (body.choice === "retry") return retryScan(supabase, ideaId, userId, body.locale, quotaOptions);
 
   // RLS: sadece kendi fikri, versiyonları ve raporları okunur
   const [{ data: idea }, { data: latest }, { data: report }] = await Promise.all([
@@ -196,7 +199,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
     if (body.choice === "improve" && idea.improve_rounds >= MAX_IMPROVE_ROUNDS) return fail("noRoundsLeft", 409);
 
     // accept -> derin araştırma kotası; improve -> tarama kotası (model çağrısından önce)
-    const quota = await checkDailyQuota(supabase, userId, body.choice === "accept" ? "deep" : "scan", body.locale);
+    const quota = await checkDailyQuota(supabase, userId, body.choice === "accept" ? "deep" : "scan", body.locale, undefined, quotaOptions);
     if (!quota.ok) return quota.error === "createFailed" ? fail("failed", 500) : quotaFail(quota);
 
     if (body.choice === "accept") {
@@ -207,6 +210,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
         { idea_version_id: latest.id, type: "deep", budget_usd: DEEP_BUDGET_USD },
         quota.reportLanguage,
         userId,
+        quotaOptions,
       );
       const { error: statusError } = jobError
         ? { error: jobError }
@@ -252,7 +256,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
     }
     const [{ error: approveError }, { error: jobError, denied }, { error: roundError }] = await Promise.all([
       admin.from("idea_versions").update({ approved_at: new Date().toISOString() }).eq("id", version.id),
-      insertJob(admin, { idea_version_id: version.id, type: "scan", budget_usd: SCAN_BUDGET_USD }, quota.reportLanguage, userId),
+      insertJob(admin, { idea_version_id: version.id, type: "scan", budget_usd: SCAN_BUDGET_USD }, quota.reportLanguage, userId, quotaOptions),
       admin.from("ideas").update({ improve_rounds: idea.improve_rounds + 1 }).eq("id", ideaId),
     ]);
     if (approveError || jobError || roundError) {
@@ -275,6 +279,7 @@ async function retryScan(
   ideaId: string,
   userId: string,
   locale: Locale,
+  quotaOptions: JobQuotaOptions,
 ) {
   try {
     const [{ data: idea }, { data: latest }] = await Promise.all([
@@ -302,13 +307,14 @@ async function retryScan(
       .maybeSingle();
     if (report) return fail("alreadyDecided", 409);
 
-    const quota = await checkDailyQuota(supabase, userId, "scan", locale);
+    const quota = await checkDailyQuota(supabase, userId, "scan", locale, undefined, quotaOptions);
     if (!quota.ok) return quota.error === "createFailed" ? fail("failed", 500) : quotaFail(quota);
     const { error, denied } = await insertJob(
       createAdminClient(),
       { idea_version_id: latest.id, type: "scan", budget_usd: SCAN_BUDGET_USD },
       quota.reportLanguage,
       userId,
+      quotaOptions,
     );
     if (error) return denied ? quotaFail(denied) : fail("failed", 500);
     return Response.json({ ok: true }, { status: 201 });

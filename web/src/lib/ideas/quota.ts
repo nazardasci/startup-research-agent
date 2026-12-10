@@ -77,13 +77,31 @@ export type QuotaDecision = { ok: true } | ({ ok: false } & QuotaDenied);
 
 export const isBypassed = (userId: string, config: QuotaConfig) => config.bypassUserIds.has(userId);
 
-/** Yeni bir `kind` işi açılabilir mi. Önce kullanıcının kendi sınırı (daha açıklayıcı mesaj), sonra global. */
-export function evaluateQuota(kind: JobKind, usage: QuotaUsage, userId: string, config: QuotaConfig): QuotaDecision {
+/**
+ * evaluateQuota seçenekleri.
+ *   userLimits: false -> kullanıcının kendi günlük sınırı uygulanmaz, GLOBAL sınır
+ *                       yine uygulanır (toplu değerlendirme: izinli hesabın gruptaki fikirleri).
+ *   count             -> aynı anda açılacak iş sayısı; sınırda hepsine yer olmalı.
+ */
+export type QuotaCheckOptions = { userLimits?: boolean; count?: number };
+
+/** Yeni `count` tane `kind` işi açılabilir mi. Önce kullanıcının kendi sınırı (daha açıklayıcı mesaj), sonra global. */
+export function evaluateQuota(
+  kind: JobKind,
+  usage: QuotaUsage,
+  userId: string,
+  config: QuotaConfig,
+  options: QuotaCheckOptions = {},
+): QuotaDecision {
+  // SRA_QUOTA_BYPASS_USER_IDS: hiçbir sınıra takılmaz (değişmedi)
   if (isBypassed(userId, config)) return { ok: true };
-  const used = kind === "scan" ? usage.scan : usage.deep;
-  const limit = kind === "scan" ? config.scanLimit : config.deepLimit;
-  if (used >= limit) return { ok: false, error: kind === "scan" ? "dailyLimit" : "dailyDeepLimit", used, limit };
-  if (usage.global >= config.globalLimit) return { ok: false, error: "globalLimit" };
+  const count = Math.max(1, options.count ?? 1);
+  if (options.userLimits !== false) {
+    const used = kind === "scan" ? usage.scan : usage.deep;
+    const limit = kind === "scan" ? config.scanLimit : config.deepLimit;
+    if (used + count > limit) return { ok: false, error: kind === "scan" ? "dailyLimit" : "dailyDeepLimit", used, limit };
+  }
+  if (usage.global + count > config.globalLimit) return { ok: false, error: "globalLimit" };
   return { ok: true };
 }
 
