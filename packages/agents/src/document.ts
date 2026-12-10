@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { IdeaStageSchema, type ReportLanguage } from "@sra/shared";
 import { MAX_SUMMARY_FIELD_CHARS, type DocumentSummary } from "./document-summary.ts";
-import { getModel, type AgentModel } from "./models.ts";
+import { getModel, LOW_REASONING, type AgentModel } from "./models.ts";
 
 // Belge özeti: yüklenen başvuru belgesinin (PDF/DOCX/TXT) metninden, tanım
 // adımının girdisi olacak kısa bir özet çıkarır.
@@ -261,6 +261,8 @@ export async function summarizeDocument(
     prompt: `<document>\n${text}\n</document>`,
     maxOutputTokens: 3000,
     maxRetries: 0,
+    // Kullanıcı bekliyor: bilgi çıkarma için düşük akıl yürütme yeterli
+    providerOptions: LOW_REASONING,
   });
 
   return interpretDocumentOutput(output, input.locale, truncated);

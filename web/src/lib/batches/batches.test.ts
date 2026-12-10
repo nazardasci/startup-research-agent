@@ -29,7 +29,7 @@ import {
   type BatchRow,
   type CsvLabels,
 } from "./table.ts";
-import { BATCH_ERRORS } from "./types.ts";
+import { BATCH_ERRORS, encodeEvent, readEvents, type BatchDocumentEvent } from "./types.ts";
 import { MAX_DOCUMENT_BYTES } from "../documents/types.ts";
 
 // Toplu değerlendirme testleri. Kullanıcı id'leri, fikirler, dosya adları ve
@@ -57,9 +57,9 @@ test("erişim: API oturum yoksa 401, listede değilse 403, izinliyse geçer", ()
 
 test("erişim: tüm rotalar erişimi aynı yardımcıyla (authorizeBatchRequest) kontrol eder", () => {
   const api = join(import.meta.dirname, "..", "..", "app", "api", "batches");
-  for (const file of ["route.ts", "[id]/summarize/route.ts", "[id]/prescreen/route.ts", "[id]/scan/route.ts"]) {
+  for (const file of ["route.ts", "[id]/documents/route.ts", "[id]/scan/route.ts"]) {
     const source = readFileSync(join(api, file), "utf8");
-    assert.match(source, /const auth = await authorizeBatchRequest\(request\);\n\s+if \(auth instanceof Response\) return auth;/, file);
+    assert.match(source, /const auth = await authorizeBatchRequest\(request\);\r?\n\s+if \(auth instanceof Response\) return auth;/, file);
   }
 });
 
@@ -405,4 +405,58 @@ test("toplu tarama rotası global sınırı korur: skipUserQuota + jobCount, sı
   assert.doesNotMatch(source, /skipQuota/);
   const server = readFileSync(join(import.meta.dirname, "server.ts"), "utf8");
   assert.match(server, /globalLimit: 429/);
+});
+
+// ---------- Belge isteği: tek istek, paralel çağrılar, durum akışı ----------
+
+test("akış: NDJSON olayları parça parça gelse de okunur; 'done' olmadan biterse null", async () => {
+  const events: BatchDocumentEvent[] = [
+    { type: "summarized" },
+    { type: "done", status: "error", error: "notAnIdea", reason: "Örnek gerekçe" },
+  ];
+  const bytes = new Uint8Array(events.flatMap((e) => [...encodeEvent(e)]));
+  // Satırları ortadan bölen parçalar (ağdan böyle gelebilir)
+  const chunks = [bytes.slice(0, 7), bytes.slice(7, 30), bytes.slice(30)];
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      chunks.forEach((chunk) => controller.enqueue(chunk));
+      controller.close();
+    },
+  });
+  const seen: string[] = [];
+  const done = await readEvents(stream, (event) => seen.push(event.type));
+  assert.deepEqual(seen, ["summarized", "done"]);
+  assert.deepEqual(done, events[1]);
+
+  const cut = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encodeEvent({ type: "summarized" }));
+      controller.close();
+    },
+  });
+  assert.equal(await readEvents(cut, () => {}), null);
+});
+
+test("belge rotası: özet ve ön eleme AYNI ANDA, özet Lite ile başlar; eski iki istekli rotalar yok", () => {
+  const api = join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]");
+  const source = readFileSync(join(api, "documents", "route.ts"), "utf8");
+  assert.match(source, /Promise\.allSettled\(\[summaryTask, prescreenTask\]\)/);
+  assert.match(source, /batchModel\("batch-summarize", \{ liteFirst: true \}\)/);
+  assert.match(source, /application\/x-ndjson/);
+  // Süre logu: içerik ve dosya adı yok
+  assert.match(source, /console\.info\("\[batch-documents\] süre", JSON\.stringify\(\{ \.\.\.timings/);
+  assert.doesNotMatch(source, /timings\.(fileName|text)\s*=/);
+  for (const old of ["summarize", "prescreen"]) {
+    assert.throws(() => readFileSync(join(api, old, "route.ts")), `${old} rotası kaldırılmış olmalı`);
+  }
+});
+
+test("metinler: 'belirtilmemiş' açıklaması koddaki sabit puanlarla aynı (tr/en)", async () => {
+  const { NOT_STATED_VALUE } = await import("@sra/agents");
+  const twos = Object.entries(NOT_STATED_VALUE).filter(([, v]) => v === 2).map(([k]) => k).sort();
+  const threes = Object.entries(NOT_STATED_VALUE).filter(([, v]) => v === 3).map(([k]) => k).sort();
+  assert.deepEqual(twos, ["differentiation", "feasibility", "market"]);
+  assert.deepEqual(threes, ["competition", "funding", "patent_risk"]);
+  assert.match(messages("tr").Batches.detail.notStatedLegend, /pazar, farklılaşma ve uygulanabilirlik 2; rekabet, patent riski ve fon 3/);
+  assert.match(messages("en").Batches.detail.notStatedLegend, /market, differentiation and feasibility 2; competition, patent risk and funding 3/);
 });

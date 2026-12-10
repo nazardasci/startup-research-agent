@@ -305,3 +305,9 @@ test("getModel main: zincirin ilk modeli Gemini Flash; lite adı ortamdan", () =
   assert.equal(getModel("main", env).modelId, DEFAULT_GEMINI_MODEL);
   assert.equal(DEFAULT_GEMINI_LITE_MODEL, "gemini-3.1-flash-lite");
 });
+
+test("getModel liteFirst: main zinciri Lite ile başlar (lite -> flash -> Groq); varsayılan değişmez", () => {
+  assert.equal(getModel("main", env, undefined, undefined, undefined, { liteFirst: true }).modelId, DEFAULT_GEMINI_LITE_MODEL);
+  assert.equal(getModel("main", env, undefined, undefined, undefined, {}).modelId, DEFAULT_GEMINI_MODEL);
+  assert.equal(getModel("main", { ...env, GEMINI_LITE_MODEL: "lite-x" }, undefined, undefined, undefined, { liteFirst: true }).modelId, "lite-x");
+});

@@ -879,7 +879,8 @@
       "scanStarted": "Ön tarama kuyruğa alındı. Bitince kaynaklı puanlar tabloda görünür.",
       "running": "Taramalar sürüyor; tablo kendiliğinden yenilenir.",
       "csv": "CSV indir",
-      "csvName": "toplu-degerlendirme"
+      "csvName": "toplu-degerlendirme",
+      "notStatedLegend": "* Belgede belirtilmemiş: bu kriterde sabit puan verilir (pazar, farklılaşma ve uygulanabilirlik 2; rekabet, patent riski ve fon 3)."
     },
     "errors": {
       "unauthorized": "Oturumun sona ermiş. Sayfayı yenileyip tekrar giriş yap.",

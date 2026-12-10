@@ -879,7 +879,8 @@
       "scanStarted": "The preliminary scans are queued. Sourced scores will appear in the table when they finish.",
       "running": "Scans are running; the table refreshes on its own.",
       "csv": "Download CSV",
-      "csvName": "batch-evaluation"
+      "csvName": "batch-evaluation",
+      "notStatedLegend": "* Not stated in the document: the criterion gets a fixed score (market, differentiation and feasibility 2; competition, patent risk and funding 3)."
     },
     "errors": {
       "unauthorized": "Your session has expired. Refresh the page and sign in again.",

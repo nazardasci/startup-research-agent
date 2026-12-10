@@ -39,6 +39,16 @@ export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 // (gemini-2.5-flash-lite yeni kullanıcılara kapalı, 404). GEMINI_LITE_MODEL ile değişir.
 export const DEFAULT_GEMINI_LITE_MODEL = "gemini-3.1-flash-lite";
 
+/**
+ * Kullanıcı beklerken yapılan çağrılar (belge özeti, ön eleme) için düşük akıl
+ * yürütme. Gemini 3'te thinkingLevel verilmezse model yüksek düşünür; kısa
+ * çıkarma/puanlama işlerinde bu çağrı başına ~45-60 sn demekti.
+ */
+export const LOW_REASONING = {
+  groq: { reasoningEffort: "low" },
+  google: { thinkingConfig: { thinkingLevel: "low" } },
+} as const;
+
 /** Ana ajan zinciri: her modelde yeniden deneme öncesi bekleme (ms) */
 export const CHAIN_RETRY_DELAYS_MS = [5_000, 15_000];
 /** Ana ajan zinciri: tek denemenin zaman aşımı */
@@ -367,19 +377,27 @@ export function getModel(
   onFallback: FallbackListener = logFallback,
   onUsage?: UsageListener,
   onRetry?: RetryListener,
-  /** Zincir ayarı (ör. kullanıcı beklerken kısa deneme süresi) */
-  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> = {},
+  /**
+   * Zincir ayarı (ör. kullanıcı beklerken kısa deneme süresi).
+   * liteFirst: main zinciri GEMINI_LITE_MODEL ile başlar (lite -> flash -> Groq).
+   * Basit çıkarma işleri için: Flash'ın dakikalık ücretsiz kotası (5 istek)
+   * aynı anda çalışan diğer çağrıya kalsın.
+   */
+  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & { liteFirst?: boolean } = {},
 ): AgentModel {
   const gemini = withUsage(geminiModel(env), onUsage);
   if (resolveProvider(role, env) === "google") {
     if (role !== "main") return gemini;
+    const { liteFirst, ...chainOptions } = chain;
+    const lite = withUsage(geminiModel(env, true), onUsage);
+    const [first, second] = liteFirst ? [lite, gemini] : [gemini, lite];
     return withChain(
       [
-        { model: gemini, retries: 2 },
-        { model: withUsage(geminiModel(env, true), onUsage), retries: 2 },
+        { model: first, retries: 2 },
+        { model: second, retries: 2 },
         { model: withUsage(groqModel(env), onUsage), retries: 2 },
       ],
-      { ...chain, onFallback, onRetry },
+      { ...chainOptions, onFallback, onRetry },
     );
   }
   // Alt ajanlar Flash'ı değil Lite'ı yedek alır: Flash'ın ücretsiz kotası ana ajana kalsın

@@ -10,21 +10,16 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Link } from "@/i18n/navigation";
 import { checkBatchFile, filesThatFit, MAX_BATCH_FILES, MAX_BATCH_NAME_CHARS } from "@/lib/batches/access";
-import type {
-  BatchError,
-  BatchPrescreenResponse,
-  BatchSummarizeResponse,
-  CreateBatchResponse,
-} from "@/lib/batches/types";
+import { readEvents, type BatchError, type BatchErrorBody, type CreateBatchResponse } from "@/lib/batches/types";
 import { DOCUMENT_ACCEPT } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
 
-// Toplu yükleme: grup adı + en fazla 10 belge. Her dosya TEK TEK ve iki ayrı
-// istekle gönderilir (Vercel'in ≈4,5 MB istek sınırı ve süre sınırı):
-//   1. /api/batches/[id]/summarize  -> okunuyor -> özetlendi
-//   2. /api/batches/[id]/prescreen  -> puanlandı (fikir kaydı burada açılır)
-// Dosya sunucuda saklanmaz; 2. istekte tarayıcı aynı dosyayı tekrar gönderir.
-// Bir dosyadaki hata diğerlerini durdurmaz.
+// Toplu yükleme: grup adı + en fazla 10 belge. Her dosya TEK TEK, kendi
+// isteğiyle gönderilir (Vercel'in ≈4,5 MB istek sınırı): /api/batches/[id]/documents.
+// Sunucu özeti ve ön elemeyi aynı anda çalıştırır, durumu akışla bildirir:
+// okunuyor -> özetlendi -> puanlandı. Dosya sunucuda saklanmaz.
+// Dosyalar sırayla gider (Flash'ın dakikalık ücretsiz kotası); bir dosyadaki
+// hata diğerlerini durdurmaz.
 
 type FileStatus = "waiting" | "reading" | "summarized" | "scored" | "error";
 type Item = { key: string; file: File; status: FileStatus; error?: BatchError; reason?: string; score?: number };
@@ -76,22 +71,27 @@ export default function BatchUpload({ existing }: { existing: { id: string; name
 
   async function processItem(id: string, item: Item) {
     update(item.key, { status: "reading" });
-    const first = new FormData();
-    first.append("file", item.file);
-    first.append("locale", locale);
-    const summary = await postJson<BatchSummarizeResponse>(`/api/batches/${id}/summarize`, { method: "POST", body: first });
-    if (summary.status === "error") {
-      return update(item.key, { status: "error", error: summary.error, reason: "reason" in summary ? summary.reason : undefined });
+    const body = new FormData();
+    body.append("file", item.file);
+    body.append("locale", locale);
+    try {
+      const response = await fetch(`/api/batches/${id}/documents`, { method: "POST", body });
+      // Barındırma katmanının boyut reddi JSON değildir
+      if (response.status === 413) return update(item.key, { status: "error", error: "tooLarge" });
+      // Okuma öncesi hatalar (erişim, tür, boyut, grup dolu) normal JSON yanıttır
+      if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("ndjson")) {
+        const error = (await response.json().catch(() => null)) as BatchErrorBody | null;
+        return update(item.key, { status: "error", error: error?.error ?? "createFailed" });
+      }
+      const done = await readEvents(response.body, (event) => {
+        if (event.type === "summarized") update(item.key, { status: "summarized" });
+      });
+      if (!done) return update(item.key, { status: "error", error: "createFailed" });
+      if (done.status === "error") return update(item.key, { status: "error", error: done.error, reason: done.reason });
+      update(item.key, { status: "scored", score: done.prescreen.score });
+    } catch {
+      update(item.key, { status: "error", error: "createFailed" });
     }
-    update(item.key, { status: "summarized" });
-
-    const second = new FormData();
-    second.append("file", item.file);
-    second.append("locale", locale);
-    second.append("summary", JSON.stringify(summary.summary));
-    const scored = await postJson<BatchPrescreenResponse>(`/api/batches/${id}/prescreen`, { method: "POST", body: second });
-    if (scored.status === "error") return update(item.key, { status: "error", error: scored.error });
-    update(item.key, { status: "scored", score: scored.prescreen.score });
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
