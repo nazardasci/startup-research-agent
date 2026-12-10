@@ -15,6 +15,8 @@ export const BATCH_ERRORS = [
   "summarizeFailed",
   "prescreenFailed",
   "createFailed",
+  /** Sadece tarayıcı: ağ hatası, akış "done" olmadan bitti ya da JSON olmayan sunucu hatası */
+  "connectionLost",
   "emptySelection",
   "tooMany",
   "duplicate",

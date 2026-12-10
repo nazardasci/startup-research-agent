@@ -904,7 +904,8 @@
       "alreadyScanned": "One of the selected ideas has already been scanned. Refresh the page.",
       "scanFailed": "The scan couldn't be started. Try again.",
       "acceptFailed": "The detailed report couldn't be started. Try again from the idea's page.",
-      "globalLimit": "Today's total scan capacity for the whole system isn't enough for all the ideas you selected. Select fewer ideas or try again after 00:00 (Turkey time)."
+      "globalLimit": "Today's total scan capacity for the whole system isn't enough for all the ideas you selected. Select fewer ideas or try again after 00:00 (Turkey time).",
+      "connectionLost": "The connection dropped before the result arrived. The document may have been saved; refresh the list to check, otherwise upload it again."
     }
   }
 }

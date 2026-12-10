@@ -904,7 +904,8 @@
       "alreadyScanned": "Seçilen fikirlerden biri zaten taranmış. Sayfayı yenile.",
       "scanFailed": "Tarama başlatılamadı. Tekrar dene.",
       "acceptFailed": "Detaylı rapor başlatılamadı. Fikrin sayfasından tekrar dene.",
-      "globalLimit": "Sistemin bugünkü toplam tarama kapasitesi seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da yarın 00:00'dan sonra tekrar dene."
+      "globalLimit": "Sistemin bugünkü toplam tarama kapasitesi seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da yarın 00:00'dan sonra tekrar dene.",
+      "connectionLost": "Bağlantı kesildi, sonuç alınamadı. Belge kaydedilmiş olabilir; listeyi yenileyip kontrol et, yoksa tekrar yükle."
     }
   }
 }
