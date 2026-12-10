@@ -873,7 +873,7 @@
       "empty": "This batch has no applications yet.",
       "addMore": "Add documents",
       "selection": "{count}/{max} selected",
-      "selectionHint": "Select up to {max} ideas for a sourced preliminary scan. By default the {default} ideas with the highest pre-screening score are selected.",
+      "selectionHint": "Select up to {max} ideas for a sourced preliminary scan. By default the {default} ideas with the highest pre-screening score are selected. Your own daily scan limit doesn't apply here, but the system-wide daily limit does.",
       "startScan": "Start sourced preliminary scan",
       "starting": "Starting…",
       "scanStarted": "The preliminary scans are queued. Sourced scores will appear in the table when they finish.",
@@ -902,7 +902,8 @@
       "duplicate": "The same idea was selected twice.",
       "alreadyScanned": "One of the selected ideas has already been scanned. Refresh the page.",
       "scanFailed": "The scan couldn't be started. Try again.",
-      "acceptFailed": "The detailed report couldn't be started. Try again from the idea's page."
+      "acceptFailed": "The detailed report couldn't be started. Try again from the idea's page.",
+      "globalLimit": "Today's total scan capacity for the whole system isn't enough for all the ideas you selected. Select fewer ideas or try again after 00:00 (Turkey time)."
     }
   }
 }

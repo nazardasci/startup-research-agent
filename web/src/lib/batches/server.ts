@@ -39,6 +39,7 @@ const STATUS: Record<BatchError, number> = {
   tooMany: 400,
   duplicate: 400,
   alreadyScanned: 409,
+  globalLimit: 429,
   scanFailed: 500,
 };
 
@@ -115,12 +116,12 @@ export function batchModel(label: string): AgentModel {
 
 /**
  * Karar rotası (/api/ideas/[id]/decision) için: fikir izinli hesabın bir
- * gruptaki fikriyse günlük kota uygulanmaz ("Detaylı rapor" mevcut accept
- * akışını kullanır). İzinli olmayan hesaplarda yeni sütuna hiç sorgu atılmaz
- * (migration uygulanmadan da normal akış bozulmaz).
+ * gruptaki fikriyse kullanıcının günlük sınırı uygulanmaz; global sınır
+ * uygulanır ("Detaylı rapor" mevcut accept akışını kullanır). İzinli olmayan
+ * hesaplarda yeni sütuna hiç sorgu atılmaz.
  */
-export async function batchQuotaOptions(supabase: SupabaseClient, userId: string, ideaId: string): Promise<{ skipQuota: boolean }> {
-  if (!isBatchUser(userId, process.env)) return { skipQuota: false };
+export async function batchQuotaOptions(supabase: SupabaseClient, userId: string, ideaId: string): Promise<{ skipUserQuota: boolean }> {
+  if (!isBatchUser(userId, process.env)) return { skipUserQuota: false };
   const { data, error } = await supabase.from("ideas").select("batch_id").eq("id", ideaId).maybeSingle();
-  return { skipQuota: !error && Boolean((data as { batch_id: string | null } | null)?.batch_id) };
+  return { skipUserQuota: !error && Boolean((data as { batch_id: string | null } | null)?.batch_id) };
 }

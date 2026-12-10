@@ -5,7 +5,9 @@
 //                       değerlendirmeyi görür ve kullanır. Boşsa özellik herkese kapalı.
 //
 // Bu hesaplar için toplu işlerde (gruptaki fikirlerin taraması ve detaylı raporu,
-// belge özeti) günlük kota uygulanmaz. Hesabın normal fikirleri normal kotaya tabidir.
+// belge özeti) kullanıcı başına günlük sınır uygulanmaz; tüm sistemin günlük iş
+// sınırı (SRA_GLOBAL_DAILY_JOB_LIMIT) ise uygulanır. Hesabın normal fikirleri
+// normal kotaya tabidir.
 
 import { hasDocumentExtension, MAX_DOCUMENT_BYTES } from "../documents/types.ts";
 

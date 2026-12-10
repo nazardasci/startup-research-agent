@@ -16,9 +16,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //   - Erişim: SRA_BATCH_USER_IDS (değilse 403). Fikirler bu gruptaki ve kullanıcının
 //     kendi fikirleri olmalı (RLS + batch_id; değilse 404).
 //   - Zaten taranmış / kararı verilmiş fikir: 409 alreadyScanned (hiçbir iş açılmaz).
-//   - Günlük kota bu toplu işlerde uygulanmaz (skipQuota). Her işin bütçe sınırı
-//     (CLAUDE.md kural 4) aynen geçerlidir.
-//   - Bir iş açılamazsa bu istekte açılanlar geri alınır (hepsi ya da hiçbiri).
+//   - Kullanıcının günlük tarama sınırı bu toplu işlerde uygulanmaz (skipUserQuota);
+//     tüm sistemin günlük iş sınırı (SRA_GLOBAL_DAILY_JOB_LIMIT) UYGULANIR: seçilen
+//     fikirlerin hepsine yer yoksa hiçbiri açılmaz (429 globalLimit). Her işin bütçe
+//     sınırı (CLAUDE.md kural 4) aynen geçerlidir.
+//   - İşler sırayla eklenir (her ekleme öncekileri sayar). Biri açılamazsa bu
+//     istekte açılanlar geri alınır (hepsi ya da hiçbiri).
 
 const BodySchema = z.object({ ideaIds: z.array(z.uuid()).max(50), locale: JobLocaleSchema });
 
@@ -39,29 +42,36 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
     if (candidates.length !== selection.ideaIds.length) return batchFail("notFound");
     if (candidates.some((c) => c.hasScan || c.status !== "draft")) return batchFail("alreadyScanned");
 
-    // Rapor dili: istekteki dil, yoksa profildeki varsayılan. Kota atlanır.
-    const quota = await checkDailyQuota(auth.supabase, auth.userId, "scan", parsed.data.locale, undefined, { skipQuota: true });
-    if (!quota.ok) return batchFail("scanFailed");
+    // Rapor dili: istekteki dil, yoksa profildeki varsayılan. Kullanıcı sınırı atlanır,
+    // global sınırda seçilen fikirlerin HEPSİNE yer olmalı.
+    const quota = await checkDailyQuota(auth.supabase, auth.userId, "scan", parsed.data.locale, undefined, {
+      skipUserQuota: true,
+      jobCount: candidates.length,
+    });
+    if (!quota.ok) return quota.error === "globalLimit" ? batchFail("globalLimit") : batchFail("scanFailed");
 
     const admin = createAdminClient();
     const approvedAt = new Date().toISOString();
-    const results = await Promise.all(
-      candidates.map(async (candidate) => {
-        const [{ error: approveError }, { error: jobError }] = await Promise.all([
-          admin.from("idea_versions").update({ approved_at: approvedAt }).eq("id", candidate.versionId),
-          insertJob(
-            admin,
-            { idea_version_id: candidate.versionId, type: "scan", budget_usd: SCAN_BUDGET_USD },
-            quota.reportLanguage,
-            auth.userId,
-            { skipQuota: true, triggerWorker: false },
-          ),
-        ]);
-        return { candidate, ok: !approveError && !jobError };
-      }),
-    );
+    let failure: "globalLimit" | "scanFailed" | null = null;
+    for (const candidate of candidates) {
+      const [{ error: approveError }, { error: jobError, denied }] = await Promise.all([
+        admin.from("idea_versions").update({ approved_at: approvedAt }).eq("id", candidate.versionId),
+        insertJob(
+          admin,
+          { idea_version_id: candidate.versionId, type: "scan", budget_usd: SCAN_BUDGET_USD },
+          quota.reportLanguage,
+          auth.userId,
+          { skipUserQuota: true, triggerWorker: false },
+        ),
+      ]);
+      if (approveError || jobError) {
+        // Ön kontrolden sonra başka kullanıcıların işleriyle global sınır dolduysa
+        failure = denied?.error === "globalLimit" ? "globalLimit" : "scanFailed";
+        break;
+      }
+    }
 
-    if (results.some((r) => !r.ok)) {
+    if (failure) {
       // Hepsi ya da hiçbiri: bu istekte açılan kuyruktaki işleri ve onayları geri al
       await Promise.all(
         candidates.map((c) =>
@@ -71,7 +81,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
           ]),
         ),
       );
-      return batchFail("scanFailed");
+      return batchFail(failure);
     }
 
     triggerWorker();

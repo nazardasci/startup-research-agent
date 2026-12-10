@@ -19,6 +19,7 @@ export const BATCH_ERRORS = [
   "tooMany",
   "duplicate",
   "alreadyScanned",
+  "globalLimit",
   "scanFailed",
 ] as const;
 export type BatchError = (typeof BATCH_ERRORS)[number];

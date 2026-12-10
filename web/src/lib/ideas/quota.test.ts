@@ -102,3 +102,32 @@ test("global limit: tüm kullanıcılar toplamı 30'a ulaşınca kendi hakkı ol
   const both = countUsage([...jobs(27, { user_id: OTHER }), ...jobs(3)], ME, NOW);
   assert.deepEqual(evaluateQuota("scan", both, ME, config), { ok: false, error: "dailyLimit", used: 3, limit: 3 });
 });
+
+test("toplu değerlendirme: kullanıcı sınırı atlanır ama global sınır uygulanır", () => {
+  const limits = quotaConfigFromEnv({ SRA_GLOBAL_DAILY_JOB_LIMIT: "10" });
+  // Kullanıcı kendi 3 taramasını ve 1 derin araştırmasını bitirmiş
+  const mine = [...jobs(3), job({ type: "deep" })];
+  const usage = countUsage(mine, ME, NOW);
+  assert.equal(evaluateQuota("scan", usage, ME, limits).ok, false);
+  assert.deepEqual(evaluateQuota("scan", usage, ME, limits, { userLimits: false }), { ok: true });
+  assert.deepEqual(evaluateQuota("deep", usage, ME, limits, { userLimits: false }), { ok: true });
+
+  // Global: 10'da 8 dolu -> 2 iş sığar, 3 sığmaz (hepsi ya da hiçbiri)
+  const busy = countUsage([...mine, ...jobs(4, { user_id: OTHER })], ME, NOW);
+  assert.equal(busy.global, 8);
+  assert.deepEqual(evaluateQuota("scan", busy, ME, limits, { userLimits: false, count: 2 }), { ok: true });
+  assert.deepEqual(evaluateQuota("scan", busy, ME, limits, { userLimits: false, count: 3 }), { ok: false, error: "globalLimit" });
+
+  // Global doluysa tek iş de açılmaz (detaylı rapor dahil)
+  const full = countUsage([...mine, ...jobs(6, { user_id: OTHER })], ME, NOW);
+  assert.deepEqual(evaluateQuota("deep", full, ME, limits, { userLimits: false }), { ok: false, error: "globalLimit" });
+  // SRA_QUOTA_BYPASS_USER_IDS değişmedi: hiçbir sınıra takılmaz
+  const bypass = quotaConfigFromEnv({ SRA_GLOBAL_DAILY_JOB_LIMIT: "10", SRA_QUOTA_BYPASS_USER_IDS: ME });
+  assert.deepEqual(evaluateQuota("scan", full, ME, bypass, { userLimits: false, count: 5 }), { ok: true });
+});
+
+test("count: kullanıcı sınırında da aynı anda açılacak işler sayılır", () => {
+  const usage = countUsage(jobs(1), ME, NOW);
+  assert.deepEqual(evaluateQuota("scan", usage, ME, config, { count: 2 }), { ok: true });
+  assert.deepEqual(evaluateQuota("scan", usage, ME, config, { count: 3 }), { ok: false, error: "dailyLimit", used: 1, limit: 3 });
+});

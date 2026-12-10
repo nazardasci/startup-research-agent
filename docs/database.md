@@ -35,7 +35,7 @@ kaynağı yazılamaz (fikir ve tarama yine açılır; log: "migration 2026120300
 olmayan ön eleme; toplamı kod hesaplar) sütunlarını ekler. Bu iki sütunu sadece sunucu (service role) yazar;
 kullanıcının `ideas` izinleri değişmez, mevcut satırlar değişmez. Uygulanmadan önce toplu değerlendirme
 sayfaları ve API'leri hata verir (log: "migration 20261210000001 uygulanmalı"); diğer akışlar etkilenmez.
-**Web'i deploy etmeden önce uygulanmalı.**
+**Web'i deploy etmeden önce uygulanmalı** (SQL Editor ile uygulandı: 2026-12-10).
 
 ## Roller ve anahtarlar
 

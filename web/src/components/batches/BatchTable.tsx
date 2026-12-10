@@ -88,7 +88,10 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ choice: "accept", reportId: row.preliminaryReportId }),
       });
-      if (!response.ok) return setError(errorText("acceptFailed"));
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        return setError(errorText(body?.error === "globalLimit" ? "globalLimit" : "acceptFailed"));
+      }
       router.refresh();
     } catch {
       setError(errorText("acceptFailed"));

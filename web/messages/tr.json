@@ -873,7 +873,7 @@
       "empty": "Bu grupta henüz başvuru yok.",
       "addMore": "Belge ekle",
       "selection": "{count}/{max} seçili",
-      "selectionHint": "Kaynaklı ön tarama için en fazla {max} fikir seç. Varsayılan olarak ön eleme puanı en yüksek {default} fikir seçilidir.",
+      "selectionHint": "Kaynaklı ön tarama için en fazla {max} fikir seç. Varsayılan olarak ön eleme puanı en yüksek {default} fikir seçilidir. Senin günlük tarama sınırın burada uygulanmaz, ama sistemin günlük toplam sınırı uygulanır.",
       "startScan": "Kaynaklı ön tarama başlat",
       "starting": "Başlatılıyor…",
       "scanStarted": "Ön tarama kuyruğa alındı. Bitince kaynaklı puanlar tabloda görünür.",
@@ -902,7 +902,8 @@
       "duplicate": "Aynı fikir iki kez seçilmiş.",
       "alreadyScanned": "Seçilen fikirlerden biri zaten taranmış. Sayfayı yenile.",
       "scanFailed": "Tarama başlatılamadı. Tekrar dene.",
-      "acceptFailed": "Detaylı rapor başlatılamadı. Fikrin sayfasından tekrar dene."
+      "acceptFailed": "Detaylı rapor başlatılamadı. Fikrin sayfasından tekrar dene.",
+      "globalLimit": "Sistemin bugünkü toplam tarama kapasitesi seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da yarın 00:00'dan sonra tekrar dene."
     }
   }
 }

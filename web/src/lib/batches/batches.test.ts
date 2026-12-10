@@ -396,3 +396,13 @@ test("demo belgeleri: 6 belge (TR/EN, PDF/DOCX) okunur ve kurgusal olarak işare
     assert.match(result.text, /ÖRNEK \/ KURGUSAL|EXAMPLE \/ MADE-UP/, `${name}: kurgusal uyarısı`);
   }
 });
+
+test("toplu tarama rotası global sınırı korur: skipUserQuota + jobCount, sıralı ekleme, globalLimit 429", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]", "scan", "route.ts"), "utf8");
+  assert.match(source, /skipUserQuota: true,\s+jobCount: candidates\.length/);
+  assert.match(source, /for \(const candidate of candidates\)/);
+  assert.match(source, /batchFail\("globalLimit"\)/);
+  assert.doesNotMatch(source, /skipQuota/);
+  const server = readFileSync(join(import.meta.dirname, "server.ts"), "utf8");
+  assert.match(server, /globalLimit: 429/);
+});

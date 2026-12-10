@@ -68,13 +68,15 @@ async function loadUsage(admin: SupabaseClient, userId: string, now: Date): Prom
 }
 
 /**
- * skipQuota: günlük kota (kullanıcı + global) uygulanmaz. SADECE toplu
- * değerlendirme yolları, izinli hesap (SRA_BATCH_USER_IDS) ve o hesabın bir
- * gruptaki (ideas.batch_id) fikri için verir (lib/batches/access.ts).
+ * skipUserQuota: kullanıcının kendi günlük sınırı (SRA_DAILY_SCAN_LIMIT /
+ * SRA_DAILY_DEEP_LIMIT) uygulanmaz; GLOBAL sınır (SRA_GLOBAL_DAILY_JOB_LIMIT)
+ * her zaman uygulanır. SADECE toplu değerlendirme yolları, izinli hesap
+ * (SRA_BATCH_USER_IDS) ve o hesabın bir gruptaki (ideas.batch_id) fikri için verir.
+ * jobCount: ön kontrolde, aynı istekte açılacak iş sayısı (global sınırda hepsine yer olmalı).
  * triggerWorker: false ise worker tetiklenmez (çağıran birden çok iş açıp
  * sonunda bir kez tetikler).
  */
-export type JobQuotaOptions = { skipQuota?: boolean; triggerWorker?: boolean };
+export type JobQuotaOptions = { skipUserQuota?: boolean; jobCount?: number; triggerWorker?: boolean };
 
 /**
  * Ön kontrol (model çağrısı, karar ve kayıtlardan ÖNCE): kullanıcı bugün `kind`
@@ -92,13 +94,14 @@ export async function checkDailyQuota(
   try {
     const [{ data: profile, error: profileError }, usage] = await Promise.all([
       supabase.from("profiles").select("report_language").eq("id", userId).single(),
-      options.skipQuota ? null : loadUsage(createAdminClient(), userId, now),
+      loadUsage(createAdminClient(), userId, now),
     ]);
     if (profileError || !profile) return { ok: false, error: "createFailed" };
-    if (usage) {
-      const decision = evaluateQuota(kind, usage, userId, quotaConfigFromEnv(process.env));
-      if (!decision.ok) return decision;
-    }
+    const decision = evaluateQuota(kind, usage, userId, quotaConfigFromEnv(process.env), {
+      userLimits: !options.skipUserQuota,
+      count: options.jobCount,
+    });
+    if (!decision.ok) return decision;
     return { ok: true, reportLanguage: jobReportLanguage(locale, profile.report_language) };
   } catch (error) {
     console.error("[quota]", error instanceof Error ? error.message : String(error));
@@ -138,16 +141,17 @@ export async function insertJob(
   userId: string,
   options: JobQuotaOptions = {},
 ): Promise<InsertJobResult> {
-  if (!options.skipQuota) {
-    let usage: QuotaUsage;
-    try {
-      usage = await loadUsage(admin, userId, new Date());
-    } catch (error) {
-      return { error: { message: error instanceof Error ? error.message : String(error) }, denied: null };
-    }
-    const decision = evaluateQuota(job.type, usage, userId, quotaConfigFromEnv(process.env));
-    if (!decision.ok) return { error: { message: `quota: ${decision.error}` }, denied: decision };
+  let usage: QuotaUsage;
+  try {
+    usage = await loadUsage(admin, userId, new Date());
+  } catch (error) {
+    return { error: { message: error instanceof Error ? error.message : String(error) }, denied: null };
   }
+  // Tek iş eklenir (jobCount burada yok: önceki eklemeler usage'da zaten sayılı)
+  const decision = evaluateQuota(job.type, usage, userId, quotaConfigFromEnv(process.env), {
+    userLimits: !options.skipUserQuota,
+  });
+  if (!decision.ok) return { error: { message: `quota: ${decision.error}` }, denied: decision };
 
   const row = { ...job, status: "queued" };
   let result = await admin.from("jobs").insert({ ...row, report_language: reportLanguage });
