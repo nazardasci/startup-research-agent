@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
 import { MAX_DOCUMENT_CHARS } from "./document.ts";
-import { NOT_STATED, prescreenDocument, toCriterionValue, type PrescreenModelOutput } from "./prescreen.ts";
+import { NOT_STATED, NOT_STATED_VALUE, prescreenDocument, toCriterionValue, type PrescreenModelOutput } from "./prescreen.ts";
 import { computeScore, SCORE_CRITERIA } from "./score.ts";
 
 // Ön eleme testleri. Gerçek model yerine sabit JSON döndüren sahte model
@@ -24,7 +24,7 @@ function mockModel(output: unknown) {
 
 const promptText = (model: MockLanguageModelV4) => JSON.stringify(model.doGenerateCalls[0]?.prompt ?? []);
 
-const c = (value: number, rationale = "Örnek gerekçe.", flags: string[] = []) => ({ value, rationale, flags });
+const c = (value: number, rationale = "Örnek gerekçe.", flags: string[] = [], stated = true) => ({ stated, value, rationale, flags });
 
 const sample: PrescreenModelOutput = {
   scores: {
@@ -107,4 +107,118 @@ test("ön eleme: bir kriter eksikse hata (eksik puanla toplam verilmez)", async 
   const { market: _omit, ...rest } = sample.scores;
   void _omit;
   await assert.rejects(prescreenDocument({ text: "ÖRNEK", locale: "tr" }, { model: mockModel({ ...sample, scores: rest }) }));
+});
+
+// ---------- "Belgede belirtilmemiş" kuralı ve kalibrasyon ----------
+
+const notStated = (modelValue: number) => c(modelValue, "Model bir şey yazdı.", [], false);
+
+test("belirtilmemiş: modelin puanı yok sayılır, sabit puan ve 'Belgede belirtilmemiş' verilir", async () => {
+  // Canlı testteki tutarsızlık: belgede fikri mülkiyet bilgisi yokken biri 5, biri 2 aldı
+  const a = await prescreenDocument(
+    { text: "ÖRNEK", locale: "tr" },
+    { model: mockModel({ ...sample, scores: { ...sample.scores, patent_risk: notStated(5) } }) },
+  );
+  const b = await prescreenDocument(
+    { text: "ÖRNEK", locale: "en" },
+    { model: mockModel({ ...sample, scores: { ...sample.scores, patent_risk: notStated(2) } }) },
+  );
+  const patentA = a.criteria.find((x) => x.criterion === "patent_risk")!;
+  const patentB = b.criteria.find((x) => x.criterion === "patent_risk")!;
+  assert.equal(patentA.value, NOT_STATED_VALUE.patent_risk);
+  assert.equal(patentB.value, NOT_STATED_VALUE.patent_risk);
+  assert.equal(patentA.rationale, "Belgede belirtilmemiş");
+  assert.equal(patentB.rationale, "Not stated in the document");
+  assert.equal(patentA.stated, false);
+  assert.equal(a.score, b.score);
+});
+
+test("belirtilmemiş: sabit puan tablosu (eksikliği zayıflık olanlar 2, belgeden bilinemeyenler 3)", () => {
+  assert.deepEqual(NOT_STATED_VALUE, {
+    market: 2,
+    competition: 3,
+    differentiation: 2,
+    patent_risk: 3,
+    funding: 3,
+    feasibility: 2,
+  });
+});
+
+const run = async (scores: PrescreenModelOutput["scores"]) =>
+  (await prescreenDocument({ text: "ÖRNEK", locale: "tr" }, { model: mockModel({ ...sample, scores }) })).score;
+
+test("kalibrasyon (kod tarafı): tipik orta başvuru 40-60, zayıf < 40, güçlü >= 70", async () => {
+  // ÖRNEK model çıktıları; değerler istemdeki dayanaklarla tutarlı tipik yanıtlar.
+  // Orta (StokKahve benzeri): müşteri ve ürün var, rakip / fikri mülkiyet / fon yok, ekip zayıf
+  const medium = await run({
+    market: c(3),
+    competition: notStated(4),
+    differentiation: c(2),
+    patent_risk: notStated(5),
+    funding: notStated(1),
+    feasibility: c(2),
+  });
+  // Orta (PawNearby benzeri): müşteri, ayırt edici nokta ve prototip var
+  const medium2 = await run({
+    market: c(3),
+    competition: notStated(2),
+    differentiation: c(3),
+    patent_risk: notStated(2),
+    funding: notStated(3),
+    feasibility: c(3),
+  });
+  // Zayıf (sosyal ağ): "herkes", "daha iyisi", ekip ve plan yok
+  const weak = await run({
+    market: c(1),
+    competition: c(1),
+    differentiation: c(1),
+    patent_risk: notStated(3),
+    funding: notStated(3),
+    feasibility: c(1),
+  });
+  // Zayıf ama hiçbir şey söylemeyen: sabit puanlar 40'ın altında kalmalı
+  const empty = await run({
+    market: notStated(5),
+    competition: notStated(5),
+    differentiation: notStated(5),
+    patent_risk: notStated(5),
+    funding: notStated(5),
+    feasibility: notStated(5),
+  });
+  // Güçlü: kanıtlı pazar, pilotlar, fikri mülkiyet başvurusu, fon planı
+  const strong = await run({
+    market: c(4),
+    competition: c(3),
+    differentiation: c(4),
+    patent_risk: c(5),
+    funding: c(4),
+    feasibility: c(5),
+  });
+  assert.ok(medium >= 40 && medium <= 60, `orta: ${medium}`);
+  assert.ok(medium2 >= 40 && medium2 <= 60, `orta 2: ${medium2}`);
+  assert.ok(weak < 40, `zayıf: ${weak}`);
+  assert.ok(empty < 40, `boş: ${empty}`);
+  assert.ok(strong >= 70, `güçlü: ${strong}`);
+});
+
+test("istem: 'stated' kuralı, 3 = olağan başvuru dayanağı ve düşük akıl yürütme", async () => {
+  const model = mockModel(sample);
+  await prescreenDocument({ text: "ÖRNEK", locale: "tr" }, { model });
+  const system = promptText(model);
+  assert.match(system, /stated/);
+  assert.match(system, /3 is the normal score for an ordinary, plausible early-stage application/);
+  assert.match(system, /patent_risk: stated if the document mentions patents/);
+  // Kalibrasyon (2026-12-10 eval): her kriterde açık 4 dayanağı; ör. adı geçen tur / hibe başvurusu ve amacı = fon 4
+  assert.match(system, /4 = a named funding round or grant \/ support programme application together with its purpose/);
+  for (const c of ["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"]) {
+    assert.match(system, new RegExp(`- ${c}: stated if [^
+]*5 = [^
+]*4 = [^
+]*3 = [^
+]*2 = [^
+]*1 = `), c);
+  }
+  const options = model.doGenerateCalls[0]?.providerOptions as Record<string, Record<string, unknown>> | undefined;
+  assert.deepEqual(options?.google, { thinkingConfig: { thinkingLevel: "low" } });
+  assert.deepEqual(options?.groq, { reasoningEffort: "low" });
 });

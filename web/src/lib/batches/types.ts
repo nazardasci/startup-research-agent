@@ -1,4 +1,4 @@
-import type { DocumentSummary, Prescreen } from "@sra/agents";
+import type { Prescreen } from "@sra/agents";
 import { EXTRACT_ERRORS } from "../documents/types.ts";
 
 // Toplu değerlendirme API'lerinin yanıt biçimleri ve hata kodları. Tarayıcıda da
@@ -29,13 +29,53 @@ export type BatchErrorBody = { status: "error"; error: BatchError; reason?: stri
 /** POST /api/batches */
 export type CreateBatchResponse = { status: "created"; id: string } | BatchErrorBody;
 
-/** POST /api/batches/[id]/summarize (1. istek: oku + özetle) */
-export type BatchSummarizeResponse =
-  | { status: "summary"; summary: DocumentSummary; fileName: string; truncated: boolean }
-  | BatchErrorBody;
+/**
+ * POST /api/batches/[id]/documents yanıt akışının (NDJSON, satır başına bir JSON)
+ * olayları. Okuma öncesi hatalar (erişim, boyut, tür...) akış değil, normal
+ * JSON yanıttır (BatchErrorBody).
+ */
+export type BatchDocumentEvent =
+  | { type: "summarized" }
+  | { type: "done"; status: "prescreened"; ideaId: string; prescreen: Prescreen }
+  | { type: "done"; status: "error"; error: BatchError; reason?: string };
 
-/** POST /api/batches/[id]/prescreen (2. istek: oku + ön eleme + kayıt) */
-export type BatchPrescreenResponse = { status: "prescreened"; ideaId: string; prescreen: Prescreen } | BatchErrorBody;
+const encoder = new TextEncoder();
+export const encodeEvent = (event: BatchDocumentEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
+
+/**
+ * Akışı okur; her olayda onEvent çağrılır. Son olay ("done") döner; akış
+ * "done" olmadan biterse (bağlantı koptu, süre aşıldı) null.
+ */
+export async function readEvents(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: BatchDocumentEvent) => void,
+): Promise<Extract<BatchDocumentEvent, { type: "done" }> | null> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let last: Extract<BatchDocumentEvent, { type: "done" }> | null = null;
+  const handle = (line: string) => {
+    if (!line.trim()) return;
+    let event: BatchDocumentEvent;
+    try {
+      event = JSON.parse(line) as BatchDocumentEvent;
+    } catch {
+      return;
+    }
+    onEvent(event);
+    if (event.type === "done") last = event;
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    lines.forEach(handle);
+  }
+  handle(buffer + decoder.decode());
+  return last;
+}
 
 /** POST /api/batches/[id]/scan */
 export type BatchScanResponse = { status: "queued"; ideaIds: string[] } | BatchErrorBody;

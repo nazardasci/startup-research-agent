@@ -101,17 +101,27 @@ export async function readDocumentForm(request: Request): Promise<ReadDocument |
   return { form, fileName, locale: locale.data, text: extracted.text, kind: extracted.kind };
 }
 
-/** Ana ajan zinciri, kullanıcı beklerken kısa denemelerle (belge özetiyle aynı ayar). */
-export function batchModel(label: string): AgentModel {
-  return getModel(
+/**
+ * Ana ajan zinciri, kullanıcı beklerken kısa denemelerle (belge özetiyle aynı ayar).
+ * liteFirst: zincir Lite modelle başlar (özet: basit çıkarma; Flash'ın dakikalık
+ * kotası aynı anda çalışan ön elemeye kalsın). Yanıtı veren model `used` ile
+ * okunur (süre logu için; içerik loglanmaz).
+ */
+export function batchModel(label: string, options: { liteFirst?: boolean } = {}): { model: AgentModel; used: () => string | null } {
+  let used: string | null = null;
+  const model = getModel(
     "main",
     process.env,
     (e, from, to) =>
       console.warn(`[${label}] model yedeğe geçti`, JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),
-    undefined,
-    undefined,
-    { attemptTimeoutMs: ATTEMPT_TIMEOUT_MS },
+    (usage) => {
+      used = usage.modelId;
+    },
+    (e, m, attempt, delayMs) =>
+      console.warn(`[${label}] yeniden deneme`, JSON.stringify({ model: m.modelId, attempt, delayMs, error: describeError(e).message.slice(0, 120) })),
+    { attemptTimeoutMs: ATTEMPT_TIMEOUT_MS, liteFirst: options.liteFirst },
   );
+  return { model, used: () => used };
 }
 
 /**

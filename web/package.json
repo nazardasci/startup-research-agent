@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "eval:prescreen": "node scripts/eval-prescreen.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -145,3 +145,11 @@ test("özetten tanım metni: etiketli satırlar, boş alanlar yazılmaz, sınır
   );
   assert.equal(long.length, MAX_IDEA_TEXT_CHARS);
 });
+
+test("özet: kullanıcı beklerken düşük akıl yürütme (Gemini thinkingLevel low, Groq low)", async () => {
+  const model = mockModel(accepted);
+  await summarizeDocument({ text: "ÖRNEK başvuru metni", locale: "tr" }, { model });
+  const options = model.doGenerateCalls[0]?.providerOptions as Record<string, Record<string, unknown>> | undefined;
+  assert.deepEqual(options?.google, { thinkingConfig: { thinkingLevel: "low" } });
+  assert.deepEqual(options?.groq, { reasoningEffort: "low" });
+});

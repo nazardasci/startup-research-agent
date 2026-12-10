@@ -167,6 +167,7 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
       <p className="text-sm text-muted-foreground">
         {t("detail.selectionHint", { max: MAX_SCAN_SELECTION, default: DEFAULT_SCAN_SELECTION })}
       </p>
+      <p className="text-sm text-muted-foreground">{t("detail.notStatedLegend")}</p>
 
       {message && (
         <Alert aria-live="polite">
@@ -257,10 +258,18 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
                       ? t("table.rationale", { criterion: t(`table.criteria.${c}`), value: item.value, rationale: item.rationale })
                       : undefined;
                     return (
-                      <td key={c} className="px-2 py-2 text-center tabular-nums" title={label}>
+                      <td
+                        key={c}
+                        className={cn("px-2 py-2 text-center tabular-nums", item?.stated === false && "text-muted-foreground")}
+                        title={label}
+                      >
                         {item ? (
                           <>
-                            <span aria-hidden="true">{item.value}</span>
+                            {/* Belgede belirtilmemiş: sabit puan (NOT_STATED_VALUE), soluk ve "*" ile */}
+                            <span aria-hidden="true">
+                              {item.value}
+                              {item.stated === false && "*"}
+                            </span>
                             <span className="sr-only">{label}</span>
                           </>
                         ) : (

@@ -39,6 +39,16 @@ export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 // (gemini-2.5-flash-lite yeni kullanıcılara kapalı, 404). GEMINI_LITE_MODEL ile değişir.
 export const DEFAULT_GEMINI_LITE_MODEL = "gemini-3.1-flash-lite";
 
+/**
+ * Kullanıcı beklerken yapılan çağrılar (belge özeti, ön eleme) için düşük akıl
+ * yürütme. Gemini 3'te thinkingLevel verilmezse model yüksek düşünür; kısa
+ * çıkarma/puanlama işlerinde bu çağrı başına ~45-60 sn demekti.
+ */
+export const LOW_REASONING = {
+  groq: { reasoningEffort: "low" },
+  google: { thinkingConfig: { thinkingLevel: "low" } },
+} as const;
+
 /** Ana ajan zinciri: her modelde yeniden deneme öncesi bekleme (ms) */
 export const CHAIN_RETRY_DELAYS_MS = [5_000, 15_000];
 /** Ana ajan zinciri: tek denemenin zaman aşımı */
@@ -238,6 +248,21 @@ export function isRetryableError(error: unknown): boolean {
   return APICallError.isInstance(error) && error.isRetryable;
 }
 
+/**
+ * 429 ama beklemeye değmez: günlük kota doldu ("per day" / PerDay) ya da istenen
+ * bekleme RATE_LIMIT_SKIP_AFTER_MS'den uzun (Gemini: "Please retry in 13h5m55s").
+ * Zincir bu durumda aynı modeli yeniden denemez, hemen sonraki modele geçer
+ * (eskiden 5 + 15 sn boşa beklenirdi).
+ */
+export function isLongRateLimit(error: unknown): boolean {
+  if (!APICallError.isInstance(error) || error.statusCode !== 429) return false;
+  const text = `${error.message} ${error.responseBody ?? ""}`;
+  if (/per ?day/i.test(text)) return true;
+  const match = text.match(/(?:try again|retry) in\s+((?:\d+(?:\.\d+)?(?:ms|h|m|s))+)/i);
+  const requested = match ? parseDurationMs(match[1]) : null;
+  return requested !== null && requested > RATE_LIMIT_SKIP_AFTER_MS;
+}
+
 /** 429/503 yanıtındaki retry-after (sn) -> ms (en fazla MAX_RETRY_AFTER_MS); yoksa null */
 export function retryAfterMs(error: unknown): number | null {
   if (!APICallError.isInstance(error)) return null;
@@ -308,7 +333,7 @@ export function withChain(steps: ChainStep[], options: ChainOptions = {}): Agent
           if (outer?.aborted) throw error;
           if (!isApiError(error) && !(error instanceof AttemptTimeoutError)) throw error;
           lastError = error;
-          if (!isRetryableError(error) || n === step.retries) break;
+          if (!isRetryableError(error) || isLongRateLimit(error) || n === step.retries) break;
           const delay = Math.max(delays[Math.min(n, delays.length - 1)] ?? 0, retryAfterMs(error) ?? 0);
           options.onRetry?.(error, step.model, n + 1, delay);
           await sleep(delay);
@@ -367,19 +392,27 @@ export function getModel(
   onFallback: FallbackListener = logFallback,
   onUsage?: UsageListener,
   onRetry?: RetryListener,
-  /** Zincir ayarı (ör. kullanıcı beklerken kısa deneme süresi) */
-  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> = {},
+  /**
+   * Zincir ayarı (ör. kullanıcı beklerken kısa deneme süresi).
+   * liteFirst: main zinciri GEMINI_LITE_MODEL ile başlar (lite -> flash -> Groq).
+   * Basit çıkarma işleri için: Flash'ın dakikalık ücretsiz kotası (5 istek)
+   * aynı anda çalışan diğer çağrıya kalsın.
+   */
+  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & { liteFirst?: boolean } = {},
 ): AgentModel {
   const gemini = withUsage(geminiModel(env), onUsage);
   if (resolveProvider(role, env) === "google") {
     if (role !== "main") return gemini;
+    const { liteFirst, ...chainOptions } = chain;
+    const lite = withUsage(geminiModel(env, true), onUsage);
+    const [first, second] = liteFirst ? [lite, gemini] : [gemini, lite];
     return withChain(
       [
-        { model: gemini, retries: 2 },
-        { model: withUsage(geminiModel(env, true), onUsage), retries: 2 },
+        { model: first, retries: 2 },
+        { model: second, retries: 2 },
         { model: withUsage(groqModel(env), onUsage), retries: 2 },
       ],
-      { ...chain, onFallback, onRetry },
+      { ...chainOptions, onFallback, onRetry },
     );
   }
   // Alt ajanlar Flash'ı değil Lite'ı yedek alır: Flash'ın ücretsiz kotası ana ajana kalsın
