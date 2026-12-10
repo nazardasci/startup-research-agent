@@ -1,7 +1,7 @@
 // Toplu değerlendirmenin ön elemesini GERÇEK modelle 6 demo belgede ölçer
 // (tests/fixtures/batch; KURGUSAL belgeler). Birim testleri sahte model kullanır;
 // bu script modelin puanlarını, "belirtilmemiş" kararlarını ve süreleri gösterir.
-// Web'deki gibi: özet (Lite ile başlayan zincir) ve ön eleme AYNI ANDA, düşük
+// Web'deki gibi: özet ve ön eleme AYNI ANDA, ikisi de Lite ile başlayan zincirde, düşük
 // akıl yürütme, belgeler sırayla.
 //
 //   npm run eval:prescreen --workspace=web
@@ -46,7 +46,7 @@ for (const [file, label, [min, max]] of expected) {
   try {
     const [, prescreen] = await Promise.all([
       summarizeDocument({ text: extracted.text, locale: "tr" }, { model: model("summary", true) }).finally(() => (summaryMs = Date.now() - t0)),
-      prescreenDocument({ text: extracted.text, locale: "tr" }, { model: model("prescreen", false) }).finally(() => (prescreenMs = Date.now() - t0)),
+      prescreenDocument({ text: extracted.text, locale: "tr" }, { model: model("prescreen", true) }).finally(() => (prescreenMs = Date.now() - t0)),
     ]);
     const ok = prescreen.score >= min && prescreen.score <= max;
     if (ok) inBand++;

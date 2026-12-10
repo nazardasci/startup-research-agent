@@ -51,7 +51,7 @@ export const NOT_STATED: Record<ReportLanguage, string> = {
  * fikri mülkiyet / fon bilgisi yok) bu kuralla 40-60 bandına düşer; hiçbir
  * şey anlatmayan ya da zayıf içerikli belge, belirtilen kriterlerde düşük
  * puan aldığı için 40'ın altında kalır. (tests/fixtures/batch ile ölçülür:
- * npm run eval:prescreen --workspace=@sra/agents)
+ * npm run eval:prescreen --workspace=web; 2026-12-10: 3 çalıştırmada 6/6 bantta)
  */
 export const NOT_STATED_VALUE: Record<Criterion, number> = {
   market: 2,
@@ -133,31 +133,37 @@ export type PrescreenDeps = { model?: AgentModel };
 
 const LANGUAGE_NAME: Record<ReportLanguage, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
-/** Kriter: belgede ne varsa "stated" sayılır + 1/3/5 dayanakları */
+/** Kriter: belgede ne varsa "stated" sayılır + 1-5 dayanakları (2026-12-10 eval'iyle kalibre edildi) */
 const CRITERION_GUIDE: Record<Criterion, { stated: string; anchors: string }> = {
   market: {
     stated: "the document names a target customer group or describes the market",
-    anchors: "5 = large, clearly growing demand backed by concrete evidence in the document (interviews, numbers, pilots); 3 = a clear, plausible customer group of reasonable size; 1 = no real customer group (e.g. 'everyone') or a tiny niche",
+    anchors:
+      "5 = large, clearly growing demand shown with several concrete facts in the document; 4 = a clear customer group plus at least one concrete piece of demand evidence (customer interviews or survey counts, pilots, paying users); 3 = a clear, plausible customer group of reasonable size, without evidence; 2 = a vague or very broad customer group; 1 = no real customer group (e.g. 'everyone')",
   },
   competition: {
     stated: "the document mentions competitors, alternatives or how customers solve the problem today",
-    anchors: "5 = few or weak alternatives, credibly shown; 3 = some alternatives exist, normal for the sector; 1 = dominated by large incumbents doing the same thing",
+    anchors:
+      "5 = few or weak alternatives, credibly shown; 4 = named alternatives with a credible gap the startup fills; 3 = some alternatives exist, normal for the sector; 2 = many similar offers; 1 = dominated by large incumbents doing the same thing",
   },
   differentiation: {
     stated: "the document says what is distinctive about the solution or how it differs from alternatives",
-    anchors: "5 = a clear, hard-to-copy advantage over named alternatives; 3 = a sensible but easy-to-copy angle (niche focus, local service, simpler product); 1 = no real difference ('a better one')",
+    anchors:
+      "5 = a clear, hard-to-copy advantage over named alternatives; 4 = a specific advantage over named alternatives (feature, price point, integration, focus) that is not trivial to copy; 3 = a sensible but easy-to-copy angle (niche focus, local service, simpler product); 2 = only a generic claim of being better or cheaper; 1 = no real difference ('a better one')",
   },
   patent_risk: {
     stated: "the document mentions patents, utility models, licences, proprietary technology or IP checks",
-    anchors: "5 = own IP filed or a freedom-to-operate check described, no conflict; 3 = ordinary software/service with no IP information either way; 1 = the solution is described as copying a known protected technology",
+    anchors:
+      "5 = own IP filed and a check for conflicting patents described; 4 = own IP filed or the team states it checked for conflicting patents; 3 = ordinary software/service, IP mentioned without detail; 2 = relies on third-party technology whose licence status is unclear; 1 = the solution is described as copying a known protected technology",
   },
   funding: {
     stated: "the document mentions funding needs, investment, grants, support programmes or how the startup will finance itself",
-    anchors: "5 = a clear funding need and fitting grant / investment path with a plan; 3 = some funding intention without detail; 1 = unrealistic funding assumptions (e.g. the value of its own token)",
+    anchors:
+      "5 = a clear funding need with amount or timeline, a fitting grant / investment path and what the money is for; 4 = a named funding round or grant / support programme application together with its purpose; 3 = a funding intention without detail; 2 = vague or doubtful financing plans; 1 = unrealistic funding assumptions (e.g. the value of its own token)",
   },
   feasibility: {
     stated: "the document describes the team, the current stage (prototype, MVP, pilots) or an execution plan",
-    anchors: "5 = experienced relevant team, working product and paying users or pilots; 3 = a capable small team with a prototype or a credible plan; 1 = no team information beyond enthusiasm and no concrete plan, or a plan that is clearly unrealistic",
+    anchors:
+      "5 = experienced relevant team, working product and paying users or pilots; 4 = relevant team and a working MVP or pilots (paying users not required); 3 = a capable small team with a prototype or a credible plan; 2 = a thin team (e.g. a single student or no domain experience) or only designs, no working product; 1 = no team information beyond enthusiasm and no concrete plan, or a plan that is clearly unrealistic",
   },
 };
 
@@ -171,6 +177,7 @@ export function prescreenSystemPrompt(locale: ReportLanguage): string {
     "- For each criterion first decide \"stated\": true if the document says something relevant to that criterion (see each criterion), otherwise false. Do not guess; if in doubt whether a passage is relevant, it is relevant only if it addresses the criterion directly.",
     "- When stated is false, the score is set by code; still return a value (use 3) and a short rationale.",
     "- When stated is true, score 1-5 (integer, 5 = best for the startup) using the anchors. Calibrate: 3 is the normal score for an ordinary, plausible early-stage application; most applications score 2-4 on most criteria. Give 5 only when the document provides concrete evidence, and 1 only for clear problems. Do not lower a score just because the application is early-stage or short.",
+    "- Use 4 when the document gives at least one concrete piece of evidence for THAT criterion beyond a plain description: customer interviews or survey counts, pilots, paying users or revenue, a filed patent or utility model, a named funding round or grant application with its purpose, an experienced founder in the same field. Use 2 when the document's statement on that criterion is vague, generic or raises a concern.",
     "- rationale: ONE short sentence (max 200 characters) based on the document. flags: 0-3 short risk flags (max 8 words each), e.g. regulatory licence needed, unrealistic growth claims, no team information; empty list when there is no specific risk. Do not add a flag only because information is missing.",
     "",
     "Criteria:",

@@ -12,8 +12,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //      grupta en fazla 10 belge (409). Metin SADECE bellekte çıkarılır; dosya saklanmaz.
 //      Bu adımlardaki hatalar normal JSON yanıttır (BatchErrorBody).
 //   2. İki model çağrısı AYNI ANDA (birbirine bağlı değiller, ikisi de belge metnini okur):
-//        - özet: mevcut summarizeDocument (Lite ile başlayan zincir)
-//        - ön eleme: prescreenDocument (Flash ile başlayan zincir; toplamı kod hesaplar)
+//        - özet: mevcut summarizeDocument
+//        - ön eleme: prescreenDocument (toplamı kod hesaplar)
+//      İkisi de Lite ile başlayan zincirde: Flash'ın ücretsiz katmanı GÜNDE 20 istek
+//      (2026-12-10 eval'inde doldu) ve worker'ın raporlarına lazım. Lite ile ön eleme
+//      demo belgelerde beklenen bantlara düştü (web/scripts/eval-prescreen.ts).
 //      Süre ≈ en yavaş çağrı (eskiden iki istek sırayla, belge başına 1,5-2 dk).
 //   3. Yanıt NDJSON akışıdır: özet bitince { type: "summarized" }, sonunda
 //      { type: "done", ... }. Tarayıcı "okunuyor / özetlendi / puanlandı" gösterir.
@@ -43,7 +46,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
       const started = Date.now();
       const timings: Record<string, unknown> = { kind, chars: text.length };
       const summaryModel = batchModel("batch-summarize", { liteFirst: true });
-      const prescreenModel = batchModel("batch-prescreen");
+      const prescreenModel = batchModel("batch-prescreen", { liteFirst: true });
 
       const summaryTask = summarizeDocument({ text, locale }, { model: summaryModel.model }).then(
         (result) => {

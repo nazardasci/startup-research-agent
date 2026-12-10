@@ -8,6 +8,7 @@ import {
   DEFAULT_GROQ_MODEL,
   getModel,
   isApiError,
+  isLongRateLimit,
   isRetryableError,
   parseDurationMs,
   RATE_LIMIT_DEFAULT_WAIT_MS,
@@ -310,4 +311,55 @@ test("getModel liteFirst: main zinciri Lite ile başlar (lite -> flash -> Groq);
   assert.equal(getModel("main", env, undefined, undefined, undefined, { liteFirst: true }).modelId, DEFAULT_GEMINI_LITE_MODEL);
   assert.equal(getModel("main", env, undefined, undefined, undefined, {}).modelId, DEFAULT_GEMINI_MODEL);
   assert.equal(getModel("main", { ...env, GEMINI_LITE_MODEL: "lite-x" }, undefined, undefined, undefined, { liteFirst: true }).modelId, "lite-x");
+});
+
+// Gemini'nin günlük kota yanıtına benzer (ÖRNEK metin; 2026-12-10 eval'inde görülen biçim)
+function dailyQuota429() {
+  return new APICallError({
+    message: "You exceeded your current quota",
+    url: "https://example.test/v1/models/flash:generateContent",
+    requestBodyValues: {},
+    statusCode: 429,
+    isRetryable: true,
+    responseBody:
+      '{"error":{"code":429,"message":"Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Generate content requests per day limit exceeded on Free Tier. Please retry in 13h5m55.46s."}}',
+  });
+}
+
+test("isLongRateLimit: günlük kota ve uzun bekleme; kısa 429 ve diğer hatalar değil", () => {
+  assert.equal(isLongRateLimit(dailyQuota429()), true);
+  const minuteLimit = new APICallError({
+    message: "Rate limit",
+    url: "https://example.test",
+    requestBodyValues: {},
+    statusCode: 429,
+    responseBody: "Please retry in 12.5s.",
+  });
+  assert.equal(isLongRateLimit(minuteLimit), false);
+  assert.equal(isLongRateLimit(apiError(429)), false);
+  assert.equal(isLongRateLimit(apiError(503)), false);
+});
+
+test("zincir: günlük kota dolunca aynı model yeniden denenmez, hemen sonrakine geçilir", async () => {
+  let flashCalls = 0;
+  const waits: number[] = [];
+  const flash = new MockLanguageModelV4({
+    modelId: "flash",
+    doGenerate: async () => {
+      flashCalls++;
+      throw dailyQuota429();
+    },
+  });
+  const lite = countingModel("lite", []);
+  const model = withChain(
+    [
+      { model: flash, retries: 2 },
+      { model: lite.model, retries: 2 },
+    ],
+    { onFallback: () => {}, sleep: async (ms) => void waits.push(ms) },
+  );
+  const { text } = await generateText({ model, prompt: "x", maxRetries: 0 });
+  assert.equal(text, "lite");
+  assert.equal(flashCalls, 1);
+  assert.deepEqual(waits, []);
 });

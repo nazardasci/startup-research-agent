@@ -208,6 +208,16 @@ test("istem: 'stated' kuralı, 3 = olağan başvuru dayanağı ve düşük akıl
   assert.match(system, /stated/);
   assert.match(system, /3 is the normal score for an ordinary, plausible early-stage application/);
   assert.match(system, /patent_risk: stated if the document mentions patents/);
+  // Kalibrasyon (2026-12-10 eval): her kriterde açık 4 dayanağı; ör. adı geçen tur / hibe başvurusu ve amacı = fon 4
+  assert.match(system, /4 = a named funding round or grant \/ support programme application together with its purpose/);
+  for (const c of ["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"]) {
+    assert.match(system, new RegExp(`- ${c}: stated if [^
+]*5 = [^
+]*4 = [^
+]*3 = [^
+]*2 = [^
+]*1 = `), c);
+  }
   const options = model.doGenerateCalls[0]?.providerOptions as Record<string, Record<string, unknown>> | undefined;
   assert.deepEqual(options?.google, { thinkingConfig: { thinkingLevel: "low" } });
   assert.deepEqual(options?.groq, { reasoningEffort: "low" });

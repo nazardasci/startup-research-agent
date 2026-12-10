@@ -437,11 +437,12 @@ test("akış: NDJSON olayları parça parça gelse de okunur; 'done' olmadan bit
   assert.equal(await readEvents(cut, () => {}), null);
 });
 
-test("belge rotası: özet ve ön eleme AYNI ANDA, özet Lite ile başlar; eski iki istekli rotalar yok", () => {
+test("belge rotası: özet ve ön eleme AYNI ANDA, ikisi de Lite ile başlar (Flash günlük kotası); eski rotalar yok", () => {
   const api = join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]");
   const source = readFileSync(join(api, "documents", "route.ts"), "utf8");
   assert.match(source, /Promise\.allSettled\(\[summaryTask, prescreenTask\]\)/);
   assert.match(source, /batchModel\("batch-summarize", \{ liteFirst: true \}\)/);
+  assert.match(source, /batchModel\("batch-prescreen", \{ liteFirst: true \}\)/);
   assert.match(source, /application\/x-ndjson/);
   // Süre logu: içerik ve dosya adı yok
   assert.match(source, /console\.info\("\[batch-documents\] süre", JSON\.stringify\(\{ \.\.\.timings/);

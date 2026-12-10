@@ -248,6 +248,21 @@ export function isRetryableError(error: unknown): boolean {
   return APICallError.isInstance(error) && error.isRetryable;
 }
 
+/**
+ * 429 ama beklemeye değmez: günlük kota doldu ("per day" / PerDay) ya da istenen
+ * bekleme RATE_LIMIT_SKIP_AFTER_MS'den uzun (Gemini: "Please retry in 13h5m55s").
+ * Zincir bu durumda aynı modeli yeniden denemez, hemen sonraki modele geçer
+ * (eskiden 5 + 15 sn boşa beklenirdi).
+ */
+export function isLongRateLimit(error: unknown): boolean {
+  if (!APICallError.isInstance(error) || error.statusCode !== 429) return false;
+  const text = `${error.message} ${error.responseBody ?? ""}`;
+  if (/per ?day/i.test(text)) return true;
+  const match = text.match(/(?:try again|retry) in\s+((?:\d+(?:\.\d+)?(?:ms|h|m|s))+)/i);
+  const requested = match ? parseDurationMs(match[1]) : null;
+  return requested !== null && requested > RATE_LIMIT_SKIP_AFTER_MS;
+}
+
 /** 429/503 yanıtındaki retry-after (sn) -> ms (en fazla MAX_RETRY_AFTER_MS); yoksa null */
 export function retryAfterMs(error: unknown): number | null {
   if (!APICallError.isInstance(error)) return null;
@@ -318,7 +333,7 @@ export function withChain(steps: ChainStep[], options: ChainOptions = {}): Agent
           if (outer?.aborted) throw error;
           if (!isApiError(error) && !(error instanceof AttemptTimeoutError)) throw error;
           lastError = error;
-          if (!isRetryableError(error) || n === step.retries) break;
+          if (!isRetryableError(error) || isLongRateLimit(error) || n === step.retries) break;
           const delay = Math.max(delays[Math.min(n, delays.length - 1)] ?? 0, retryAfterMs(error) ?? 0);
           options.onRetry?.(error, step.model, n + 1, delay);
           await sleep(delay);
