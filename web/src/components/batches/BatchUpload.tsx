@@ -81,16 +81,20 @@ export default function BatchUpload({ existing }: { existing: { id: string; name
       // Okuma öncesi hatalar (erişim, tür, boyut, grup dolu) normal JSON yanıttır
       if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("ndjson")) {
         const error = (await response.json().catch(() => null)) as BatchErrorBody | null;
-        return update(item.key, { status: "error", error: error?.error ?? "createFailed" });
+        // JSON değilse barındırma katmanının hatası (ör. 504): sunucu kodu yanıt vermedi
+        if (!error?.error) console.warn("[batches] belge isteği JSON olmayan yanıt", response.status);
+        return update(item.key, { status: "error", error: error?.error ?? "connectionLost" });
       }
       const done = await readEvents(response.body, (event) => {
         if (event.type === "summarized") update(item.key, { status: "summarized" });
       });
-      if (!done) return update(item.key, { status: "error", error: "createFailed" });
+      // Akış sonuç olmadan bitti: bağlantı koptu (sunucu kaydı yazmış olabilir)
+      if (!done) return update(item.key, { status: "error", error: "connectionLost" });
       if (done.status === "error") return update(item.key, { status: "error", error: done.error, reason: done.reason });
       update(item.key, { status: "scored", score: done.prescreen.score });
-    } catch {
-      update(item.key, { status: "error", error: "createFailed" });
+    } catch (error) {
+      console.warn("[batches] belge isteği ağ hatası", error instanceof Error ? error.name : "?");
+      update(item.key, { status: "error", error: "connectionLost" });
     }
   }
 

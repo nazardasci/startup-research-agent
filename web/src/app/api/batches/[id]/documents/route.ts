@@ -2,6 +2,7 @@ import { describeError, prescreenDocument, summarizeDocument, type DocumentSumma
 import { buildBatchDefinition } from "@/lib/batches/definition";
 import { authorizeBatchRequest, batchModel, ensureBatchRoom, loadOwnBatch, readDocumentForm } from "@/lib/batches/server";
 import { encodeEvent, type BatchDocumentEvent } from "@/lib/batches/types";
+import { createBatchIdeaRecord } from "@/lib/batches/record";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // POST /api/batches/[id]/documents: toplu yüklemede TEK belge (dosya başına bir istek).
@@ -21,8 +22,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //   3. Yanıt NDJSON akışıdır: özet bitince { type: "summarized" }, sonunda
 //      { type: "done", ... }. Tarayıcı "okunuyor / özetlendi / puanlandı" gösterir.
 //   4. Soru-cevap yok: tanım özetten + ön elemenin alanlarından kurulur (eksik:
-//      "Belgede belirtilmemiş"). Kayıtlar: ideas (kullanıcı oturumu) -> batch_id,
-//      prescreen, kaynak (service role) -> idea_versions (kullanıcı oturumu). İş AÇILMAZ.
+//      "Belgede belirtilmemiş"). Kayıtlar createBatchIdeaRecord ile (lib/batches/record.ts):
+//      service role, user_id açık; geçici hatada bir kez yeniden deneme, ayrıntılı log. İş AÇILMAZ.
 // İzinli hesaplar için günlük belge sınırı (SRA_DAILY_DOC_LIMIT) uygulanmaz.
 
 export const maxDuration = 300;
@@ -83,40 +84,19 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
         const fallbackTitle = fileName.replace(/\.[a-z0-9]+$/i, "") || fileName;
         const { definition, missing } = buildBatchDefinition(summary.summary, prescreen.definition, locale, fallbackTitle);
 
-        const { data: idea, error: ideaError } = await auth.supabase
-          .from("ideas")
-          .insert({ title: definition.title })
-          .select("id")
-          .single();
-        if (ideaError || !idea) return send({ type: "done", status: "error", error: "createFailed" });
-
-        const admin = createAdminClient();
-        // Yarım kayıt kalmasın (kullanıcının silme izni yok; versiyonlar cascade)
-        const rollback = () => admin.from("ideas").delete().eq("id", idea.id);
-        const { error: markError } = await admin
-          .from("ideas")
-          .update({
-            batch_id: batch.id,
-            prescreen: { ...prescreen, missing_fields: missing },
-            source: "document",
-            source_file_name: fileName,
-          })
-          .eq("id", idea.id);
-        if (markError) {
-          await rollback();
-          console.error("[batch-documents] fikir gruba bağlanamadı", markError.code);
-          return send({ type: "done", status: "error", error: "createFailed" });
-        }
-        const { error: versionError } = await auth.supabase
-          .from("idea_versions")
-          .insert({ idea_id: idea.id, version_no: 1, definition });
-        if (versionError) {
-          await rollback();
-          return send({ type: "done", status: "error", error: "createFailed" });
-        }
-        send({ type: "done", status: "prescreened", ideaId: idea.id as string, prescreen });
+        const saved = await createBatchIdeaRecord(createAdminClient(), {
+          userId: auth.userId,
+          batchId: batch.id,
+          title: definition.title,
+          prescreen: { ...prescreen, missing_fields: missing },
+          fileName,
+          definition,
+        });
+        timings.recordAttempts = saved.ok ? saved.attempts : saved.failure.attempt;
+        if (!saved.ok) return send({ type: "done", status: "error", error: "createFailed" });
+        send({ type: "done", status: "prescreened", ideaId: saved.ideaId, prescreen });
       } catch (error) {
-        console.error("[batch-documents] başarısız:", JSON.stringify({ kind, ...describeError(error) }));
+        console.error("[batch-documents] beklenmeyen hata:", JSON.stringify({ kind, batchId: batch.id, ...describeError(error) }));
         send({ type: "done", status: "error", error: "createFailed" });
       } finally {
         // Süre ve yanıtı veren model (içerik, dosya adı, anahtar yok): yavaşlık teşhisi için

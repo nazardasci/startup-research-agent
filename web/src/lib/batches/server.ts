@@ -35,6 +35,7 @@ const STATUS: Record<BatchError, number> = {
   summarizeFailed: 502,
   prescreenFailed: 502,
   createFailed: 500,
+  connectionLost: 502,
   emptySelection: 400,
   tooMany: 400,
   duplicate: 400,

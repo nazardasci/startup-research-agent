@@ -461,3 +461,15 @@ test("metinler: 'belirtilmemiş' açıklaması koddaki sabit puanlarla aynı (tr
   assert.match(messages("tr").Batches.detail.notStatedLegend, /pazar, farklılaşma ve uygulanabilirlik 2; rekabet, patent riski ve fon 3/);
   assert.match(messages("en").Batches.detail.notStatedLegend, /market, differentiation and feasibility 2; competition, patent risk and funding 3/);
 });
+
+test("belge rotası: kayıtlar createBatchIdeaRecord ile (service role, yeniden deneme, ayrıntılı log); kullanıcı istemcisiyle yazma yok", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]", "documents", "route.ts"), "utf8");
+  assert.match(source, /createBatchIdeaRecord\(createAdminClient\(\), \{\s+userId: auth\.userId,\s+batchId: batch\.id,/);
+  assert.doesNotMatch(source, /auth\.supabase\s*\.from\(/);
+});
+
+test("tarayıcı: bağlantı kopması 'connectionLost' (sunucu logunda görünmeyen durum ayrı mesaj alır)", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "components", "batches", "BatchUpload.tsx"), "utf8");
+  assert.match(source, /if \(!done\) return update\(item\.key, \{ status: "error", error: "connectionLost" \}\)/);
+  assert.doesNotMatch(source.slice(source.indexOf("async function processItem")), /error: "createFailed"/);
+});
