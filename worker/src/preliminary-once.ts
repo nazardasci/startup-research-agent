@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runPreliminaryAgent } from "@sra/agents";
+import { getModel, getTaskModel, runPreliminaryAgent } from "@sra/agents";
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
@@ -91,7 +91,7 @@ const step = await runPreliminaryStep(
     log,
     runPreliminary: runPreliminaryAgent,
     makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
-    makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+    makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", process.env, { onUsage, onFallback }),
   },
 );
 await store.updateSpent(job.id, spent + step.cost_usd);

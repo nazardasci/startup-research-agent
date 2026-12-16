@@ -12,7 +12,7 @@ import {
   type CriterionKey,
 } from "./batch-criteria.ts";
 import { trimDocumentText } from "./document.ts";
-import { getModel, LOW_REASONING, type AgentModel } from "./models.ts";
+import { getTaskModel, LOW_REASONING, type AgentModel } from "./models.ts";
 import { SCORE_CRITERIA, type ScoreBand } from "./score.ts";
 
 // Ön eleme (toplu değerlendirme): bir başvuru belgesinin metninden 6 kriterin
@@ -338,7 +338,7 @@ export async function prescreenDocument(input: PrescreenInput, deps: PrescreenDe
 
   const set = input.criteria ?? null;
   const { output } = await generateText({
-    model: deps.model ?? getModel("main"),
+    model: deps.model ?? getTaskModel("prescreen"),
     output: Output.object({ schema: prescreenOutputSchema(set) }),
     system: prescreenSystemPrompt(input.locale, set),
     prompt: prescreenUserPrompt(text, set),

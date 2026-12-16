@@ -22,6 +22,18 @@ Tavily web araması aynen kullanılır.
   gerekli olmaya devam eder.
 - Worker başlarken `llm_provider` ve seçilen Claude model adlarını loglar.
 
+## Hangi adım hangi model
+
+Tablo kodda: `MODEL_TASKS` (`packages/agents/src/models.ts`); adımlar modeli
+`getTaskModel(task)` ile alır. Legacy sütunu eski davranıştır (değişmedi) ve
+Claude hata verirse düşülen zincirdir.
+
+| Adım | Claude | Legacy |
+|---|---|---|
+| Tarama ajanları (`scan`), tanım çıkarma (`define`), makullük kontrolü (`plausibility`) | FAST (Haiku) | fast (Groq -> Flash-Lite) |
+| Belge özeti (`document_summary`), ön eleme (`prescreen`, toplu dahil), çeviri (`translation`) | FAST (Haiku) | main (Gemini zinciri) |
+| Ön rapor (`preliminary`), detaylı rapor (`full_report`, `plan`, `strategy`) | MAIN (Sonnet) | main (Gemini zinciri) |
+
 ## Model seçimi ve gerekçe
 
 Fiyatlar ve model adları Anthropic'in resmî sayfalarından doğrulandı (2026-12-16):

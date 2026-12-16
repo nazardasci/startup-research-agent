@@ -2,12 +2,12 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { IdeaStageSchema, type ReportLanguage } from "@sra/shared";
 import { MAX_SUMMARY_FIELD_CHARS, type DocumentSummary } from "./document-summary.ts";
-import { getModel, LOW_REASONING, type AgentModel } from "./models.ts";
+import { getTaskModel, LOW_REASONING, type AgentModel } from "./models.ts";
 
 // Belge özeti: yüklenen başvuru belgesinin (PDF/DOCX/TXT) metninden, tanım
 // adımının girdisi olacak kısa bir özet çıkarır.
 //
-// - TEK model çağrısı (ana ajan zinciri: getModel("main")). Tarama başlatmaz,
+// - TEK model çağrısı (getTaskModel("document_summary"): Claude: fast; legacy: ana zincir). Tarama başlatmaz,
 //   iş (job) açmaz, kayıt yazmaz.
 // - Metin MAX_DOCUMENT_CHARS'tan uzunsa trimDocumentText ile kırpılır:
 //   baş kısım (başlık, giriş) ve özet bölümleri önce, sonra problem/çözüm/
@@ -255,7 +255,7 @@ export async function summarizeDocument(
   if (!text) throw new Error("Belge metni boş olamaz");
 
   const { output } = await generateText({
-    model: deps.model ?? getModel("main"),
+    model: deps.model ?? getTaskModel("document_summary"),
     output: Output.object({ schema: ModelOutputSchema }),
     system: systemPrompt(input.locale),
     prompt: `<document>\n${text}\n</document>`,

@@ -1,7 +1,7 @@
 import "server-only";
 import {
   describeError,
-  getModel,
+  getTaskModel,
   translateFullReport,
   translatePreliminaryReport,
   translateTexts,
@@ -27,7 +27,8 @@ import { createClient } from "@/lib/supabase/server";
 // service role ile yapılır (asAdmin).
 // Fikir başlığı ve ajan kartı özetleri de aynı girişte, translations[locale].texts
 // altında saklanır (özel isimler translateTexts kuralıyla korunur).
-// Model: getModel("main") (Gemini Flash -> Flash-Lite -> Groq). Kullanılan
+// Model: getTaskModel("translation"): Claude seçiliyse FAST (Haiku), legacy'de
+// ana zincir (Gemini Flash -> Flash-Lite -> Groq). Kullanılan
 // modeller kayda ve sunucu loguna yazılır; arayüzde gösterilmez.
 // Kullanıcı beklediği için bir deneme en fazla ATTEMPT_TIMEOUT_MS sürer
 // (çeviri parçası Flash-Lite'ta birkaç saniye; Flash meşgulken 120 sn beklemesin).
@@ -80,20 +81,22 @@ async function translate(
 
   const usage: UsageRecord[] = [];
   const started = Date.now();
-  const model = getModel(
-    "main",
+  const model = getTaskModel(
+    "translation",
     process.env,
-    (e, from, to) =>
-      console.warn(
-        "[translate] model yedeğe geçti",
-        JSON.stringify({ report: reportId, from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) }),
-      ),
-    (u) => usage.push(u),
-    (e, m, attempt, delayMs) =>
-      console.warn(
-        "[translate] yeniden deneniyor",
-        JSON.stringify({ report: reportId, model: m.modelId, attempt, wait_s: delayMs / 1000, error: describeError(e).message.slice(0, 160) }),
-      ),
+    {
+      onFallback: (e, from, to) =>
+        console.warn(
+          "[translate] model yedeğe geçti",
+          JSON.stringify({ report: reportId, from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) }),
+        ),
+      onUsage: (u) => usage.push(u),
+      onRetry: (e, m, attempt, delayMs) =>
+        console.warn(
+          "[translate] yeniden deneniyor",
+          JSON.stringify({ report: reportId, model: m.modelId, attempt, wait_s: delayMs / 1000, error: describeError(e).message.slice(0, 160) }),
+        ),
+    },
     { attemptTimeoutMs: ATTEMPT_TIMEOUT_MS },
   );
 
@@ -143,7 +146,7 @@ async function translateShortTexts(
   row: ShortTextRow,
   translations: unknown,
   locale: ReportLocale,
-  model: ReturnType<typeof getModel>,
+  model: ReturnType<typeof getTaskModel>,
 ): Promise<Record<string, string>> {
   const version = row.idea_versions as { ideas: { title: string } | null } | null;
   const title = version?.ideas?.title ?? null;

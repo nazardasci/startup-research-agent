@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { claudeModelId, describeError, getModel, resolveLlmProvider, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { claudeModelId, describeError, getModel, getTaskModel, resolveLlmProvider, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
@@ -56,7 +56,7 @@ const deps: ScanJobDeps = {
   runStrategy: runStrategyAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
-  makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+  makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", process.env, { onUsage, onFallback }),
 };
 
 const controller = new AbortController();
