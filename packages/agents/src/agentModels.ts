@@ -1,14 +1,17 @@
 import { APICallError, wrapLanguageModel } from "ai";
 import { AgentNameSchema, type AgentName } from "@sra/shared";
 import {
+  createClaudeModel,
   createGeminiLiteModel,
   createGroqModel,
   DEFAULT_GROQ_MODEL,
   getModel,
   parseDurationMs,
   RATE_LIMIT_RETRIES,
+  resolveLlmProvider,
   resolveProvider,
   sleepUnlessAborted,
+  withClaudeFallback,
   withFallback,
   withUsage,
   type AgentModel,
@@ -32,6 +35,8 @@ import {
 //   2. listedeki diğer Groq modelleri, sırayla, beklemeden (429 hemen sonrakine geçer)
 //   3. GEMINI_LITE_MODEL
 // Her geçiş onFallback ile bildirilir (worker: ajan, hangi modelden hangisine).
+// SRA_LLM_PROVIDER=anthropic iken ajan önce Claude'u (SRA_CLAUDE_MODEL_FAST)
+// kullanır; Claude hata verirse yukarıdaki zincir yedek olur.
 //
 // Tempo (withPacing): Groq yanıtlarındaki x-ratelimit-remaining-tokens /
 // x-ratelimit-reset-tokens model başına saklanır. Ajanın kendi modelinde kalan
@@ -166,7 +171,7 @@ export type AgentModelOptions = {
   /** Testte 429 beklemesini atlamak için */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Testte gerçek sağlayıcı yerine sahte model */
-  create?: { groq: (modelId: string) => AgentModel; lite: () => AgentModel };
+  create?: { groq: (modelId: string) => AgentModel; lite: () => AgentModel; claude?: () => AgentModel };
 };
 
 /**
@@ -180,6 +185,7 @@ export function getAgentModel(
   options: AgentModelOptions = {},
 ): AgentModel {
   const own = map?.[agent];
+  // getModel Claude seçimini kendisi yapar
   if (!map || !own) return getModel("fast", env, options.onFallback, options.onUsage, options.onRetry);
 
   const others = [...new Set(Object.values(map))].filter((id): id is string => Boolean(id) && id !== own);
@@ -198,5 +204,8 @@ export function getAgentModel(
     chain = withFallback(withUsage(groq(id), options.onUsage), chain, options.onFallback, fallbackOpts(0));
   }
   const primary = withPacing(withUsage(groq(own), options.onUsage), options.pacing);
-  return withFallback(primary, chain, options.onFallback, fallbackOpts(RATE_LIMIT_RETRIES));
+  const legacy = withFallback(primary, chain, options.onFallback, fallbackOpts(RATE_LIMIT_RETRIES));
+  if (resolveLlmProvider(env) !== "anthropic") return legacy;
+  const claude = options.create?.claude?.() ?? createClaudeModel("fast", env);
+  return withClaudeFallback(withUsage(claude, options.onUsage), legacy, "fast", options.onFallback);
 }

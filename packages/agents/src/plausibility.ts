@@ -14,7 +14,7 @@ import {
   type Source,
 } from "@sra/shared";
 import { estimateCostUsd } from "./cost.ts";
-import type { AgentModel } from "./models.ts";
+import { LOW_REASONING, type AgentModel } from "./models.ts";
 
 // Rakam makullük kontrolü (ön rapor ve detaylı rapor). Ajanlar bazen tutarsız ya
 // da imkânsız rakam yazar: yerel pazar > küresel pazar, %300 yıllık büyüme,
@@ -572,7 +572,7 @@ export async function checkPlausibility(input: PlausibilityInput, deps: Plausibi
       maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
       maxRetries: 0,
       abortSignal: deps.signal,
-      providerOptions: { groq: { reasoningEffort: "low" }, google: { thinkingConfig: { thinkingLevel: "low" } } },
+      providerOptions: LOW_REASONING,
     });
     const verdicts = new Map(output.items.map((item) => [item.id, item]));
     for (const claim of candidates) {

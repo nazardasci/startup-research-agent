@@ -34,9 +34,11 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 | `TAVILY_API_KEY` | Tavily |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini |
 | `GROQ_API_KEY` | Groq |
+| `ANTHROPIC_API_KEY` | Claude API (isteğe bağlı; yoksa Gemini/Groq kullanılır, bkz. `docs/claude-api.md`) |
 
 **İsteğe bağlı** ayarlar gizli değildir; aynı sayfada **Variables** sekmesine eklenir. Eklenmezse laptoptaki varsayılanlar geçerlidir:
-`SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
+`SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`, `SRA_LLM_PROVIDER`,
+`SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN`.
 
 ## 2. Fine-grained GitHub token (web → workflow tetikleme)
 
@@ -55,6 +57,9 @@ Vercel > proje > **Settings > Environment Variables** (Production; isterseniz Pr
 |---|---|
 | `GITHUB_WORKER_TOKEN` | 2. adımdaki token (gizli; `NEXT_PUBLIC_` öneki yok) |
 | `GITHUB_REPO` | `nazardasci/startup-research-agent` |
+| `ANTHROPIC_API_KEY` | Claude API anahtarı (gizli, isteğe bağlı; belge özeti, ön eleme, çeviri ve toplu değerlendirme için) |
+| `SRA_LLM_PROVIDER` | `anthropic` ya da `legacy` (gizli değil; boş = legacy) |
+| `SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN` | Claude model adları (gizli değil; boş = varsayılan) |
 
 Değişkenlerden sonra yeniden deploy edin. Yerelde `web/.env.local` içine eklemeyin; yerelde laptop worker'ı yeterli.
 

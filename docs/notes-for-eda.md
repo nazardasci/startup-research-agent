@@ -65,3 +65,13 @@ Ortam: `main` (`2086d9f`), `npm install` sonrası `ai@7.0.173`. Test taraması "
 - Yeni `src/plausibility.ts` (+ test): rapor metninden rakamları (pazar büyüklüğü, büyüme oranı, kullanıcı sayısı, fiyat, yatırım) çıkarır; kural tabanlı kontroller (birim milyon/milyar, para birimi, yerel > küresel, büyüme -%50..%100 dışı, aynı metriğin çelişen değerleri, rakam kaynağın snippet'inde geçiyor mu). Sadece şüpheli olanlar (en çok 8) `getModel("fast")` ile tek kısa çağrıda gözden geçirilir; tahmini maliyet kalan bütçeyi aşarsa model adımı atlanır.
 - `src/index.ts`: `export * from "./plausibility.ts"`.
 - Worker: `scan-job.ts` içinde `runPlausibilityStep`, ön rapor ve detaylı rapor kaydedilmeden hemen önce; yeni isteğe bağlı bağımlılık `makeCheckModel` (index, scan-once, deep-once, preliminary-once). Model kullanımı adımın maliyetine yazılır; hata olursa rapor kontrolsüz kaydedilir.
+
+### 7. Claude API (Nazar, feat/claude-api)
+
+`scan/agentic.ts` ve diğer `scan/` dosyalarına dokunulmadı; döngü model bağımsız kalıyor, sadece eline gelen model nesnesi değişebiliyor. Ayrıntı: `docs/claude-api.md`.
+
+- `src/models.ts`: `SRA_LLM_PROVIDER=anthropic` (+ `ANTHROPIC_API_KEY`) iken `getModel("fast")` Claude Haiku 5.5, `getModel("main")` Claude Sonnet 5.5 döner (`SRA_CLAUDE_MODEL_FAST/MAIN` ile değişir). Claude API hatasında istek eski zincire düşer (`withClaudeFallback`). Varsayılan `legacy`: değişken yoksa davranış aynı.
+- Claude'a giden istekte efor varsayılanı (fast `low`, main `medium`) ve en az 4000 `maxOutputTokens` eklenir (düşünme token'ları sınıra dahil). Agentic döngüdeki `maxOutputTokens: 400` gibi değerler Claude'da 4000'e çıkar; yedek modele aynen gider.
+- `src/agentModels.ts`: `SRA_AGENT_MODELS` eşlemesi varken de önce Claude, hatada ajanın Groq zinciri.
+- `src/cost.ts`: Claude fiyat tablosu (Haiku 5.5'te 100K token üstü prompt pahalı).
+- `LOW_REASONING`'e `anthropic: { effort: "low" }` eklendi.
