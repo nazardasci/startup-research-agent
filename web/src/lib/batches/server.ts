@@ -1,5 +1,5 @@
 import "server-only";
-import { describeError, getModel, type AgentModel } from "@sra/agents";
+import { describeError, getTaskModel, type AgentModel, type ModelTask } from "@sra/agents";
 import { ReportLanguageSchema, type ReportLanguage } from "@sra/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -103,23 +103,30 @@ export async function readDocumentForm(request: Request): Promise<ReadDocument |
 }
 
 /**
- * Ana ajan zinciri, kullanıcı beklerken kısa denemelerle (belge özetiyle aynı ayar).
+ * Adımın modeli (task: belge özeti ya da ön eleme; Claude seçiliyse FAST, legacy'de
+ * ana ajan zinciri), kullanıcı beklerken kısa denemelerle (belge özetiyle aynı ayar).
  * liteFirst: zincir Lite modelle başlar (özet: basit çıkarma; Flash'ın dakikalık
  * kotası aynı anda çalışan ön elemeye kalsın). Yanıtı veren model `used` ile
  * okunur (süre logu için; içerik loglanmaz).
  */
-export function batchModel(label: string, options: { liteFirst?: boolean } = {}): { model: AgentModel; used: () => string | null } {
+export function batchModel(
+  task: Extract<ModelTask, "document_summary" | "prescreen">,
+  label: string,
+  options: { liteFirst?: boolean } = {},
+): { model: AgentModel; used: () => string | null } {
   let used: string | null = null;
-  const model = getModel(
-    "main",
+  const model = getTaskModel(
+    task,
     process.env,
-    (e, from, to) =>
-      console.warn(`[${label}] model yedeğe geçti`, JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),
-    (usage) => {
-      used = usage.modelId;
+    {
+      onFallback: (e, from, to) =>
+        console.warn(`[${label}] model yedeğe geçti`, JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),
+      onUsage: (usage) => {
+        used = usage.modelId;
+      },
+      onRetry: (e, m, attempt, delayMs) =>
+        console.warn(`[${label}] yeniden deneme`, JSON.stringify({ model: m.modelId, attempt, delayMs, error: describeError(e).message.slice(0, 120) })),
     },
-    (e, m, attempt, delayMs) =>
-      console.warn(`[${label}] yeniden deneme`, JSON.stringify({ model: m.modelId, attempt, delayMs, error: describeError(e).message.slice(0, 120) })),
     { attemptTimeoutMs: ATTEMPT_TIMEOUT_MS, liteFirst: options.liteFirst },
   );
   return { model, used: () => used };

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { FullReport, PreliminaryReport } from "@sra/shared";
 import { generateObjectInLanguage, LANGUAGE_NAMES, type ReportLocale } from "./language.ts";
-import { getModel, type AgentModel } from "./models.ts";
+import { getTaskModel, type AgentModel } from "./models.ts";
 
 // Rapor çevirisi: rapor işin dilinde üretilir; arayüz başka dildeyse web ilk
 // açılışta sadece metin alanlarını çevirir (sonuç reports.translations'ta
-// dil anahtarıyla saklanır). Model: getModel("main") (yedek zinciri).
+// dil anahtarıyla saklanır). Model: getTaskModel("translation") (Claude: fast; legacy: ana zincir).
 //
 // Kod kuralları (çeviri yeni bilgi üretmesin):
 //   - özel isim alanları (rakip, program, patent adı/numarası, sahip), URL'ler,
@@ -91,7 +91,7 @@ export async function translateTexts(
   locale: ReportLocale,
   deps: TranslateDeps = {},
 ): Promise<{ texts: Map<string, string>; kept: number }> {
-  const model = deps.model ?? getModel("main");
+  const model = deps.model ?? getTaskModel("translation");
   const texts = new Map<string, string>();
   let kept = 0;
   // Sırayla (aynı anda değil): dakikalık token sınırına takılmasın

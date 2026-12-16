@@ -218,3 +218,76 @@ test("bütçe: Sonnet 5.5 ile 1 $ sınırı yaklaşık kaç token'a denk (bilgi 
   ]);
   assert.ok(Math.abs(cost - 0.8) < 1e-9);
 });
+
+// ---------- Hangi adım hangi modeli seçer ----------
+
+test("adım -> model: Claude'da sadece ana ajan (ön rapor, detaylı rapor) MAIN; geri kalanı FAST (Haiku)", async () => {
+  const { MODEL_TASKS, getTaskModel } = await import("./models.ts");
+  const expected = {
+    scan: "claude-haiku-5-5",
+    define: "claude-haiku-5-5",
+    plausibility: "claude-haiku-5-5",
+    document_summary: "claude-haiku-5-5",
+    prescreen: "claude-haiku-5-5",
+    translation: "claude-haiku-5-5",
+    preliminary: "claude-sonnet-5-5",
+    full_report: "claude-sonnet-5-5",
+    plan: "claude-sonnet-5-5",
+    strategy: "claude-sonnet-5-5",
+  } as const;
+  assert.deepEqual(Object.keys(MODEL_TASKS).sort(), Object.keys(expected).sort());
+  for (const [task, modelId] of Object.entries(expected)) {
+    assert.equal(getTaskModel(task as keyof typeof expected, claudeEnv).modelId, modelId, task);
+  }
+  // SRA_CLAUDE_MODEL_FAST belge özeti, ön eleme, çeviri ve makullük kontrolünü değiştirir; MAIN'i değil
+  const custom = { ...claudeEnv, SRA_CLAUDE_MODEL_FAST: "claude-fast-x", SRA_CLAUDE_MODEL_MAIN: "claude-main-y" };
+  for (const task of ["document_summary", "prescreen", "translation", "plausibility"] as const) {
+    assert.equal(getTaskModel(task, custom).modelId, "claude-fast-x", task);
+  }
+  assert.equal(getTaskModel("full_report", custom).modelId, "claude-main-y");
+});
+
+test("adım -> model: legacy'de eski seçim aynen (belge özeti, ön eleme, çeviri Gemini zincirinde)", async () => {
+  const { getTaskModel } = await import("./models.ts");
+  for (const task of ["document_summary", "prescreen", "translation", "preliminary", "full_report"] as const) {
+    assert.equal(getTaskModel(task, legacyEnv).modelId, DEFAULT_GEMINI_MODEL, task);
+  }
+  for (const task of ["scan", "define", "plausibility"] as const) {
+    assert.equal(getTaskModel(task, legacyEnv).modelId, DEFAULT_GROQ_MODEL, task);
+  }
+});
+
+test("FAST adımı Claude hatasında kendi legacy zincirine düşer; FAST eforu (low) gönderilir", async () => {
+  const { getTaskModel } = await import("./models.ts");
+  const calls: { model: string; effort: unknown; max: unknown }[] = [];
+  const originalFetch = globalThis.fetch;
+  // Ağ yok: Anthropic isteği 529 döner, Gemini isteği sahte yanıt (ÖRNEK)
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (String(url).includes("anthropic")) {
+      calls.push({ model: body.model, effort: body.output_config?.effort, max: body.max_tokens });
+      return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), {
+        status: 529,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    calls.push({ model: String(url).match(/models\/([^:]+)/)?.[1] ?? "?", effort: undefined, max: undefined });
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: "yedek" }], role: "model" }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+  try {
+    const fallbacks: string[] = [];
+    const model = getTaskModel("document_summary", claudeEnv, { onFallback: (_e, from, to) => fallbacks.push(`${from.modelId}->${to.modelId}`) });
+    const { text } = await generateText({ model, prompt: "örnek", maxRetries: 0, maxOutputTokens: 400 });
+    assert.equal(text, "yedek");
+    assert.equal(calls[0].model, "claude-haiku-5-5");
+    assert.equal(calls[0].effort, "low");
+    assert.equal(calls[0].max, 4000);
+    assert.equal(calls.at(-1)?.model, DEFAULT_GEMINI_MODEL);
+    assert.equal(fallbacks[0], `claude-haiku-5-5->${DEFAULT_GEMINI_MODEL}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -540,11 +540,65 @@ export function getModel(
    * Basit çıkarma işleri için: Flash'ın dakikalık ücretsiz kotası (5 istek)
    * aynı anda çalışan diğer çağrıya kalsın.
    */
+  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & {
+    liteFirst?: boolean;
+    /** Claude seçiliyken kullanılacak rol (verilmezse role). Bkz. MODEL_TASKS */
+    claudeRole?: ModelRole;
+  } = {},
+): AgentModel {
+  const { claudeRole = role, ...legacyChain } = chain;
+  const legacy = legacyModel(role, env, onFallback, onUsage, onRetry, legacyChain);
+  if (resolveLlmProvider(env) !== "anthropic") return legacy;
+  return withClaudeFallback(withUsage(createClaudeModel(claudeRole, env), onUsage), legacy, claudeRole, onFallback);
+}
+
+// ---------- Görev -> model rolü ----------
+
+export type ModelTask =
+  | "scan"
+  | "define"
+  | "plausibility"
+  | "document_summary"
+  | "prescreen"
+  | "translation"
+  | "preliminary"
+  | "full_report"
+  | "plan"
+  | "strategy";
+
+/**
+ * Her adımın modeli. claude: SRA_LLM_PROVIDER=anthropic iken rol (fast = Haiku,
+ * main = Sonnet; MAIN sadece ana ajan: ön rapor ve detaylı rapor bölümleri).
+ * legacy: eski zincirdeki rol (değişmedi; belge özeti, ön eleme ve çeviri
+ * Gemini zincirinde kalır, Claude hata verirse de oraya düşer).
+ */
+export const MODEL_TASKS: Record<ModelTask, { claude: ModelRole; legacy: ModelRole }> = {
+  scan: { claude: "fast", legacy: "fast" },
+  define: { claude: "fast", legacy: "fast" },
+  plausibility: { claude: "fast", legacy: "fast" },
+  document_summary: { claude: "fast", legacy: "main" },
+  prescreen: { claude: "fast", legacy: "main" },
+  translation: { claude: "fast", legacy: "main" },
+  preliminary: { claude: "main", legacy: "main" },
+  full_report: { claude: "main", legacy: "main" },
+  plan: { claude: "main", legacy: "main" },
+  strategy: { claude: "main", legacy: "main" },
+};
+
+export type ModelListeners = { onFallback?: FallbackListener; onUsage?: UsageListener; onRetry?: RetryListener };
+
+/** Adımın modeli (MODEL_TASKS): getModel'i doğru Claude ve legacy rolüyle çağırır */
+export function getTaskModel(
+  task: ModelTask,
+  env: ModelEnv = process.env,
+  listeners: ModelListeners = {},
   chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & { liteFirst?: boolean } = {},
 ): AgentModel {
-  const legacy = legacyModel(role, env, onFallback, onUsage, onRetry, chain);
-  if (resolveLlmProvider(env) !== "anthropic") return legacy;
-  return withClaudeFallback(withUsage(createClaudeModel(role, env), onUsage), legacy, role, onFallback);
+  const roles = MODEL_TASKS[task];
+  return getModel(roles.legacy, env, listeners.onFallback ?? logFallback, listeners.onUsage, listeners.onRetry, {
+    ...chain,
+    claudeRole: roles.claude,
+  });
 }
 
 /** Eski (Gemini/Groq) model ya da zincir: SRA_LLM_PROVIDER=legacy ya da Claude'un yedeği */

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb, detectLanguage } from "@sra/agents";
+import { getModel, getTaskModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb, detectLanguage } from "@sra/agents";
 import { IdeaDefinitionSchema } from "@sra/shared";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
@@ -93,7 +93,7 @@ const finish = await runScanJob(job, {
   runStrategy: runStrategyAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
   // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
-  makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
+  makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", process.env, { onUsage, onFallback }),
 });
 await store.finishJob(job.id, finish);
 
