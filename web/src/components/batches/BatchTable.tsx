@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Link, useRouter } from "@/i18n/navigation";
 import { DEFAULT_SCAN_SELECTION, MAX_SCAN_SELECTION } from "@/lib/batches/access";
+import type { BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import {
-  CRITERIA,
+  criteriaColumns,
   defaultSelection,
+  hasCustomColumns,
   sortRows,
   toCsv,
   toggleSelection,
@@ -21,8 +23,11 @@ import {
 } from "@/lib/batches/table";
 import type { BatchError, BatchScanResponse } from "@/lib/batches/types";
 import { cn } from "@/lib/utils";
+import { useCriteriaText } from "./useCriteriaText";
 
 // Grup tablosu: ön eleme puanına göre sıralı (kaynaklı puana göre de sıralanabilir).
+// Kriter sütunları grubun kriter setinden (evaluation_batches.criteria); başlıkta
+// önem derecesi, tablonun üstünde set ve formül. null set: eski grup (6 hazır kriter).
 // En fazla 5 fikir seçilip kaynaklı ön tarama başlatılır (varsayılan: ilk 3).
 // "Detaylı rapor" mevcut karar akışını (accept) kullanır. Tarama sürerken tablo
 // kendiliğinden yenilenir (router.refresh; veriler sunucuda RLS ile okunur).
@@ -30,8 +35,10 @@ import { cn } from "@/lib/utils";
 const ACTIVE: ReadonlySet<BatchRowStatus> = new Set(["scanQueued", "scanRunning", "deepRunning"]);
 const REFRESH_MS = 20_000;
 
-export default function BatchTable({ batchId, rows }: { batchId: string; rows: BatchRow[] }) {
+export default function BatchTable({ batchId, rows, criteria }: { batchId: string; rows: BatchRow[]; criteria: BatchCriteriaSet | null }) {
   const t = useTranslations("Batches");
+  const text = useCriteriaText();
+  const columns = useMemo(() => criteriaColumns(criteria), [criteria]);
   const router = useRouter();
   const [sortKey, setSortKey] = useState<SortKey>("prescreen");
   const [selected, setSelected] = useState<string[]>(() => defaultSelection(rows));
@@ -101,13 +108,13 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
   }
 
   function downloadCsv() {
-    const csv = toCsv(sorted, {
+    const csv = toCsv(sorted, columns, {
       rank: t("table.rank"),
       title: t("table.title"),
       fileName: t("table.fileName"),
       prescreenScore: t("table.prescreen"),
       sourcedScore: t("table.sourced"),
-      criteria: Object.fromEntries(CRITERIA.map((c) => [c, t(`table.criteria.${c}`)])) as Record<(typeof CRITERIA)[number], string>,
+      criterion: text.header,
       flags: t("table.flags"),
       status: t("table.status"),
       statuses: Object.fromEntries(
@@ -117,6 +124,7 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
         ]),
       ) as Record<BatchRowStatus, string>,
       basisNote: t("basisNote"),
+      formulaNote: text.formulaNote(columns),
     });
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -134,6 +142,10 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
           <span className="font-medium text-foreground">{t("basisNote")}.</span> {t("basisDetail")}
         </AlertDescription>
       </Alert>
+
+      <p className="text-sm text-muted-foreground">
+        <span className="font-medium text-foreground">{t("criteria.title")}:</span> {text.formulaNote(columns)}
+      </p>
 
       <div className="flex flex-wrap items-center gap-3">
         <Button size="lg" className="h-10 px-4" onClick={() => void startScan()} disabled={pending !== null || validSelection.length === 0}>
@@ -167,7 +179,10 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
       <p className="text-sm text-muted-foreground">
         {t("detail.selectionHint", { max: MAX_SCAN_SELECTION, default: DEFAULT_SCAN_SELECTION })}
       </p>
-      <p className="text-sm text-muted-foreground">{t("detail.notStatedLegend")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t("detail.notStatedLegend")}
+        {hasCustomColumns(columns) && ` ${t("criteria.notStatedCustom")}`}
+      </p>
 
       {message && (
         <Alert aria-live="polite">
@@ -201,9 +216,19 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
               <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
                 {t("table.sourced")}
               </th>
-              {CRITERIA.map((c) => (
-                <th key={c} scope="col" className="px-2 py-2 text-center font-medium whitespace-nowrap">
-                  {t(`table.criteria.${c}`)}
+              {columns.map((c) => (
+                <th
+                  key={c.key}
+                  scope="col"
+                  className="max-w-40 px-2 py-2 text-center font-medium"
+                  title={c.custom ? t("criteria.customHint", { description: c.custom.description }) : undefined}
+                >
+                  <span className="block truncate">{text.name(c)}</span>
+                  <span className="block text-xs font-normal whitespace-nowrap">
+                    {c.importance !== null
+                      ? t("criteria.importanceShort", { importance: c.importance })
+                      : t("criteria.weightShort", { weight: c.legacyWeightPct ?? 0 })}
+                  </span>
                 </th>
               ))}
               <th scope="col" className="px-3 py-2 font-medium">
@@ -252,20 +277,18 @@ export default function BatchTable({ batchId, rows }: { batchId: string; rows: B
                   <td className="px-3 py-2 whitespace-nowrap">
                     {row.sourcedScore === null ? t("table.none") : <ScoreMeter score={row.sourcedScore} size="sm" />}
                   </td>
-                  {CRITERIA.map((c) => {
-                    const item = row.criteria[c];
-                    const label = item
-                      ? t("table.rationale", { criterion: t(`table.criteria.${c}`), value: item.value, rationale: item.rationale })
-                      : undefined;
+                  {columns.map((c) => {
+                    const item = row.criteria[c.key];
+                    const label = item ? t("table.rationale", { criterion: text.name(c), value: item.value, rationale: item.rationale }) : undefined;
                     return (
                       <td
-                        key={c}
+                        key={c.key}
                         className={cn("px-2 py-2 text-center tabular-nums", item?.stated === false && "text-muted-foreground")}
                         title={label}
                       >
                         {item ? (
                           <>
-                            {/* Belgede belirtilmemiş: sabit puan (NOT_STATED_VALUE), soluk ve "*" ile */}
+                            {/* Belgede belirtilmemiş: sabit puan (hazır: NOT_STATED_VALUE, özel: 2), soluk ve "*" ile */}
                             <span aria-hidden="true">
                               {item.value}
                               {item.stated === false && "*"}

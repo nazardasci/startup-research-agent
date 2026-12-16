@@ -9,12 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Link } from "@/i18n/navigation";
+import type { BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import { checkBatchFile, filesThatFit, MAX_BATCH_FILES, MAX_BATCH_NAME_CHARS } from "@/lib/batches/access";
+import { checkCriteriaDraft, initialCriteriaDraft, type CriteriaDraft } from "@/lib/batches/criteria-draft";
 import { readEvents, type BatchError, type BatchErrorBody, type CreateBatchResponse } from "@/lib/batches/types";
 import { DOCUMENT_ACCEPT } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
+import { CriteriaEditor, CriteriaSummary } from "./CriteriaEditor";
 
-// Toplu yükleme: grup adı + en fazla 10 belge. Her dosya TEK TEK, kendi
+// Toplu yükleme: grup adı + değerlendirme kriterleri (CriteriaEditor) + en fazla 10 belge.
+// Kriter seti grup açılırken gönderilir ve sonra değişmez; mevcut gruba belge
+// eklerken set salt okunur gösterilir (CriteriaSummary). Her dosya TEK TEK, kendi
 // isteğiyle gönderilir (Vercel'in ≈4,5 MB istek sınırı): /api/batches/[id]/documents.
 // Sunucu özeti ve ön elemeyi aynı anda çalıştırır, durumu akışla bildirir:
 // okunuyor -> özetlendi -> puanlandı. Dosya sunucuda saklanmaz.
@@ -35,11 +40,14 @@ async function postJson<T>(url: string, init: RequestInit): Promise<T | { status
   }
 }
 
-export default function BatchUpload({ existing }: { existing: { id: string; name: string; count: number } | null }) {
+type Existing = { id: string; name: string; count: number; criteria: BatchCriteriaSet | null };
+
+export default function BatchUpload({ existing }: { existing: Existing | null }) {
   const t = useTranslations("Batches");
   const locale = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
+  const [criteria, setCriteria] = useState<CriteriaDraft>(initialCriteriaDraft);
   const [items, setItems] = useState<Item[]>([]);
   const [batchId, setBatchId] = useState<string | null>(existing?.id ?? null);
   const [running, setRunning] = useState(false);
@@ -102,6 +110,8 @@ export default function BatchUpload({ existing }: { existing: { id: string; name
     event.preventDefault();
     if (running) return;
     if (!batchId && !name.trim()) return setFormError(t("new.nameRequired"));
+    const criteriaCheck = checkCriteriaDraft(criteria);
+    if (!batchId && !criteriaCheck.ok) return setFormError(t(`criteria.errors.${criteriaCheck.error}`));
     const queue = items.filter((item) => item.status === "waiting");
     if (queue.length === 0) return setFormError(t("new.noFiles"));
     setFormError(null);
@@ -112,7 +122,7 @@ export default function BatchUpload({ existing }: { existing: { id: string; name
         const created = await postJson<CreateBatchResponse>("/api/batches", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name.trim() }),
+          body: JSON.stringify({ name: name.trim(), criteria: criteriaCheck.ok ? criteriaCheck.set : undefined }),
         });
         if (created.status === "error") return setFormError(t(`errors.${created.error}`, { max: MAX_BATCH_FILES }));
         id = created.id;
@@ -152,6 +162,12 @@ export default function BatchUpload({ existing }: { existing: { id: string; name
                 onChange={(event) => setName(event.target.value)}
               />
             </div>
+          )}
+
+          {existing ? (
+            <CriteriaSummary criteria={existing.criteria} />
+          ) : (
+            <CriteriaEditor draft={criteria} disabled={running || Boolean(batchId)} onChange={setCriteria} />
           )}
 
           <div className="flex flex-col gap-2">

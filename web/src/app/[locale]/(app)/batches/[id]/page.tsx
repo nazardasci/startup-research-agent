@@ -14,7 +14,7 @@ import { getBatchRows, getOwnBatch } from "@/lib/batches/queries";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-// Grup sayfası: ön eleme puanına göre sıralı tablo, kaynaklı ön tarama seçimi,
+// Grup sayfası: grubun kriter setiyle (sütunlar, önemler, formül) ön eleme puanına göre sıralı tablo, kaynaklı ön tarama seçimi,
 // detaylı rapor, CSV. Veriler kullanıcının oturumuyla (RLS) okunur; başkasının
 // grubu 404. Sadece izinli hesaplar (SRA_BATCH_USER_IDS).
 export default function BatchPage({ params }: PageProps<"/[locale]/batches/[id]">) {
@@ -51,7 +51,7 @@ async function Batch({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         )}
       </div>
-      {rows.length === 0 ? <p className="text-muted-foreground">{t("empty")}</p> : <BatchTable batchId={batch.id} rows={rows} />}
+      {rows.length === 0 ? <p className="text-muted-foreground">{t("empty")}</p> : <BatchTable batchId={batch.id} rows={rows} criteria={batch.criteria} />}
     </div>
   );
 }

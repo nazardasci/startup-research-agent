@@ -1,13 +1,42 @@
 import type { Prescreen, PrescreenCriterion } from "@sra/agents";
-import { SCORE_CRITERIA } from "@sra/agents/score";
-import type { Criterion } from "@sra/shared";
+import { isCustomCriterion, type BatchCriteriaSet, type CriterionKey } from "@sra/agents/batch-criteria";
+import { SCORE_CRITERIA, SCORE_WEIGHTS } from "@sra/agents/score";
 import { DEFAULT_SCAN_SELECTION, MAX_SCAN_SELECTION } from "./access.ts";
 
 // Toplu değerlendirme tablosu (saf; test edilir, tarayıcıda da kullanılır):
-// veritabanı satırlarını tablo satırına çevirme, sıralama, seçim kuralları, CSV.
+// veritabanı satırlarını tablo satırına çevirme, kriter sütunları, sıralama,
+// seçim kuralları, CSV.
 
-/** Kriter sırası: puan formülüyle aynı (packages/agents/src/score.ts) */
-export const CRITERIA: readonly Criterion[] = SCORE_CRITERIA;
+// ---------- Kriter sütunları (grubun kriter setinden) ----------
+
+export type CriterionColumn = {
+  key: CriterionKey;
+  /** Özel kriterin adı ve açıklaması (kullanıcı metni); hazır kriterde null (adı çeviriden) */
+  custom: { name: string; description: string } | null;
+  /** 1-5 önem; eski (null) sette null */
+  importance: number | null;
+  /** Eski formülde toplamdaki payı (%); yeni sette null */
+  legacyWeightPct: number | null;
+};
+
+/**
+ * Tablonun ve CSV'nin kriter sütunları, setin sırasıyla. null set (eski grup):
+ * 6 hazır kriter, önem yerine eski sabit ağırlıklar.
+ */
+export function criteriaColumns(set: BatchCriteriaSet | null): CriterionColumn[] {
+  if (!set) {
+    return SCORE_CRITERIA.map((key) => ({ key, custom: null, importance: null, legacyWeightPct: Math.round(SCORE_WEIGHTS[key] * 100) }));
+  }
+  return set.map((c) => ({
+    key: c.key,
+    custom: isCustomCriterion(c) ? { name: c.name, description: c.description } : null,
+    importance: c.importance,
+    legacyWeightPct: null,
+  }));
+}
+
+/** Grupta özel kriter var mı (tablodaki "*" açıklaması için) */
+export const hasCustomColumns = (columns: readonly CriterionColumn[]) => columns.some((c) => c.custom !== null);
 
 export type BatchRowStatus =
   | "prescreened" // ön eleme bitti, kaynaklı tarama yok
@@ -26,7 +55,8 @@ export type BatchRow = {
   createdAt: string;
   /** Belgeye dayalı ön eleme (kaynaklı değil); yoksa null */
   prescreenScore: number | null;
-  criteria: Partial<Record<Criterion, PrescreenCriterion>>;
+  /** Kriter anahtarına göre (hazır kriter adı ya da custom_1..4) */
+  criteria: Partial<Record<CriterionKey, PrescreenCriterion>>;
   flags: string[];
   /** Kaynaklı ön taramanın kodla hesaplanan puanı (reports.score); yoksa null */
   sourcedScore: number | null;
@@ -173,11 +203,14 @@ export type CsvLabels = {
   fileName: string;
   prescreenScore: string;
   sourcedScore: string;
-  criteria: Record<Criterion, string>;
+  /** Sütun başlığı (ör. "Pazar · önem 5"); sütunlar criteriaColumns ile */
+  criterion: (column: CriterionColumn) => string;
   flags: string;
   status: string;
   statuses: Record<BatchRowStatus, string>;
   basisNote: string;
+  /** Grubun kriter seti ve hesap formülü (tek satır) */
+  formulaNote: string;
 };
 
 /** Excel'in formül olarak çalıştırmasın diye (=, +, -, @ ile başlayan hücre) başına ' eklenir. */
@@ -188,15 +221,20 @@ export function csvCell(value: string | number | null | undefined): string {
   return /[",\n\r;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Tablo -> CSV (UTF-8 BOM ile; Excel Türkçe karakterleri doğru açsın). */
-export function toCsv(rows: readonly BatchRow[], labels: CsvLabels): string {
+/**
+ * Tablo -> CSV (UTF-8 BOM ile; Excel Türkçe karakterleri doğru açsın). İlk iki
+ * satır: "kaynaklı değil" notu ve kriter seti / formül; sonra başlık. Kriter
+ * sütunları grubun setinden (tabloyla aynı). Özel kriter adları kullanıcı
+ * metnidir: csvCell formül hücresini etkisizleştirir.
+ */
+export function toCsv(rows: readonly BatchRow[], columns: readonly CriterionColumn[], labels: CsvLabels): string {
   const header = [
     labels.rank,
     labels.title,
     labels.fileName,
     labels.prescreenScore,
     labels.sourcedScore,
-    ...CRITERIA.map((c) => labels.criteria[c]),
+    ...columns.map((c) => labels.criterion(c)),
     labels.flags,
     labels.status,
   ];
@@ -207,12 +245,17 @@ export function toCsv(rows: readonly BatchRow[], labels: CsvLabels): string {
       row.fileName,
       row.prescreenScore,
       row.sourcedScore,
-      ...CRITERIA.map((c) => row.criteria[c]?.value ?? null),
+      ...columns.map((c) => {
+        const item = row.criteria[c.key];
+        if (!item) return null;
+        // Belgede belirtilmemiş: sabit puan, tablodaki gibi "*" ile
+        return item.stated === false ? `${item.value}*` : item.value;
+      }),
       row.flags.join(" | "),
       labels.statuses[row.status],
     ]
       .map(csvCell)
       .join(","),
   );
-  return `\uFEFF${[csvCell(labels.basisNote), header.map(csvCell).join(","), ...lines].join("\r\n")}\r\n`;
+  return `\uFEFF${[csvCell(labels.basisNote), csvCell(labels.formulaNote), header.map(csvCell).join(","), ...lines].join("\r\n")}\r\n`;
 }

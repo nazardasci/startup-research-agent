@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { computeBatchScore, type BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import { computeScore } from "@sra/agents/score";
 import type { Prescreen } from "@sra/agents";
 import {
@@ -17,8 +18,10 @@ import {
 } from "./access.ts";
 import { buildBatchDefinition } from "./definition.ts";
 import { countBatchIdeas, getBatchRows, getOwnBatch, getScanCandidates, listOwnBatches } from "./queries.ts";
+import { checkCriteriaDraft, canAddCustom, canEnablePreset, draftToRawSet, initialCriteriaDraft, selectedCount } from "./criteria-draft.ts";
 import {
   checkSelection,
+  criteriaColumns,
   csvCell,
   defaultSelection,
   sortRows,
@@ -241,13 +244,14 @@ test("seçim: sunucu 0, 6 ve tekrarlı seçimi reddeder", () => {
 
 // ---------- CSV ----------
 
+const names = { market: "Pazar", competition: "Rekabet", differentiation: "Farklılaşma", patent_risk: "Patent", funding: "Fon", feasibility: "Uygulanabilirlik" };
+
 const labels: CsvLabels = {
   rank: "Sıra",
   title: "Fikir",
   fileName: "Dosya",
   prescreenScore: "Ön eleme",
   sourcedScore: "Kaynaklı puan",
-  criteria: { market: "Pazar", competition: "Rekabet", differentiation: "Farklılaşma", patent_risk: "Patent", funding: "Fon", feasibility: "Uygulanabilirlik" },
   flags: "Bayraklar",
   status: "Durum",
   statuses: {
@@ -261,15 +265,21 @@ const labels: CsvLabels = {
     archived: "a",
   },
   basisNote: "Ön eleme: yalnızca belgeye dayalı, kaynaklı değil",
+  formulaNote: "Kriterler ve formül (örnek)",
+  criterion: (c) => `${c.custom?.name ?? names[c.key as keyof typeof names]} · ${c.importance === null ? `%${c.legacyWeightPct}` : `önem ${c.importance}`}`,
 };
 
 test("CSV: BOM, not satırı, başlık, sıra; tırnak ve formül hücreleri güvenli", () => {
   const rows = toBatchRow(idea({ title: '=HYPERLINK("x")', source_file_name: "a,b.pdf", values: [5, 4, 3, 2, 1, 5] }));
-  const csv = toCsv([rows], labels);
-  assert.ok(csv.startsWith('\uFEFF"Ön eleme: yalnızca belgeye dayalı, kaynaklı değil"\r\n'));
+  const csv = toCsv([rows], criteriaColumns(null), labels);
+  assert.ok(csv.startsWith('\uFEFF"Ön eleme: yalnızca belgeye dayalı, kaynaklı değil"\r\nKriterler ve formül (örnek)\r\n'));
   const lines = csv.trimEnd().split("\r\n");
-  assert.equal(lines[1], "Sıra,Fikir,Dosya,Ön eleme,Kaynaklı puan,Pazar,Rekabet,Farklılaşma,Patent,Fon,Uygulanabilirlik,Bayraklar,Durum");
-  assert.match(lines[2], /^1,"'=HYPERLINK\(""x""\)","a,b\.pdf",\d+,,5,4,3,2,1,5,,Ön elemede$/);
+  // Eski grup (kriter seti null): 6 hazır kriter, eski sabit ağırlıklar
+  assert.equal(
+    lines[2],
+    "Sıra,Fikir,Dosya,Ön eleme,Kaynaklı puan,Pazar · %20,Rekabet · %20,Farklılaşma · %15,Patent · %15,Fon · %10,Uygulanabilirlik · %20,Bayraklar,Durum",
+  );
+  assert.match(lines[3], /^1,"'=HYPERLINK\(""x""\)","a,b\.pdf",\d+,,5,4,3,2,1,5,,Ön elemede$/);
   assert.equal(csvCell("-1+1"), "'-1+1");
   assert.equal(csvCell(-1), "-1");
 });
@@ -472,4 +482,148 @@ test("tarayıcı: bağlantı kopması 'connectionLost' (sunucu logunda görünme
   const source = readFileSync(join(import.meta.dirname, "..", "..", "components", "batches", "BatchUpload.tsx"), "utf8");
   assert.match(source, /if \(!done\) return update\(item\.key, \{ status: "error", error: "connectionLost" \}\)/);
   assert.doesNotMatch(source.slice(source.indexOf("async function processItem")), /error: "createFailed"/);
+});
+
+// ---------- Kriter seti: sütunlar, CSV, form taslağı ----------
+
+const criteriaSet: BatchCriteriaSet = [
+  { key: "market", importance: 5 },
+  { key: "funding", importance: 1 },
+  { key: "custom_1", name: "+Sosyal etki", description: "Örnek açıklama", importance: 4 },
+];
+
+/** Kriter setiyle puanlanmış ÖRNEK ön eleme (toplamı kod hesaplar) */
+const setPrescreen = (values: number[], stated: boolean[]) => {
+  const criteria = criteriaSet.map((c, i) => ({
+    criterion: c.key,
+    value: values[i],
+    rationale: "Örnek gerekçe.",
+    flags: [],
+    stated: stated[i],
+    importance: c.importance,
+  }));
+  const { score, band, formula } = computeBatchScore(criteriaSet, criteria.map((c) => ({ key: c.criterion, value: c.value })));
+  return { score, band, formula, criteria_set: criteriaSet, criteria, flags: [] };
+};
+
+test("kriter sütunları: setin sırasıyla, önemleriyle; eski grupta 6 hazır kriter ve sabit ağırlıklar", () => {
+  assert.deepEqual(
+    criteriaColumns(criteriaSet).map((c) => [c.key, c.importance, c.custom?.name ?? null]),
+    [
+      ["market", 5, null],
+      ["funding", 1, null],
+      ["custom_1", 4, "+Sosyal etki"],
+    ],
+  );
+  const legacy = criteriaColumns(null);
+  assert.deepEqual(
+    legacy.map((c) => c.key),
+    ["market", "competition", "differentiation", "patent_risk", "funding", "feasibility"],
+  );
+  assert.deepEqual(
+    legacy.map((c) => c.legacyWeightPct),
+    [20, 20, 15, 15, 10, 20],
+  );
+  assert.ok(legacy.every((c) => c.importance === null && c.custom === null));
+});
+
+test("kriter seti: tablo ve CSV grubun sütunlarını kullanır; belirtilmemiş '*'; özel kriter adı formül hücresi olamaz", () => {
+  const strong = toBatchRow(idea({ prescreen: setPrescreen([5, 1, 4], [true, true, true]) }));
+  const weak = toBatchRow(idea({ prescreen: setPrescreen([2, 5, 2], [true, true, false]) }));
+  // (5×5 + 1×1 + 4×4) / 50 × 100 = 84; (2×5 + 5×1 + 2×4) / 50 × 100 = 46
+  assert.equal(strong.prescreenScore, 84);
+  assert.equal(weak.prescreenScore, 46);
+  assert.deepEqual(
+    sortRows([weak, strong], "prescreen").map((r) => r.prescreenScore),
+    [84, 46],
+  );
+  const csv = toCsv(sortRows([weak, strong], "prescreen"), criteriaColumns(criteriaSet), labels);
+  const lines = csv.trimEnd().split("\r\n");
+  assert.equal(lines[2], "Sıra,Fikir,Dosya,Ön eleme,Kaynaklı puan,Pazar · önem 5,Fon · önem 1,'+Sosyal etki · önem 4,Bayraklar,Durum");
+  assert.match(lines[3], /^1,[^,]+,[^,]+,84,,5,1,4,,Ön elemede$/);
+  assert.match(lines[4], /^2,[^,]+,[^,]+,46,,2,5,2\*,,Ön elemede$/);
+});
+
+test("form taslağı: varsayılan 6 hazır kriter Orta; en fazla 4 özel, toplam 10; anahtarlar koddan", () => {
+  const draft = initialCriteriaDraft();
+  assert.equal(selectedCount(draft), 6);
+  assert.ok(Object.values(draft.presets).every((p) => p.enabled && p.importance === 3));
+  const check = checkCriteriaDraft(draft);
+  assert.ok(check.ok);
+  assert.equal(check.set.length, 6);
+
+  const custom = (n: number) => ({ id: `id-${n}`, name: `Örnek ${n}`, description: "Örnek açıklama", importance: 3 });
+  const full = { ...draft, custom: [1, 2, 3, 4].map(custom) };
+  assert.equal(selectedCount(full), 10);
+  assert.equal(canAddCustom(full), false);
+  assert.ok(checkCriteriaDraft(full).ok);
+  assert.deepEqual(
+    (draftToRawSet(full) as { key: string }[]).slice(6).map((c) => c.key),
+    ["custom_1", "custom_2", "custom_3", "custom_4"],
+  );
+  // Bir hazır kriter kapatılınca (9) yeniden açılabilir; 4 özel dolu olduğu için yeni özel eklenemez
+  const nine = { ...full, presets: { ...full.presets, market: { enabled: false, importance: 3 } } };
+  assert.equal(canEnablePreset(nine, "market"), true);
+  assert.equal(canAddCustom(nine), false);
+
+  const none: typeof draft = {
+    custom: [],
+    presets: Object.fromEntries(Object.keys(draft.presets).map((k) => [k, { enabled: false, importance: 3 }])) as typeof draft.presets,
+  };
+  assert.deepEqual(checkCriteriaDraft(none), { ok: false, error: "none" });
+  assert.ok(checkCriteriaDraft({ ...none, custom: [custom(1)] }).ok, "tek özel kriter yeterli");
+  assert.deepEqual(checkCriteriaDraft({ ...draft, custom: [{ ...custom(1), name: "" }] }), { ok: false, error: "text" });
+  assert.deepEqual(checkCriteriaDraft({ ...draft, custom: [{ ...custom(1), name: "<x>" }] }), { ok: false, error: "text" });
+  assert.deepEqual(checkCriteriaDraft({ ...draft, custom: [custom(1), { ...custom(2), name: "örnek 1" }] }), { ok: false, error: "duplicate" });
+  assert.deepEqual(checkCriteriaDraft({ ...draft, custom: [1, 2, 3, 4, 5].map(custom) }), { ok: false, error: "tooMany" });
+});
+
+test("grup açma rotası: kriter seti sunucuda zod ile doğrulanır; yoksa varsayılan set", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "route.ts"), "utf8");
+  assert.match(source, /criteria: BatchCriteriaSetSchema\.optional\(\)/);
+  assert.match(source, /\.insert\(\{ name: parsed\.data\.name, criteria: parsed\.data\.criteria \?\? DEFAULT_CRITERIA_SET \}\)/);
+  // Kullanıcının oturumuyla (RLS), service role değil
+  assert.doesNotMatch(source, /createAdminClient/);
+});
+
+test("belge rotası: ön eleme grubun kriter setiyle (eski grupta null)", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]", "documents", "route.ts"), "utf8");
+  assert.match(source, /prescreenDocument\(\{ text, locale, criteria: batch\.criteria \}/);
+});
+
+test("sorgular: grup kriter setiyle okunur; null eski grup; bozuk set hata", async () => {
+  const withSet = fakeClient({ data: { id: "b1", name: "Örnek", created_at: "2026-12-16T10:00:00Z", criteria: criteriaSet } });
+  const batch = await getOwnBatch(withSet.client, "b1");
+  assert.deepEqual(batch?.criteria, criteriaSet);
+  assert.match(String(withSet.calls[0].ops[0][1]), /criteria/);
+  const legacy = await getOwnBatch(fakeClient({ data: { id: "b1", name: "Örnek", created_at: "2026-12-16T10:00:00Z", criteria: null } }).client, "b1");
+  assert.equal(legacy?.criteria, null);
+  await assert.rejects(getOwnBatch(fakeClient({ data: { id: "b1", name: "x", created_at: "x", criteria: [{ key: "x" }] } }).client, "b1"));
+});
+
+test("migration (kriterler): additive, şekil kontrolü, değişmezlik, insert izni criteria; update izni ve RLS değişmez", () => {
+  const sql = readFileSync(
+    join(import.meta.dirname, "..", "..", "..", "..", "supabase", "migrations", "20261216000001_batch_criteria.sql"),
+    "utf8",
+  );
+  assert.match(sql, /add column criteria jsonb/);
+  assert.doesNotMatch(sql, /criteria jsonb not null/);
+  assert.match(sql, /check \(public\.evaluation_batch_criteria_valid\(criteria\)\)/);
+  assert.match(sql, /before update of criteria on public\.evaluation_batches/);
+  assert.match(sql, /grant insert \(criteria\) on public\.evaluation_batches to authenticated;/);
+  assert.doesNotMatch(sql, /grant [^;]*update[^;]*to authenticated/i);
+  assert.doesNotMatch(sql, /(drop|alter) policy|disable row level security|\bupdate public\.|delete from/i);
+  assert.doesNotMatch(sql, /on public\.ideas/);
+});
+
+test("metinler (kriterler): tr/en aynı anahtarlar; 5 önem seviyesi; formül notu", () => {
+  const keys = (o: Record<string, unknown>, prefix = ""): string[] =>
+    Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`]));
+  assert.deepEqual(keys(messages("tr").Batches.criteria).sort(), keys(messages("en").Batches.criteria).sort());
+  assert.deepEqual(Object.values(messages("tr").Batches.criteria.levels), ["Düşük", "Az", "Orta", "Yüksek", "Çok yüksek"]);
+  assert.match(messages("tr").Batches.criteria.formulaNote, /Σ\(puan × önem\) \/ Σ\(5 × önem\) × 100/);
+  for (const code of ["none", "tooMany", "duplicate", "text"]) {
+    assert.equal(typeof messages("tr").Batches.criteria.errors[code], "string");
+    assert.equal(typeof messages("en").Batches.criteria.errors[code], "string");
+  }
 });

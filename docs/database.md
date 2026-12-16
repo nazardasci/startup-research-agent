@@ -37,6 +37,28 @@ kullanıcının `ideas` izinleri değişmez, mevcut satırlar değişmez. Uygula
 sayfaları ve API'leri hata verir (log: "migration 20261210000001 uygulanmalı"); diğer akışlar etkilenmez.
 **Web'i deploy etmeden önce uygulanmalı** (SQL Editor ile uygulandı: 2026-12-10).
 
+`20261216000001_batch_criteria.sql` (additive): toplu değerlendirmede grubun **değerlendirme kriterleri**.
+`evaluation_batches.criteria` (jsonb, null olabilir) eklenir: seçilen hazır kriterler
+(`{"key":"market","importance":5}`) ve en fazla 4 özel kriter
+(`{"key":"custom_1","name":"…","description":"…","importance":3}`); toplam 1-10 kriter, önem 1-5.
+- **Şekil kontrolü**: `check (public.evaluation_batch_criteria_valid(criteria))` yapıyı, anahtarları, sayıları,
+  önemleri, uzunlukları (ad ≤ 40, açıklama ≤ 200) ve tehlikeli karakterleri (açılı / küme / köşeli parantez,
+  ters tırnak, ters bölü, `$`, `=`, `|`, kontrol karakterleri) reddeder. Asıl doğrulama sunucuda zod ile (`@sra/agents/batch-criteria`:
+  `BatchCriteriaSetSchema`, harf/rakam/temel noktalama izin listesi).
+- **Değişmez**: `before update of criteria` trigger'ı seti değiştirmeye izin vermez (service role dahil); aynı
+  gruptaki tüm başvurular aynı kriterlerle puanlanır. Eski grubun null seti de sonradan doldurulamaz.
+- **İzin**: `authenticated` insert'te artık `criteria` da yazabilir (`name` ile birlikte); update izni yok,
+  RLS politikaları değişmedi (kullanıcı sadece kendi gruplarını görür / kendi adına açar).
+- **null = eski grup**: bu migration'dan önce açılmış gruplar. 6 hazır kriter, eski sabit ağırlıklı formül
+  (`computeScore`); eski grupların puanları ve gruba sonradan eklenen belgelerin ölçeği değişmez.
+- Yeni gruplarda toplam puanı kod hesaplar: `Σ(puan × önem) / Σ(5 × önem) × 100` (yuvarlanır; bantlar aynı).
+- `ideas.prescreen` şeması değişmedi; içerik `version: 3` ile `criteria_set` (puanlandığı setin kopyası,
+  adlar ve önemler dahil; eski grupta null), `formula` (`legacy_weights` \| `importance_weighted`) ve kriter
+  başına `importance` taşır. Özel kriterin anahtarı `custom_1..4`, adı `criteria_set`'te.
+
+Uygulanmadan önce: grup sayfaları ve API'leri hata verir (`criteria` sütunu okunamaz; log: "migration
+20261216000001 uygulanmalı"). **Web'i deploy etmeden önce uygulanmalı.** Uyguladıktan sonra `repair` listesine ekle.
+
 ## Roller ve anahtarlar
 
 | Rol | Kim | Erişim |

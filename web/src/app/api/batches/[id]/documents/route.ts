@@ -12,6 +12,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //   1. Erişim: SRA_BATCH_USER_IDS (değilse 403); grup kullanıcının (RLS, değilse 404);
 //      grupta en fazla 10 belge (409). Metin SADECE bellekte çıkarılır; dosya saklanmaz.
 //      Bu adımlardaki hatalar normal JSON yanıttır (BatchErrorBody).
+//      Ön eleme grubun KRİTER SETİYLE yapılır (evaluation_batches.criteria; null = eski
+//      grup, 6 hazır kriter ve eski formül). Set grup açıldıktan sonra değişmez: "Belge
+//      ekle" ile gelen belgeler de aynı setle puanlanır.
 //   2. İki model çağrısı AYNI ANDA (birbirine bağlı değiller, ikisi de belge metnini okur):
 //        - özet: mevcut summarizeDocument
 //        - ön eleme: prescreenDocument (toplamı kod hesaplar)
@@ -61,7 +64,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
           throw error;
         },
       );
-      const prescreenTask = prescreenDocument({ text, locale }, { model: prescreenModel.model }).then((result) => {
+      const prescreenTask = prescreenDocument({ text, locale, criteria: batch.criteria }, { model: prescreenModel.model }).then((result) => {
         timings.prescreenMs = Date.now() - started;
         timings.prescreenModel = prescreenModel.used();
         return result;
