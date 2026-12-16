@@ -57,3 +57,11 @@ Ortam: `main` (`2086d9f`), `npm install` sonrası `ai@7.0.173`. Test taraması "
 **Belirti:** `worker/src/scan-once.ts`, `runAgent: runScanAgent` kullanıyor. `agentic` ve `onSearch` yalnızca `worker/src/index.ts` içinde veriliyor. Bu yüzden `scan-once` sabit sorgularla çalışıyor ve `SRA_LOG_QUERIES=1` hiçbir şey yazmıyor. Bu testi index.ts'tekiyle aynı ayarları kullanan, depo dışında tek seferlik bir betikle yaptım.
 
 **Öneri:** `SRA_AGENTIC_AGENTS` ve `SRA_LOG_QUERIES` okuyan bağımlılık kurulumunu worker'da tek bir yardımcıya taşı (örn. `makeScanDeps()`). `index.ts`, `scan-once.ts` ve `deep-once.ts` bunu kullansın.
+
+### 6. Rakam makullük kontrolü (Nazar, feat/plausibility-check)
+
+`scan/` klasörüne (ör. `scan/agentic.ts`) dokunulmadı. `packages/agents`'ta değişenler:
+
+- Yeni `src/plausibility.ts` (+ test): rapor metninden rakamları (pazar büyüklüğü, büyüme oranı, kullanıcı sayısı, fiyat, yatırım) çıkarır; kural tabanlı kontroller (birim milyon/milyar, para birimi, yerel > küresel, büyüme -%50..%100 dışı, aynı metriğin çelişen değerleri, rakam kaynağın snippet'inde geçiyor mu). Sadece şüpheli olanlar (en çok 8) `getModel("fast")` ile tek kısa çağrıda gözden geçirilir; tahmini maliyet kalan bütçeyi aşarsa model adımı atlanır.
+- `src/index.ts`: `export * from "./plausibility.ts"`.
+- Worker: `scan-job.ts` içinde `runPlausibilityStep`, ön rapor ve detaylı rapor kaydedilmeden hemen önce; yeni isteğe bağlı bağımlılık `makeCheckModel` (index, scan-once, deep-once, preliminary-once). Model kullanımı adımın maliyetine yazılır; hata olursa rapor kontrolsüz kaydedilir.

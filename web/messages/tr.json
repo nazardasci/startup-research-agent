@@ -948,5 +948,39 @@
       "globalLimit": "Sistemin bugünkü toplam tarama kapasitesi seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da yarın 00:00'dan sonra tekrar dene.",
       "connectionLost": "Bağlantı kesildi, sonuç alınamadı. Belge kaydedilmiş olabilir; listeyi yenileyip kontrol et, yoksa tekrar yükle."
     }
+  },
+  "Plausibility": {
+    "summary": "{count, plural, one {# rakam kontrol edilmeli} other {# rakam kontrol edilmeli}}",
+    "summaryDetail": "Bu rakamlar otomatik makullük kontrolünde şüpheli bulundu ya da bağlı oldukları kaynağın metninde geçmiyor. Kontrol puanı değiştirmez; rakamları kaynağından doğrula.",
+    "allClear": "{count, plural, one {# rakam otomatik makullük kontrolünden geçti; şüpheli bulunmadı.} other {# rakam otomatik makullük kontrolünden geçti; şüpheli bulunmadı.}}",
+    "show": "{count, plural, one {Rakamı göster} other {Rakamları göster}}",
+    "mark": "Kontrol edilmeli: {explanation}",
+    "modelNote": "İnceleme notu: {note}",
+    "modelStep": {
+      "skipped_budget": "Not: işin bütçe sınırı nedeniyle sadece otomatik kurallar uygulandı.",
+      "failed": "Not: ek inceleme yapılamadı; sadece otomatik kurallar uygulandı."
+    },
+    "status": {
+      "consistent": "Tutarlı",
+      "suspicious": "Şüpheli",
+      "not_in_source": "Kaynakta yok"
+    },
+    "metric": {
+      "market_size": "Pazar büyüklüğü",
+      "growth_rate": "Büyüme oranı",
+      "user_count": "Kullanıcı sayısı",
+      "price": "Fiyat",
+      "investment": "Yatırım tutarı"
+    },
+    "reasons": {
+      "unit_mismatch": "Birim karışıklığı olabilir: aynı sayı kaynakta ya da raporda farklı bir çarpanla (milyon / milyar) geçiyor.",
+      "currency_mismatch": "Kaynakta aynı sayı farklı bir para birimiyle geçiyor.",
+      "local_exceeds_global": "Yerel pazar değeri, aynı rapordaki küresel pazar değerinden büyük.",
+      "rate_out_of_range": "Büyüme oranı makul aralığın dışında (yıllık -%50 ile %100 arası beklenir).",
+      "conflicting_values": "Aynı metrik raporda belirgin şekilde farklı bir değerle de geçiyor.",
+      "not_in_source": "Rakam bağlı olduğu kaynağın metninde bulunamadı.",
+      "no_source": "Rakamın bağlı olduğu bir kaynak yok ve bilinen kaynaklarda bulunamadı.",
+      "no_source_text": "Kaynağın metni kayıtlı değil; rakam doğrulanamadı."
+    }
   }
 }

@@ -55,6 +55,8 @@ const deps: ScanJobDeps = {
   runPlan: runPlanAgent,
   runStrategy: runStrategyAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
+  // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
+  makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
 };
 
 const controller = new AbortController();

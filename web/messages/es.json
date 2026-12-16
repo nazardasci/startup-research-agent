@@ -668,5 +668,39 @@
       "risks": "Principales riesgos",
       "findings": "Hallazgos clave"
     }
+  },
+  "Plausibility": {
+    "summary": "{count, plural, one {# cifra debe comprobarse} other {# cifras deben comprobarse}}",
+    "summaryDetail": "La comprobación automática de plausibilidad marcó estas cifras como sospechosas o no aparecen en el texto de la fuente citada. La comprobación no cambia la puntuación; verifica las cifras en sus fuentes.",
+    "allClear": "{count, plural, one {# cifra pasó la comprobación automática; no se encontró nada sospechoso.} other {# cifras pasaron la comprobación automática; no se encontró nada sospechoso.}}",
+    "show": "{count, plural, one {Mostrar la cifra} other {Mostrar las cifras}}",
+    "mark": "Debe comprobarse: {explanation}",
+    "modelNote": "Nota de revisión: {note}",
+    "modelStep": {
+      "skipped_budget": "Nota: por el límite de presupuesto solo se aplicaron las reglas automáticas.",
+      "failed": "Nota: no se pudo hacer la revisión adicional; solo se aplicaron las reglas automáticas."
+    },
+    "status": {
+      "consistent": "Coherente",
+      "suspicious": "Sospechosa",
+      "not_in_source": "No está en la fuente"
+    },
+    "metric": {
+      "market_size": "Tamaño de mercado",
+      "growth_rate": "Tasa de crecimiento",
+      "user_count": "Número de usuarios",
+      "price": "Precio",
+      "investment": "Inversión"
+    },
+    "reasons": {
+      "unit_mismatch": "Posible confusión de unidades: los mismos dígitos aparecen con otra escala (millón / mil millones) en la fuente o en el informe.",
+      "currency_mismatch": "La fuente da el mismo número en otra moneda.",
+      "local_exceeds_global": "El mercado local es mayor que el mercado global del mismo informe.",
+      "rate_out_of_range": "La tasa de crecimiento está fuera del rango plausible (se espera entre -50 % y 100 % anual).",
+      "conflicting_values": "La misma métrica aparece en el informe con un valor claramente distinto.",
+      "not_in_source": "La cifra no se encontró en el texto de la fuente citada.",
+      "no_source": "La cifra no tiene fuente citada y no se encontró en las fuentes conocidas.",
+      "no_source_text": "El texto de la fuente no está guardado; la cifra no pudo verificarse."
+    }
   }
 }

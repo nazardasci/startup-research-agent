@@ -324,3 +324,56 @@ test("kanvas ve SWOT: isteğe bağlı, 9 kutu, madde sınırı ve kaynaklar rapo
   unknownSwot.threats[0].source_ids = ["s9"];
   assert.equal(FullReportSchema.safeParse({ ...fullReport(), swot: unknownSwot }).success, false);
 });
+
+// ---------- Rakam makullük kontrolü (ÖRNEK VERİ) ----------
+
+const plausibility = (source_ids: string[]) => ({
+  version: 1,
+  language: "tr",
+  claims: [
+    {
+      id: "n1",
+      location: "sections.0.paragraphs.0.0",
+      quote: "%300",
+      metric: "growth_rate",
+      value: 300,
+      unit: "%",
+      scope: null,
+      year: null,
+      source_ids,
+      status: "suspicious",
+      reasons: ["rate_out_of_range"],
+      note: null,
+      checked_by: "rules",
+    },
+  ],
+  flagged: 1,
+  model_step: "skipped_budget",
+});
+
+test("makullük: eski raporlar (alan yok) geçerli; alan varsa kaynak id'leri kaynakçada olmalı", async () => {
+  const { FullReportSchema, PreliminaryReportSchema } = await import("./index.ts");
+  assert.equal(FullReportSchema.safeParse(fullReport()).success, true);
+  assert.equal(PreliminaryReportSchema.safeParse(report()).success, true);
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), plausibility: plausibility(["s1"]) }).success, true);
+  assert.equal(PreliminaryReportSchema.safeParse({ ...report(), plausibility: plausibility([]) }).success, true);
+  assert.equal(FullReportSchema.safeParse({ ...fullReport(), plausibility: plausibility(["x9"]) }).success, false);
+  assert.equal(
+    FullReportSchema.safeParse({ ...fullReport(), plausibility: { ...plausibility([]), model_step: "bilinmeyen" } }).success,
+    false,
+  );
+});
+
+test("rapor yolları: ön rapor alanları ve detaylı rapor cümleleri; yol haritası hedefleri kontrol dışı", async () => {
+  const { reportTextUnits, FullReportSchema } = await import("./index.ts");
+  assert.deepEqual(
+    reportTextUnits(report() as never).map((u) => u.location),
+    ["summary", "recommendation_rationale", "pivots.0", ...criteria.map((c) => `scores.${c}`)],
+  );
+  const full = FullReportSchema.parse({ ...fullReport(), roadmap: roadmap() });
+  const units = reportTextUnits(full);
+  assert.equal(units[0].location, "sections.0.paragraphs.0.0");
+  assert.equal(units[0].sentence, full.sections[0].paragraphs[0][0]);
+  assert.ok(units.some((u) => u.location === "roadmap.phases.0.risks.0"));
+  assert.ok(!units.some((u) => u.location.includes("success_metrics")));
+});

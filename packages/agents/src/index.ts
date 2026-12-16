@@ -6,6 +6,7 @@ export * from "./document.ts";
 export * from "./document-summary.ts";
 export * from "./batch-criteria.ts";
 export * from "./prescreen.ts";
+export * from "./plausibility.ts";
 export * from "./errors.ts";
 export * from "./cost.ts";
 export * from "./scan/specs.ts";

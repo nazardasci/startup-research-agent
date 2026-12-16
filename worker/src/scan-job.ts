@@ -1,7 +1,9 @@
 import type { ReportLanguage } from "@sra/shared";
 import {
+  checkPlausibility,
   describeError,
   estimateCostUsd,
+  PLAUSIBILITY_MODEL_TIMEOUT_MS,
   type AgentModel,
   type FallbackListener,
   type FullReportDeps,
@@ -29,7 +31,9 @@ import {
   IdeaDefinitionSchema,
   type AgentName,
   type AgentOutput,
+  type FullReport,
   type IdeaDefinition,
+  type Plausibility,
   type PreliminaryReport,
   type Source,
 } from "@sra/shared";
@@ -54,6 +58,12 @@ import { pickReportLanguage, round4, type JobFinish, type JobRow, type JobStore,
 //   - ana ajan detaylı raporu (FullReport) yazar -> reports (kind "full");
 //     raporun kaynakçası (s1, s2...) sources tablosuna yazılır
 //   - bütçe sınırı işin budget_usd'si (web: 1 USD), aynı şekilde uygulanır
+//
+// Rakam makullük kontrolü (ön rapor ve detaylı rapor, kaydedilmeden hemen önce):
+// kurallar koddadır (ücretsiz, her zaman çalışır); sadece şüpheli rakamlar ucuz
+// modelle (makeCheckModel, getModel("fast")) gözden geçirilir. Tahmini maliyet
+// kalan bütçeyi aşacaksa model adımı atlanır ve loglanır. Kontrol puanı değiştirmez;
+// hata verirse rapor kontrolsüz yazılır (rapor hiçbir zaman bu yüzden kaybolmaz).
 
 export const SCAN_AGENTS = AgentNameSchema.options;
 export const AGENT_TIMEOUT_MS = 180_000;
@@ -94,6 +104,8 @@ export type ScanJobDeps = {
   runPreliminary: (input: PreliminaryInput, deps: PreliminaryDeps) => Promise<PreliminaryResult>;
   /** onRetry: yedek zincirinde aynı modelle yeniden deneme (loglanır) */
   makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener, onRetry?: RetryListener) => AgentModel;
+  /** Rakam makullük kontrolünün ucuz modeli (getModel("fast")); yoksa sadece kurallar çalışır */
+  makeCheckModel?: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
   /** Derin araştırmanın ana ajanı (detaylı rapor) */
   runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
   /** Detaylı rapora yol haritası ve iletişim bölümleri (ana ajandan sonra; yoksa atlanır) */
@@ -443,8 +455,82 @@ export type PreliminaryStepInput = {
 
 export type PreliminaryStepDeps = Pick<
   ScanJobDeps,
-  "store" | "log" | "runPreliminary" | "makeMainModel" | "agentTimeoutMs" | "retries"
+  "store" | "log" | "runPreliminary" | "makeMainModel" | "makeCheckModel" | "agentTimeoutMs" | "retries"
 >;
+
+type PlausibilityStepContext = {
+  job: Pick<JobRow, "id">;
+  definition: IdeaDefinition;
+  locale: ReportLanguage;
+  outputs: AgentOutput[];
+  /** Kalan bütçe (USD): işin bütçesi − (önceki harcama + bu adımın şimdiye kadarki maliyeti) */
+  remainingUsd: number;
+  usage: UsageRecord[];
+};
+
+/**
+ * Rapora rakam makullük kontrolünü ekler. Model kullanımı adımın usage
+ * listesine yazılır (maliyete dahil). Hata olursa rapor olduğu gibi döner.
+ */
+export async function runPlausibilityStep<T extends PreliminaryReport | FullReport>(
+  report: T,
+  context: PlausibilityStepContext,
+  deps: Pick<ScanJobDeps, "log" | "makeCheckModel">,
+): Promise<T> {
+  const { log } = deps;
+  const { job } = context;
+  const started = Date.now();
+  const model = deps.makeCheckModel?.(
+    (u) => context.usage.push(u),
+    (error, primary, fallback) =>
+      log.warn("makullük kontrolü modeli yedeğe geçti", {
+        job: job.id,
+        from: `${primary.provider}/${primary.modelId}`,
+        to: `${fallback.provider}/${fallback.modelId}`,
+        error: describeError(error),
+      }),
+  );
+  const input = {
+    report,
+    sources: report.sources,
+    corpus: context.outputs.flatMap((o) => o.sources),
+    locale: context.locale,
+    geography: context.definition.geography,
+  };
+  const remainingBudgetUsd = Math.max(0, context.remainingUsd);
+  try {
+    let result;
+    try {
+      result = await withTimeout(PLAUSIBILITY_MODEL_TIMEOUT_MS, (signal) => checkPlausibility(input, { model, remainingBudgetUsd, signal }));
+    } catch (error) {
+      // Süre aşımı: model sonucu yok, kurallar yine yazılır
+      log.error("makullük kontrolü modeli süre aşımı", error, { job: job.id });
+      const rules = await checkPlausibility(input, { remainingBudgetUsd });
+      result = { ...rules, plausibility: { ...rules.plausibility, model_step: "failed" as const } };
+    }
+    const plausibility: Plausibility = result.plausibility;
+    if (plausibility.model_step === "skipped_budget") {
+      log.warn("bütçe: makullük kontrolünün model adımı atlandı (sadece kurallar)", {
+        job: job.id,
+        estimate_usd: round4(result.modelEstimateUsd),
+        remaining_usd: round4(remainingBudgetUsd),
+      });
+    }
+    if (result.modelError) log.error("makullük kontrolü modeli başarısız (sadece kurallar)", result.modelError, { job: job.id });
+    log.info("makullük kontrolü bitti", {
+      job: job.id,
+      claims: plausibility.claims.length,
+      flagged: plausibility.flagged,
+      reviewed: result.reviewed,
+      model_step: plausibility.model_step,
+      duration_s: Math.round((Date.now() - started) / 100) / 10,
+    });
+    return { ...report, plausibility };
+  } catch (error) {
+    log.error("makullük kontrolü yapılamadı; rapor kontrolsüz yazılıyor", error, { job: job.id });
+    return report;
+  }
+}
 
 /**
  * Ana ajanı çalıştırır ve ön raporu yazar. Hata olursa bütçe kaldıysa bir kez
@@ -483,6 +569,12 @@ export async function runPreliminaryStep(
   }
 
   if (result) {
+    const report = await runPlausibilityStep(
+      result.report,
+      { ...input, remainingUsd: input.budget - (input.spent + cost()), usage },
+      deps,
+    );
+    result = { ...result, report };
     try {
       await store.saveReport({
         job_id: job.id,
@@ -508,6 +600,7 @@ export async function runPreliminaryStep(
     band: result?.score.band,
     recommendation: result?.report.recommendation,
     notes: result?.errors.length ? result.errors : undefined,
+    plausibility_flagged: result?.report.plausibility?.flagged,
   });
   return { ok: Boolean(result), cost_usd: cost(), result };
 }
@@ -541,7 +634,7 @@ export async function runFullStep(
   input: FullStepInput,
   deps: Pick<
     ScanJobDeps,
-    "store" | "log" | "runFull" | "runPlan" | "runStrategy" | "search" | "makeMainModel" | "retries" | "retryDelayMs"
+    "store" | "log" | "runFull" | "runPlan" | "runStrategy" | "search" | "makeMainModel" | "makeCheckModel" | "retries" | "retryDelayMs"
   >,
 ): Promise<{ ok: boolean; cost_usd: number; result?: FullReportResult }> {
   const { store, log, runFull } = deps;
@@ -623,6 +716,16 @@ export async function runFullStep(
     }
   }
 
+  // Rakam makullük kontrolü: tüm bölümler hazır, kaydetmeden önce
+  if (result) {
+    const report = await runPlausibilityStep(
+      result.report,
+      { ...input, remainingUsd: input.budget - (input.spent + cost()), usage },
+      deps,
+    );
+    result = { ...result, report };
+  }
+
   try {
     if (result) {
       await store.saveSources(job.id, result.report.sources);
@@ -657,6 +760,7 @@ export async function runFullStep(
     roles: result?.report.contacts?.roles.length,
     canvas: result ? Boolean(result.report.canvas) : undefined,
     swot: result ? Boolean(result.report.swot) : undefined,
+    plausibility_flagged: result?.report.plausibility?.flagged,
     searches: plan?.searches,
     notes: result?.errors.length ? result.errors : undefined,
   });
