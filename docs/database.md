@@ -98,6 +98,11 @@ kendine yüksek bütçeli iş açamaz veya ajan sonucunu değiştiremez.
   kullanabileceği için `source_key`'i ajan adıyla başlat: `market:s1`, `patents:s1`. `AgentOutput`
   içindeki `source_ids` ise ajanın kendi id'leri olarak kalabilir; eşleme worker'da yapılır.
 - **`agent_runs.updated_at`** her güncellemede otomatik yenilenir (trigger); elle yazmana gerek yok.
+- **`reports.content.plausibility`** (isteğe bağlı, migration yok): rakam makullük kontrolünün
+  sonucu (`PlausibilitySchema`, `packages/shared`). Worker ön rapor ve detaylı raporu kaydetmeden
+  önce yazar (`runPlausibilityStep`, `packages/agents/src/plausibility.ts`). İddiaların yeri
+  `reportTextUnits()` yollarıdır (ör. `sections.0.paragraphs.1.2`). Alan yoksa (eski raporlar)
+  rapor bugünkü gibi gösterilir. Kontrol puanı değiştirmez.
 - **Durumlar dışındaki değerler reddedilir** (`check`). Yeni bir ajan veya durum eklenirse yeni bir migration gerekir.
 - Para alanları `numeric(10,4)` (dolar, 4 ondalık). Gelen değerin tipini ilk kullanımda kontrol et; toplama
   yapmadan önce `Number(...)` ile sayıya çevirmek güvenli olur.

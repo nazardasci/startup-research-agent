@@ -32,6 +32,7 @@ import tr from "../../../messages/tr.json";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 import { reportHighlights } from "@/lib/reports/highlights";
 import { officialUrl } from "@/lib/reports/links";
+import { annotateFullReport, flaggedClaims, sentenceMarks } from "@/lib/reports/plausibility";
 import { PDF_FONT_FAMILY, preparePdfFonts } from "@/lib/reports/pdf-fonts";
 import { pdfText, ringArc, samePages, shortUrl, type SectionPages } from "@/lib/reports/pdf-layout";
 import { getScoreBand, type ScoreBand } from "@/lib/score";
@@ -98,6 +99,7 @@ const s = StyleSheet.create({
   h2: { fontSize: 15, fontWeight: 700, lineHeight: 1.3, marginTop: 16, marginBottom: 8 },
   paragraph: { marginBottom: 8 },
   flagged: { color: FAINT, fontSize: 9 },
+  plausibilityMark: { color: "#b45309", fontSize: 8 },
   cite: { color: LINK, fontSize: 7.5, textDecoration: "none" },
   note: { color: MUTED, fontSize: 9, marginBottom: 6 },
   tocRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: HAIRLINE, fontSize: 11 },
@@ -119,8 +121,9 @@ const s = StyleSheet.create({
 function translators(locale: Locale) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ReportPage" });
   const score = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Score" });
+  const plausibility = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Plausibility" });
   const format = createFormatter({ locale, timeZone: "Europe/Istanbul" });
-  return { t, score, format };
+  return { t, score, plausibility, format };
 }
 type T = ReturnType<typeof translators>;
 
@@ -137,12 +140,39 @@ function Citations({ ids }: { ids: string[] }) {
 }
 
 function Sentence({ sentence }: { sentence: ReportSentence }) {
+  // Rakam makullük kontrolünde işaretli: "[?]" (açıklaması içindekiler sayfasında)
+  const marked = sentenceMarks(sentence).length > 0;
   return (
     <>
       <Text style={sentence.flag ? s.flagged : undefined}>{`${sentence.flag ? "[!] " : ""}${pdfText(sentence.text)}`}</Text>
+      {marked && <Text style={s.plausibilityMark}>{" [?]"}</Text>}
       <Citations ids={sentence.source_ids} />
       <Text> </Text>
     </>
+  );
+}
+
+/** Rakam makullük kontrolünün özeti (içindekiler sayfasında); eski raporlarda hiçbir şey */
+function PlausibilityPdf({ report, tr: { plausibility: p } }: { report: FullReport; tr: T }) {
+  const check = report.plausibility;
+  if (!check || check.claims.length === 0) return null;
+  const flagged = flaggedClaims(check);
+  if (!flagged.length) return <Text style={[s.note, { marginTop: 10 }]}>{p("allClear", { count: check.claims.length })}</Text>;
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Text style={[s.note, { color: "#b45309" }]}>{`[?] ${p("summary", { count: flagged.length })}`}</Text>
+      <Text style={s.note}>{p("summaryDetail")}</Text>
+      {(check.model_step === "skipped_budget" || check.model_step === "failed") && (
+        <Text style={s.note}>{p(`modelStep.${check.model_step}`)}</Text>
+      )}
+      {flagged.map((claim) => (
+        <Text key={claim.id} style={s.note}>
+          {`• ${pdfText(claim.quote)} (${p(`status.${claim.status}`)}): ${claim.reasons.map((r) => p(`reasons.${r}`)).join(" ")}${
+            claim.note && check.language === report.language ? ` ${pdfText(claim.note)}` : ""
+          }`}
+        </Text>
+      ))}
+    </View>
   );
 }
 
@@ -814,6 +844,7 @@ function ReportDocument({
         ))}
         <Text style={[s.note, { marginTop: 16 }]}>{t("flaggedNote", { count: content.source_check.flagged })}</Text>
         {content.source_check.flagged > 0 && <Text style={s.note}>{t("pdfDoc.flaggedLegend")}</Text>}
+        <PlausibilityPdf report={content} tr={tr} />
       </Page>
 
       <Page size="A4" style={s.page} wrap>
@@ -895,8 +926,11 @@ const MAX_PASSES = 3;
  * Raporun PDF'ini üretir (etiketler raporun dilinde). İçindekilerdeki sayfa
  * numaraları oturana kadar yeniden çizer (normalde iki geçiş).
  */
-export async function renderReportPdf(report: FullReportRecord): Promise<Buffer> {
+export async function renderReportPdf(original: FullReportRecord): Promise<Buffer> {
   await preparePdfFonts();
+  // Rakam makullük kontrolünün işaretleri (eski raporda içerik aynen kalır)
+  const { content } = annotateFullReport(original.content);
+  const report = content === original.content ? original : { ...original, content };
   let pages: SectionPages = {};
   let buffer: Buffer | null = null;
   for (let pass = 0; pass < MAX_PASSES; pass++) {

@@ -123,6 +123,21 @@ export const AgentOutputSchema = z
     }
   });
 
+/** Makullük kontrolündeki kaynak id'leri raporun kaynakçasında olmalı (kural 1) */
+function checkPlausibilitySources(
+  plausibility: z.infer<typeof PlausibilitySchema> | undefined,
+  ids: ReadonlySet<string>,
+  ctx: z.RefinementCtx,
+) {
+  plausibility?.claims.forEach((claim, i) =>
+    claim.source_ids.forEach((id, j) => {
+      if (!ids.has(id)) {
+        ctx.addIssue({ code: "custom", message: `Bilinmeyen kaynak: ${id}`, path: ["plausibility", "claims", i, "source_ids", j] });
+      }
+    }),
+  );
+}
+
 // ---------- Ön rapor (ana ajan) ----------
 // Hızlı taramadan sonra ana ajanın (Gemini) özeti. Puanları kriter bazında
 // LLM önerir; toplam puan ve bant kodla hesaplanır (reports.score).
@@ -144,6 +159,67 @@ export const ReportLanguageSchema = z.enum(REPORT_LANGUAGES);
 export type ReportLanguage = z.infer<typeof ReportLanguageSchema>;
 export const isReportLanguage = (value: unknown): value is ReportLanguage =>
   typeof value === "string" && (REPORT_LANGUAGES as readonly string[]).includes(value);
+
+// ---------- Rakam makullük kontrolü (ön rapor ve detaylı rapor) ----------
+// Rapordaki sayısal iddialar (pazar büyüklüğü, büyüme oranı, kullanıcı sayısı,
+// fiyat, yatırım tutarı) kodla çıkarılır ve kurallarla kontrol edilir; kural
+// yetmezse sadece şüpheli iddialar kısa bir model çağrısıyla gözden geçirilir
+// (@sra/agents: plausibility.ts). Puanı DEĞİŞTİRMEZ; sadece işaretler.
+// Eski raporlarda bu alan yoktur (rapor bugünkü gibi görünür).
+
+export const PlausibilityMetricSchema = z.enum(["market_size", "growth_rate", "user_count", "price", "investment"]);
+/** consistent: tutarlı; suspicious: şüpheli; not_in_source: rakam bağlı olduğu kaynağın metninde bulunamadı */
+export const PlausibilityStatusSchema = z.enum(["consistent", "suspicious", "not_in_source"]);
+export const PlausibilityReasonSchema = z.enum([
+  /** Kaynakta aynı sayı başka çarpanla (milyon / milyar) ya da raporda aynı metrik ~1000 kat farklı */
+  "unit_mismatch",
+  /** Kaynakta aynı sayı başka para birimiyle */
+  "currency_mismatch",
+  /** Yerel pazar, aynı rapordaki küresel pazardan büyük */
+  "local_exceeds_global",
+  /** Büyüme oranı makul aralığın dışında */
+  "rate_out_of_range",
+  /** Aynı metrik (aynı kapsam ve yıl) raporda çelişen değerlerle */
+  "conflicting_values",
+  /** Rakam bağlı olduğu kaynağın metninde yok */
+  "not_in_source",
+  /** Rakamın bağlı olduğu kaynak yok */
+  "no_source",
+  /** Kaynağın metni kayıtlı değil: doğrulanamadı */
+  "no_source_text",
+]);
+export const PlausibilityModelStepSchema = z.enum(["not_needed", "done", "skipped_budget", "skipped_no_model", "failed"]);
+
+export const PlausibilityClaimSchema = z.object({
+  id: text(),
+  /** Rapordaki yeri (ör. "summary", "scores.market", "sections.1.paragraphs.0.2"; report-paths.ts) */
+  location: text(),
+  /** Rakamın rapordaki yazımı (ör. "1,2 milyar USD") */
+  quote: text(),
+  metric: PlausibilityMetricSchema,
+  /** Çarpan uygulanmış değer (ör. 1.2e9); yüzdelerde yüzde değeri */
+  value: z.number().nullable(),
+  /** Para birimi kodu (USD, EUR, TRY...), "%" ya da null */
+  unit: z.string().nullable(),
+  scope: z.enum(["local", "global"]).nullable(),
+  year: z.int().nullable(),
+  source_ids: z.array(text()),
+  status: PlausibilityStatusSchema,
+  reasons: z.array(PlausibilityReasonSchema),
+  /** Model incelemesinin kısa açıklaması (raporun dilinde); yoksa null */
+  note: z.string().nullable(),
+  checked_by: z.enum(["rules", "model"]),
+});
+
+export const PlausibilitySchema = z.object({
+  version: z.literal(1),
+  /** Kontrolün (model notlarının) dili */
+  language: ReportLanguageSchema,
+  claims: z.array(PlausibilityClaimSchema),
+  /** Kontrol edilmesi gereken rakam sayısı (suspicious + not_in_source) */
+  flagged: z.int().nonnegative(),
+  model_step: PlausibilityModelStepSchema,
+});
 
 export const ReportCompetitorSchema = z.object({
   name: text(),
@@ -167,12 +243,15 @@ export const PreliminaryReportSchema = z
     /** Puanların ve rakiplerin atıf yaptığı kaynaklar */
     sources: z.array(SourceSchema),
     errors: z.array(z.string()),
+    /** Rakam makullük kontrolü (eski raporlarda yok) */
+    plausibility: PlausibilitySchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
     if (ids.size !== report.sources.length) {
       ctx.addIssue({ code: "custom", message: "Kaynak id'leri benzersiz olmalı", path: ["sources"] });
     }
+    checkPlausibilitySources(report.plausibility, ids, ctx);
     const seen = new Set<string>();
     report.scores.forEach((score, i) => {
       if (seen.has(score.criterion)) {
@@ -402,12 +481,15 @@ export const FullReportSchema = z
     canvas: LeanCanvasSchema.optional(),
     /** SWOT analizi (eski raporlarda yok) */
     swot: SwotSchema.optional(),
+    /** Rakam makullük kontrolü (eski raporlarda yok) */
+    plausibility: PlausibilitySchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
     if (ids.size !== report.sources.length) {
       ctx.addIssue({ code: "custom", message: "Kaynak id'leri benzersiz olmalı", path: ["sources"] });
     }
+    checkPlausibilitySources(report.plausibility, ids, ctx);
     const check = (id: string, path: (string | number)[]) => {
       if (!ids.has(id)) ctx.addIssue({ code: "custom", message: `Bilinmeyen kaynak: ${id}`, path });
     };
@@ -493,3 +575,9 @@ export type LeanCanvasBoxId = z.infer<typeof LeanCanvasBoxIdSchema>;
 export type LeanCanvas = z.infer<typeof LeanCanvasSchema>;
 export type SwotQuadrantId = z.infer<typeof SwotQuadrantIdSchema>;
 export type Swot = z.infer<typeof SwotSchema>;
+export type PlausibilityMetric = z.infer<typeof PlausibilityMetricSchema>;
+export type PlausibilityStatus = z.infer<typeof PlausibilityStatusSchema>;
+export type PlausibilityReason = z.infer<typeof PlausibilityReasonSchema>;
+export type PlausibilityModelStep = z.infer<typeof PlausibilityModelStepSchema>;
+export type PlausibilityClaim = z.infer<typeof PlausibilityClaimSchema>;
+export type Plausibility = z.infer<typeof PlausibilitySchema>;

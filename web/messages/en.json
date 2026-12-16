@@ -948,5 +948,39 @@
       "globalLimit": "Today's total scan capacity for the whole system isn't enough for all the ideas you selected. Select fewer ideas or try again after 00:00 (Turkey time).",
       "connectionLost": "The connection dropped before the result arrived. The document may have been saved; refresh the list to check, otherwise upload it again."
     }
+  },
+  "Plausibility": {
+    "summary": "{count, plural, one {# figure should be checked} other {# figures should be checked}}",
+    "summaryDetail": "The automatic plausibility check found these figures suspicious, or they do not appear in the text of the source they cite. The check does not change the score; verify the figures in their sources.",
+    "allClear": "{count, plural, one {# figure passed the automatic plausibility check; nothing suspicious found.} other {# figures passed the automatic plausibility check; nothing suspicious found.}}",
+    "show": "{count, plural, one {Show the figure} other {Show the figures}}",
+    "mark": "Should be checked: {explanation}",
+    "modelNote": "Review note: {note}",
+    "modelStep": {
+      "skipped_budget": "Note: only the automatic rules were applied because of the job's budget limit.",
+      "failed": "Note: the extra review could not be done; only the automatic rules were applied."
+    },
+    "status": {
+      "consistent": "Consistent",
+      "suspicious": "Suspicious",
+      "not_in_source": "Not in source"
+    },
+    "metric": {
+      "market_size": "Market size",
+      "growth_rate": "Growth rate",
+      "user_count": "User count",
+      "price": "Price",
+      "investment": "Investment amount"
+    },
+    "reasons": {
+      "unit_mismatch": "Possible unit mix-up: the same digits appear with a different scale (million / billion) in the source or in the report.",
+      "currency_mismatch": "The source gives the same number in a different currency.",
+      "local_exceeds_global": "The local market value is larger than the global market value in the same report.",
+      "rate_out_of_range": "The growth rate is outside the plausible range (between -50% and 100% per year is expected).",
+      "conflicting_values": "The same metric also appears in the report with a clearly different value.",
+      "not_in_source": "The figure was not found in the text of the source it cites.",
+      "no_source": "The figure has no cited source and was not found in the known sources.",
+      "no_source_text": "The source's text is not stored; the figure could not be verified."
+    }
   }
 }

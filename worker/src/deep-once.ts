@@ -54,6 +54,8 @@ const deps: ScanJobDeps = {
   ...modelDeps,
   runPreliminary: runPreliminaryAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
+  // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
+  makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
   runFull: runFullReportAgent,
   runPlan: runPlanAgent,
   runStrategy: runStrategyAgent,

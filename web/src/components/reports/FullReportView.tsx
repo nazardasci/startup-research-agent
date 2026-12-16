@@ -5,6 +5,7 @@ import { computeScore } from "@sra/agents/score";
 import type {
   Contacts,
   FullReport,
+  PlausibilityClaim,
   FullReportSection,
   LeanCanvas,
   LeanCanvasBoxId,
@@ -17,11 +18,13 @@ import type {
 import CriterionBar from "@/components/CriterionBar";
 import ScoreRing from "@/components/ScoreRing";
 import CopyButton from "@/components/reports/CopyButton";
+import { PlausibilityMark, PlausibilitySummary } from "@/components/reports/Plausibility";
 import ReportInteractions from "@/components/reports/ReportInteractions";
 import ReportToc from "@/components/reports/ReportToc";
 import { hostOf, type FullReportRecord } from "@/lib/reports/full";
 import { reportHighlights } from "@/lib/reports/highlights";
 import { officialUrl } from "@/lib/reports/links";
+import { annotateFullReport, sentenceMarks } from "@/lib/reports/plausibility";
 import { cn } from "@/lib/utils";
 
 // Detaylı rapor sayfası: üstte özet (puan, karar, 3 risk, 3 kilit bulgu, araç
@@ -34,6 +37,11 @@ import { cn } from "@/lib/utils";
 // actions: araç çubuğundaki butonlar (sahibin sayfasında geri, paylaş, PDF;
 // paylaşım sayfasında sadece PDF). Bileşen sahibin bilgisini göstermez.
 // Metinler ajan çıktılarından; toplam puanı kod hesapladı (reports.score).
+// Rakam makullük kontrolü (yeni raporlarda): başta "N rakam kontrol edilmeli"
+// özeti, şüpheli rakamın cümlesinin / hücresinin yanında uyarı işareti. Kontrol
+// sonucu olmayan raporlar eskisi gibi çizilir (annotateFullReport aynı içeriği döner).
+
+type Marks = Map<string, PlausibilityClaim[]>;
 
 const sectionAnchor = (id: string) => `section-${id}`;
 const sourceAnchor = (id: string) => `src-${id}`;
@@ -52,7 +60,9 @@ export default function FullReportView({
   note?: ReactNode;
 }) {
   const t = useTranslations("ReportPage");
-  const { content } = report;
+  // Şüpheli cümleler içeriğin kopyasında işaretlenir (eski raporda aynı içerik)
+  const { content, marks } = annotateFullReport(report.content);
+  const marked = content === report.content ? report : { ...report, content };
   const anchors = [
     ...content.sections.map((s) => ({ id: sectionAnchor(s.id), label: t(`sections.${s.id}`) })),
     ...(content.canvas ? [{ id: sectionAnchor("canvas"), label: t("sections.canvas") }] : []),
@@ -65,7 +75,8 @@ export default function FullReportView({
 
   return (
     <div data-wide data-report className="flex flex-col gap-10">
-      <ReportHero report={report} actions={actions} note={note} />
+      <ReportHero report={marked} actions={actions} note={note} />
+      <PlausibilitySummary plausibility={content.plausibility} className="print:break-inside-avoid" />
 
       <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12 print:block">
         <ReportToc items={anchors} />
@@ -74,9 +85,9 @@ export default function FullReportView({
           {content.sections.map((section) => (
             <Section key={section.id} id={sectionAnchor(section.id)} title={t(`sections.${section.id}`)}>
               <Paragraphs section={section} />
-              {section.id === "competitors" && <CompetitorTable report={content} />}
+              {section.id === "competitors" && <CompetitorTable report={content} marks={marks} />}
               {section.id === "patents" && <PatentTable report={content} />}
-              {section.id === "grants" && <GrantTable report={content} />}
+              {section.id === "grants" && <GrantTable report={content} marks={marks} />}
               {section.id === "score" && <ScoreBreakdown report={content} />}
             </Section>
           ))}
@@ -246,6 +257,7 @@ function Sentence({ sentence }: { sentence: ReportSentence }) {
         )}
         {sentence.text}
       </span>
+      <PlausibilityMark claims={sentenceMarks(sentence)} />
       <Citations ids={sentence.source_ids} />{" "}
     </>
   );
@@ -396,7 +408,7 @@ function NameLink({ url, children }: { url: string | null; children: ReactNode }
   );
 }
 
-function CompetitorTable({ report }: { report: FullReport }) {
+function CompetitorTable({ report, marks }: { report: FullReport; marks: Marks }) {
   const t = useTranslations("ReportPage");
   if (!report.competitors.length) return <p className="text-sm text-muted-foreground">{t("noCompetitors")}</p>;
   return (
@@ -410,14 +422,17 @@ function CompetitorTable({ report }: { report: FullReport }) {
         t("table.difference"),
       ]}
     >
-      {report.competitors.map((c) => (
+      {report.competitors.map((c, i) => (
         <tr key={c.name}>
           <td className={cellClass}>
             <NameLink url={c.url}>{c.name}</NameLink>
             <Citations ids={[c.source_id]} />
           </td>
           <td className={cellClass}>{c.product ?? <Missing>{t("notStated")}</Missing>}</td>
-          <td className={numericCell}>{c.price ?? <NotFound>{t("notFound")}</NotFound>}</td>
+          <td className={numericCell}>
+            {c.price ?? <NotFound>{t("notFound")}</NotFound>}
+            <PlausibilityMark claims={marks.get(`competitors.${i}.price`) ?? []} />
+          </td>
           <td className={cellClass}>{c.pricing_model ?? <NotFound>{t("notFound")}</NotFound>}</td>
           <td className={cellClass}>{c.difference ?? <Missing>{t("notStated")}</Missing>}</td>
         </tr>
@@ -449,7 +464,7 @@ function PatentTable({ report }: { report: FullReport }) {
   );
 }
 
-function GrantTable({ report }: { report: FullReport }) {
+function GrantTable({ report, marks }: { report: FullReport; marks: Marks }) {
   const t = useTranslations("ReportPage");
   if (!report.grants.length) return <p className="text-sm text-muted-foreground">{t("noGrants")}</p>;
   return (
@@ -457,13 +472,16 @@ function GrantTable({ report }: { report: FullReport }) {
       caption={t("sections.grants")}
       head={[t("table.program"), { label: t("table.amount"), numeric: true }, t("table.deadline")]}
     >
-      {report.grants.map((g) => (
+      {report.grants.map((g, i) => (
         <tr key={g.program}>
           <td className={cellClass}>
             <NameLink url={g.url}>{g.program}</NameLink>
             <Citations ids={[g.source_id]} />
           </td>
-          <td className={numericCell}>{g.amount ?? <Missing>{t("notStated")}</Missing>}</td>
+          <td className={numericCell}>
+            {g.amount ?? <Missing>{t("notStated")}</Missing>}
+            <PlausibilityMark claims={marks.get(`grants.${i}.amount`) ?? []} />
+          </td>
           <td className={cellClass}>
             <span className="flex flex-wrap items-center gap-2">
               {g.deadline ?? <Missing>{t("notStated")}</Missing>}

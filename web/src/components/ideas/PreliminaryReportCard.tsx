@@ -3,13 +3,17 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon } from "lucide-react";
 import CriterionBar from "@/components/CriterionBar";
 import ScoreRing from "@/components/ScoreRing";
+import { PlausibilityMark, PlausibilitySummary } from "@/components/reports/Plausibility";
 import { linksForIds, type ReportSnapshot, type SourceLink } from "@/lib/jobs/progress";
+import { marksByLocation } from "@/lib/reports/plausibility";
 import { SCORE_WEIGHTS } from "@/lib/score";
 
 // Ön rapor kartı: puan halkası (bant yazıyla), özet, kriter dökümü, bayraklar,
 // ilk rakipler, öneri ve gerekçe. Toplam puanı kod hesapladı (reports.score);
 // kriter puanlarını ana ajan önerdi, her biri kaynaklı. Metinler ajan
 // çıktılarından; yeni sayı yok (kod denetledi).
+// Rakam makullük kontrolü (yeni raporlarda): başta "N rakam kontrol edilmeli",
+// şüpheli rakamın metninin yanında uyarı işareti. Eski raporlarda yok.
 // children: karar alanı (butonlar ya da verilen karar).
 
 export default function PreliminaryReportCard({ report, children }: { report: ReportSnapshot; children?: ReactNode }) {
@@ -17,12 +21,15 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
   const format = useFormatter();
   const { content } = report;
   const percent = (weight: number) => format.number(weight, { style: "percent", maximumFractionDigits: 0 });
+  const marks = marksByLocation(content.plausibility);
+  const mark = (location: string) => <PlausibilityMark claims={marks.get(location) ?? []} />;
 
   return (
     <section aria-labelledby="report-title" className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
       <h2 id="report-title" className="font-heading text-xl font-semibold text-foreground">
         {t("title")}
       </h2>
+      <PlausibilitySummary plausibility={content.plausibility} />
       <div className="grid gap-6 border-b border-border pb-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-8">
         <ScoreRing score={report.score} />
         <div className="flex max-w-[72ch] flex-col gap-1.5 sm:border-l sm:border-border sm:pl-8">
@@ -30,13 +37,19 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
             {t("recommendation")}:{" "}
             <span className="font-heading text-base font-semibold text-foreground">{t(`choice.${content.recommendation}`)}</span>
           </h3>
-          <p className="leading-relaxed text-foreground">{content.recommendation_rationale}</p>
+          <p className="leading-relaxed text-foreground">
+            {content.recommendation_rationale}
+            {mark("recommendation_rationale")}
+          </p>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-muted-foreground">{t("summary")}</h3>
-        <p className="max-w-[72ch] text-foreground">{content.summary}</p>
+        <p className="max-w-[72ch] text-foreground">
+          {content.summary}
+          {mark("summary")}
+        </p>
         {content.missing_agents.length > 0 && (
           <p className="text-sm text-muted-foreground">
             {t("missingAgents", {
@@ -95,7 +108,10 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
                     {t("weight", { weight: percent(SCORE_WEIGHTS[score.criterion]) })}
                   </span>
                 </div>
-                <p className="max-w-[72ch] text-sm text-foreground">{score.rationale}</p>
+                <p className="max-w-[72ch] text-sm text-foreground">
+                  {score.rationale}
+                  {mark(`scores.${score.criterion}`)}
+                </p>
                 {links.length > 0 && (
                   <ul className="flex flex-wrap gap-1.5" aria-label={t("sources")}>
                     {links.map((link) => (

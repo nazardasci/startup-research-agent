@@ -92,6 +92,8 @@ const finish = await runScanJob(job, {
   runPlan: runPlanAgent,
   runStrategy: runStrategyAgent,
   makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
+  // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
+  makeCheckModel: (onUsage, onFallback) => getModel("fast", process.env, onFallback, onUsage),
 });
 await store.finishJob(job.id, finish);
 
