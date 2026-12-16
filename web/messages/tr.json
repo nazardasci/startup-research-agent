@@ -802,7 +802,7 @@
     "basisDetail": "Ön eleme puanı sadece yüklenen belgenin metninden, tek bir model çağrısıyla çıkarılır; web araştırması ve kaynak yoktur. Toplam puanı kod hesaplar. Kaynaklı puan için seçtiğin fikirlere ön tarama başlat.",
     "new": {
       "title": "Yeni toplu değerlendirme",
-      "description": "Grup adını yaz ve en fazla {max} başvuru belgesi seç (PDF, DOCX veya TXT · her biri en fazla 4 MB). Dosyalar tek tek gönderilir ve saklanmaz.",
+      "description": "Grup adını yaz, değerlendirme kriterlerini seç ve en fazla {max} başvuru belgesi yükle (PDF, DOCX veya TXT · her biri en fazla 4 MB). Dosyalar tek tek gönderilir ve saklanmaz.",
       "name": "Grup adı",
       "namePlaceholder": "Örn. 2027 Bahar dönemi başvuruları",
       "files": "Başvuru belgeleri",
@@ -826,6 +826,47 @@
       "tooManyFiles": "En fazla {max} dosya seçebilirsin.",
       "nameRequired": "Grup adını yaz.",
       "noFiles": "En az bir dosya seç."
+    },
+    "criteria": {
+      "title": "Değerlendirme kriterleri",
+      "description": "Ön eleme bu kriterlerle yapılır. Hazır kriterlerden istemediklerini kapat, kendi kriterlerini ekle ve her birinin önemini seç. Grup açıldıktan sonra kriterler değiştirilemez; gruba sonradan eklenen belgeler de aynı kriterlerle puanlanır.",
+      "presets": "Hazır kriterler",
+      "custom": "Özel kriterler",
+      "importanceFor": "{name} önem derecesi",
+      "levels": {
+        "1": "Düşük",
+        "2": "Az",
+        "3": "Orta",
+        "4": "Yüksek",
+        "5": "Çok yüksek"
+      },
+      "add": "Kriter ekle",
+      "remove": "{name} kriterini kaldır",
+      "customFallback": "Özel kriter {n}",
+      "name": "Kriter adı",
+      "namePlaceholder": "Örn. Sosyal etki",
+      "descriptionLabel": "Kısa açıklama",
+      "descriptionPlaceholder": "Neyi ölçtüğünü bir iki cümleyle yaz. Örn. Fikrin topluma ya da çevreye sağladığı fayda.",
+      "charCount": "{count}/{max}",
+      "count": "{count}/{max} kriter seçili · en fazla {custom} özel kriter",
+      "textRule": "Özel kriter adı en fazla 40, açıklaması en fazla 200 karakter olabilir; sadece harf, rakam, boşluk ve temel noktalama işaretleri kullanılabilir.",
+      "locked": "Bu grubun kriterleri değiştirilemez; yeni belgeler de aynı kriterlerle puanlanır.",
+      "header": "{name} · önem {importance}",
+      "headerLegacy": "{name} · %{weight}",
+      "importanceShort": "önem {importance}",
+      "weightShort": "%{weight}",
+      "setItem": "{name} (önem {importance}, {level})",
+      "formulaNote": "{list}. Toplam puan = Σ(önem × (puan − 1)) / Σ(önem × 4) × 100 (her kriterde 1 → 0, 3 → 50, 5 → 100); toplamı model değil kod hesaplar.",
+      "legacyNote": "Bu grup kriter seçimi gelmeden önce açıldı: 6 hazır kriter, sabit ağırlıklarla ({list}). Toplamı kod hesaplar; puanlar değişmedi.",
+      "legacyItem": "{name} %{weight}",
+      "notStatedCustom": "Özel kriterlerde belgede bilgi yoksa sabit 2 verilir.",
+      "customHint": "Özel kriter: {description}",
+      "errors": {
+        "none": "En az bir kriter seç.",
+        "tooMany": "En fazla 10 kriter (en fazla 4 özel kriter) seçebilirsin.",
+        "duplicate": "Özel kriter adları birbirinden farklı olmalı.",
+        "text": "Her özel kriterin adı (en fazla 40 karakter) ve kısa açıklaması (en fazla 200 karakter) olmalı; sadece harf, rakam, boşluk ve temel noktalama işaretleri kullanılabilir."
+      }
     },
     "table": {
       "caption": "Başvurular ön eleme puanına göre sıralı",

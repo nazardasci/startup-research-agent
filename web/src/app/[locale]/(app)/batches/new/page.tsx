@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import type { BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import PageHeader from "@/components/app/PageHeader";
 import BatchUpload from "@/components/batches/BatchUpload";
 import Loading from "@/components/Loading";
@@ -10,7 +11,8 @@ import { countBatchIdeas, getOwnBatch } from "@/lib/batches/queries";
 import { createClient } from "@/lib/supabase/server";
 
 // Yeni toplu değerlendirme: grup adı + en fazla 10 belge. ?batch=<id> ile
-// mevcut gruba belge eklenir (kalan yer kadar). Sadece izinli hesaplar.
+// mevcut gruba belge eklenir (kalan yer kadar; grubun kriter seti aynen kullanılır,
+// değiştirilemez). Yeni grupta kurum kriterlerini seçer. Sadece izinli hesaplar.
 export default function NewBatchPage({ searchParams }: PageProps<"/[locale]/batches/new">) {
   return (
     <Suspense fallback={<Loading />}>
@@ -25,11 +27,13 @@ async function NewBatch({ searchParams }: { searchParams: Promise<Record<string,
   const raw = (await searchParams).batch;
   const batchId = typeof raw === "string" && z.uuid().safeParse(raw).success ? raw : null;
 
-  let existing: { id: string; name: string; count: number } | null = null;
+  let existing: { id: string; name: string; count: number; criteria: BatchCriteriaSet | null } | null = null;
   if (batchId) {
     const supabase = await createClient();
     const batch = await getOwnBatch(supabase, batchId).catch(() => null);
-    if (batch) existing = { id: batch.id, name: batch.name, count: await countBatchIdeas(supabase, batch.id).catch(() => 0) };
+    if (batch) {
+      existing = { id: batch.id, name: batch.name, count: await countBatchIdeas(supabase, batch.id).catch(() => 0), criteria: batch.criteria };
+    }
   }
 
   return (

@@ -7,7 +7,7 @@ import { extractDocumentText, MAX_DOCUMENT_BYTES } from "@/lib/documents/extract
 import { cleanFileName } from "@/lib/documents/types";
 import { createRequestClient } from "@/lib/supabase/request";
 import { batchGate, batchHasRoom, isBatchUser, MAX_BATCH_FILES } from "./access";
-import { countBatchIdeas, getOwnBatch, type BatchSummary } from "./queries";
+import { countBatchIdeas, getOwnBatch, type BatchDetail } from "./queries";
 import type { BatchError, BatchErrorBody } from "./types";
 
 // Toplu değerlendirme rotalarının ortak adımları: erişim (SRA_BATCH_USER_IDS),
@@ -58,8 +58,8 @@ export async function authorizeBatchRequest(request: Request): Promise<BatchAuth
   return { supabase, userId: userId as string };
 }
 
-/** Grubu kullanıcının oturumuyla (RLS) okur; başkasınınsa 404. */
-export async function loadOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchSummary | Response> {
+/** Grubu (kriter setiyle) kullanıcının oturumuyla (RLS) okur; başkasınınsa 404. */
+export async function loadOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchDetail | Response> {
   if (!z.uuid().safeParse(batchId).success) return batchFail("notFound");
   try {
     return (await getOwnBatch(supabase, batchId)) ?? batchFail("notFound");

@@ -1,3 +1,4 @@
+import { readCriteriaSet, type BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BATCH_IDEA_COLUMNS, toBatchRow, type BatchIdeaRow, type BatchRow } from "./table.ts";
 
@@ -9,16 +10,30 @@ import { BATCH_IDEA_COLUMNS, toBatchRow, type BatchIdeaRow, type BatchRow } from
 // Saf modül (server-only import etmez): testte sahte istemciyle denenir.
 
 export type BatchSummary = { id: string; name: string; created_at: string };
+/**
+ * Grubun kriter seti (evaluation_batches.criteria). null: kriter seçimi öncesi
+ * açılmış eski grup (6 hazır kriter, eski formül). Açıldıktan sonra değişmez.
+ */
+export type BatchDetail = BatchSummary & { criteria: BatchCriteriaSet | null };
 
-/** Kullanıcının bir grubu (RLS). Başkasınınsa ya da yoksa null. */
-export async function getOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchSummary | null> {
+/**
+ * Kullanıcının bir grubu, kriter setiyle (RLS). Başkasınınsa ya da yoksa null.
+ * Bozuk kriter seti hata fırlatır (sessizce eski formüle düşülmez).
+ */
+export async function getOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchDetail | null> {
   const { data, error } = await supabase
     .from("evaluation_batches")
-    .select("id, name, created_at")
+    .select("id, name, created_at, criteria")
     .eq("id", batchId)
     .maybeSingle();
-  if (error) throw new Error(`evaluation_batches okunamadı: ${error.message}`);
-  return (data as BatchSummary | null) ?? null;
+  if (error) {
+    // 42703 / PGRST204: sütun yok
+    if (error.code === "42703" || error.code === "PGRST204") console.error("[batches] migration 20261216000001 uygulanmalı");
+    throw new Error(`evaluation_batches okunamadı: ${error.message}`);
+  }
+  if (!data) return null;
+  const row = data as BatchSummary & { criteria: unknown };
+  return { id: row.id, name: row.name, created_at: row.created_at, criteria: readCriteriaSet(row.criteria) };
 }
 
 /** Kullanıcının grupları, en yeni önce (RLS). */

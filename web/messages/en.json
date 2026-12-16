@@ -802,7 +802,7 @@
     "basisDetail": "The pre-screening score comes only from the uploaded document's text, with a single model call; there is no web research and no sources. The total is calculated by code. Start a preliminary scan for the ideas you select to get a sourced score.",
     "new": {
       "title": "New batch evaluation",
-      "description": "Name the batch and choose up to {max} application documents (PDF, DOCX or TXT · up to 4 MB each). Files are sent one by one and are not stored.",
+      "description": "Name the batch, choose the evaluation criteria and upload up to {max} application documents (PDF, DOCX or TXT · up to 4 MB each). Files are sent one by one and are not stored.",
       "name": "Batch name",
       "namePlaceholder": "E.g. Spring 2027 applications",
       "files": "Application documents",
@@ -826,6 +826,47 @@
       "tooManyFiles": "You can choose up to {max} files.",
       "nameRequired": "Enter a batch name.",
       "noFiles": "Choose at least one file."
+    },
+    "criteria": {
+      "title": "Evaluation criteria",
+      "description": "Pre-screening uses these criteria. Turn off the built-in criteria you don't need, add your own and choose how important each one is. The criteria can't be changed after the batch is created; documents added later are scored with the same criteria.",
+      "presets": "Built-in criteria",
+      "custom": "Custom criteria",
+      "importanceFor": "Importance of {name}",
+      "levels": {
+        "1": "Low",
+        "2": "Minor",
+        "3": "Medium",
+        "4": "High",
+        "5": "Very high"
+      },
+      "add": "Add criterion",
+      "remove": "Remove criterion {name}",
+      "customFallback": "Custom criterion {n}",
+      "name": "Criterion name",
+      "namePlaceholder": "E.g. Social impact",
+      "descriptionLabel": "Short description",
+      "descriptionPlaceholder": "Describe in a sentence or two what it measures. E.g. The benefit of the idea to society or the environment.",
+      "charCount": "{count}/{max}",
+      "count": "{count}/{max} criteria selected · up to {custom} custom criteria",
+      "textRule": "A custom criterion name can be up to 40 characters and its description up to 200; only letters, digits, spaces and basic punctuation are allowed.",
+      "locked": "This batch's criteria can't be changed; new documents are scored with the same criteria.",
+      "header": "{name} · importance {importance}",
+      "headerLegacy": "{name} · {weight}%",
+      "importanceShort": "importance {importance}",
+      "weightShort": "{weight}%",
+      "setItem": "{name} (importance {importance}, {level})",
+      "formulaNote": "{list}. Total score = Σ(importance × (score − 1)) / Σ(importance × 4) × 100 (per criterion 1 → 0, 3 → 50, 5 → 100); the total is calculated by code, not by the model.",
+      "legacyNote": "This batch was created before criteria selection: the 6 built-in criteria with fixed weights ({list}). The total is calculated by code; scores are unchanged.",
+      "legacyItem": "{name} {weight}%",
+      "notStatedCustom": "Custom criteria get a fixed 2 when the document says nothing about them.",
+      "customHint": "Custom criterion: {description}",
+      "errors": {
+        "none": "Select at least one criterion.",
+        "tooMany": "You can select up to 10 criteria (up to 4 custom criteria).",
+        "duplicate": "Custom criterion names must be different from each other.",
+        "text": "Each custom criterion needs a name (up to 40 characters) and a short description (up to 200 characters); only letters, digits, spaces and basic punctuation are allowed."
+      }
     },
     "table": {
       "caption": "Applications ranked by pre-screening score",
