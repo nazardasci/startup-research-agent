@@ -19,38 +19,64 @@ const values = (set: BatchCriteriaSet, v: number[]) => set.map((c, i) => ({ key:
 
 // ---------- Toplam puan ----------
 
-test("puan: Σ(puan × önem) / Σ(5 × önem) × 100, yuvarlanır; önemler sonucu değiştirir", () => {
+test("puan: Σ(önem × (puan − 1)) / Σ(önem × 4) × 100, yuvarlanır; önemler sonucu değiştirir", () => {
   const set: BatchCriteriaSet = [
     { key: "market", importance: 5 },
     { key: "competition", importance: 1 },
   ];
-  // (5×5 + 1×1) / (5×6) × 100 = 86,7 -> 87
-  assert.equal(computeBatchScore(set, values(set, [5, 1])).score, 87);
-  // Önemler yer değiştirince: (1×5 + 5×1) / 30 × 100 = 33,3 -> 33
-  assert.equal(computeBatchScore(set, values(set, [1, 5])).score, 33);
+  // (5×4 + 1×0) / (6×4) × 100 = 83,3 -> 83
+  assert.equal(computeBatchScore(set, values(set, [5, 1])).score, 83);
+  // Önemler yer değiştirince: (5×0 + 1×4) / 24 × 100 = 16,7 -> 17
+  assert.equal(computeBatchScore(set, values(set, [1, 5])).score, 17);
+  // (5×2 + 1×4) / 24 × 100 = 58,3 -> 58
+  assert.equal(computeBatchScore(set, values(set, [3, 5])).score, 58);
   const equal: BatchCriteriaSet = set.map((c) => ({ ...c, importance: 3 }));
-  // Eşit önem: (5 + 1) / 10 × 100 = 60
+  // Eşit önem: (3×4 + 3×0) / 24 × 100 = 50
   const result = computeBatchScore(equal, values(equal, [5, 1]));
-  assert.equal(result.score, 60);
+  assert.equal(result.score, 50);
   assert.equal(result.band, "medium");
   assert.equal(result.formula, "importance_weighted");
   // Kriter katkılarının toplamı (yuvarlanmamış) toplamı verir
-  assert.equal(Math.round(result.items.reduce((s, i) => s + i.points, 0)), 60);
+  assert.equal(Math.round(result.items.reduce((s, i) => s + i.points, 0)), 50);
+});
+
+test("puan: ölçek eski formülle aynı: hepsi 1 -> 0, hepsi 3 -> 50, hepsi 5 -> 100 (önemlerden bağımsız)", () => {
+  const sets: BatchCriteriaSet[] = [
+    [{ key: "market", importance: 1 }],
+    [
+      { key: "market", importance: 5 },
+      { key: "funding", importance: 2 },
+      { key: "custom_1", name: "Örnek kriter", description: "Örnek açıklama", importance: 4 },
+    ],
+    SCORE_CRITERIA.map((key) => ({ key, importance: 3 })),
+  ];
+  for (const set of sets) {
+    const all = (v: number) => computeBatchScore(set, values(set, Array(set.length).fill(v)));
+    assert.equal(all(1).score, 0);
+    assert.equal(all(3).score, 50);
+    assert.equal(all(5).score, 100);
+    assert.equal(all(1).band, "weak");
+    assert.equal(all(3).band, "medium");
+    assert.equal(all(5).band, "good");
+  }
+  // Eski formülle aynı: hepsi 3 alan başvuru eski grupta da 50
+  assert.equal(computeBatchScore(null, SCORE_CRITERIA.map((key) => ({ key, value: 3 }))).score, 50);
 });
 
 test("puan: bantlar mevcut eşiklerle (70+ iyi, 50-69 orta, altı zayıf)", () => {
   const set: BatchCriteriaSet = [{ key: "market", importance: 2 }];
-  assert.equal(computeBatchScore(set, [{ key: "market", value: 4 }]).band, "good"); // 80
-  assert.equal(computeBatchScore(set, [{ key: "market", value: 3 }]).band, "medium"); // 60
-  assert.equal(computeBatchScore(set, [{ key: "market", value: 2 }]).band, "weak"); // 40
+  assert.equal(computeBatchScore(set, [{ key: "market", value: 4 }]).score, 75);
+  assert.equal(computeBatchScore(set, [{ key: "market", value: 4 }]).band, "good");
+  assert.equal(computeBatchScore(set, [{ key: "market", value: 3 }]).band, "medium"); // 50
+  assert.equal(computeBatchScore(set, [{ key: "market", value: 2 }]).band, "weak"); // 25
 });
 
-test("puan: tek kriter (önem ne olursa olsun puan × 20)", () => {
+test("puan: tek kriter (önem ne olursa olsun (puan − 1) × 25)", () => {
   for (const importance of [1, 3, 5]) {
     const set: BatchCriteriaSet = [{ key: "custom_1", name: "Örnek kriter", description: "Örnek açıklama", importance }];
     assert.deepEqual(
       [1, 2, 3, 4, 5].map((value) => computeBatchScore(set, [{ key: "custom_1", value }]).score),
-      [20, 40, 60, 80, 100],
+      [0, 25, 50, 75, 100],
     );
   }
 });
@@ -68,12 +94,13 @@ test("puan: 10 kriter (6 hazır + 4 özel), karışık önemler", () => {
   assert.equal(set.length, 10);
   const v = [5, 4, 3, 2, 1, 5, 4, 3, 2, 1];
   const result = computeBatchScore(set, values(set, v));
-  // Önemler: 1,2,3,4,5,1 | 5,4,3,2 -> Σönem = 30, Σ(puan × önem) = 5+8+9+8+5+5 + 20+12+6+2 = 80
-  // 80 / 150 × 100 = 53,3 -> 53
-  assert.equal(result.score, 53);
+  // Önemler: 1,2,3,4,5,1 | 5,4,3,2 -> Σönem = 30, Σ(önem × 4) = 120
+  // Σ(önem × (puan − 1)) = 4+6+6+4+0+4 + 15+8+3+0 = 50 -> 50 / 120 × 100 = 41,7 -> 42
+  assert.equal(result.score, 42);
   assert.equal(result.items.length, 10);
   assert.equal(computeBatchScore(set, values(set, Array(10).fill(5))).score, 100);
-  assert.equal(computeBatchScore(set, values(set, Array(10).fill(1))).score, 20);
+  assert.equal(computeBatchScore(set, values(set, Array(10).fill(3))).score, 50);
+  assert.equal(computeBatchScore(set, values(set, Array(10).fill(1))).score, 0);
 });
 
 test("puan: eksik bilgi kuralı: hazır kriter sabit tablosu, özel kriter sabit 2; belirtilmişse model puanı 1-5", () => {
@@ -83,13 +110,17 @@ test("puan: eksik bilgi kuralı: hazır kriter sabit tablosu, özel kriter sabit
   assert.equal(resolveCriterionValue("custom_1", true, 4.4), 4);
   assert.equal(resolveCriterionValue("market", true, 9), 5);
 
-  // Belgede hiçbir şey yoksa: varsayılan sette (hepsi Orta) sabit puanlar
+  // Belgede hiçbir şey yoksa: varsayılan sette (hepsi Orta) sabit puanlar 2,3,2,3,3,2
   const result = computeBatchScore(
     DEFAULT_CRITERIA_SET,
     DEFAULT_CRITERIA_SET.map((c) => ({ key: c.key, value: resolveCriterionValue(c.key, false, 5) })),
   );
-  // (2+3+2+3+3+2) / 30 × 100 = 50
-  assert.equal(result.score, 50);
+  // 3 × (1+2+1+2+2+1) / (18 × 4) × 100 = 27 / 72 × 100 = 37,5 -> 38 (zayıf, eski kalibrasyonla tutarlı: < 40)
+  assert.equal(result.score, 38);
+  assert.equal(result.band, "weak");
+  // Özel kriter belirtilmemiş: sabit 2 -> o kriterin payı 25
+  const custom: BatchCriteriaSet = [{ key: "custom_1", name: "Örnek", description: "Örnek açıklama", importance: 4 }];
+  assert.equal(computeBatchScore(custom, [{ key: "custom_1", value: resolveCriterionValue("custom_1", false, 5) }]).score, 25);
 });
 
 test("puan: eski grup (set null) mevcut ağırlıklı formülü kullanır; eski puanlar değişmez", () => {

@@ -856,7 +856,7 @@
       "importanceShort": "importance {importance}",
       "weightShort": "{weight}%",
       "setItem": "{name} (importance {importance}, {level})",
-      "formulaNote": "{list}. Total score = Σ(score × importance) / Σ(5 × importance) × 100; the total is calculated by code, not by the model.",
+      "formulaNote": "{list}. Total score = Σ(importance × (score − 1)) / Σ(importance × 4) × 100 (per criterion 1 → 0, 3 → 50, 5 → 100); the total is calculated by code, not by the model.",
       "legacyNote": "This batch was created before criteria selection: the 6 built-in criteria with fixed weights ({list}). The total is calculated by code; scores are unchanged.",
       "legacyItem": "{name} {weight}%",
       "notStatedCustom": "Custom criteria get a fixed 2 when the document says nothing about them.",

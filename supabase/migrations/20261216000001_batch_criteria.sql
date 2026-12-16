@@ -4,7 +4,8 @@
 -- Kurum grubu açarken kriterlerini seçer: 6 hazır kriterden istedikleri +
 -- en fazla 4 özel kriter (ad ≤ 40, açıklama ≤ 200 karakter), her birinin
 -- önemi 1-5. Toplamda 1-10 kriter. Ön eleme bu kriterlerle yapılır; toplam
--- puanı kod hesaplar: Σ(puan × önem) / Σ(5 × önem) × 100.
+-- puanı kod hesaplar: Σ(önem × (puan − 1)) / Σ(önem × 4) × 100 (her kriter
+-- 1 → 0, 3 → 50, 5 → 100; eski ölçek ve İyi/Orta/Zayıf bantları korunur).
 --
 -- a) evaluation_batches.criteria (jsonb, null olabilir):
 --      [{"key":"market","importance":5},

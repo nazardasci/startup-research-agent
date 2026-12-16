@@ -9,8 +9,9 @@ import { computeScore, SCORE_CRITERIA, SCORE_MAX, scoreBand, type ScoreBand } fr
 //   seçer; her kriterin önemi 1-5. Set evaluation_batches.criteria'da (jsonb) durur
 //   ve grup açıldıktan sonra DEĞİŞMEZ (veritabanında trigger).
 // - Toplam puanı model değil KOD hesaplar (CLAUDE.md kural 3):
-//     toplam = Σ(puan × önem) / Σ(5 × önem) × 100   (yuvarlanır, 0-100)
-//   Bant eşikleri mevcut puanla aynı (scoreBand: 70+ iyi, 50-69 orta, 0-49 zayıf).
+//     toplam = Σ(önem × (puan − 1)) / Σ(önem × 4) × 100   (yuvarlanır, 0-100)
+//   Ölçek eski formülle aynı: her kriter 1 → 0, 3 → 50, 5 → 100. Bant eşikleri
+//   de aynı (scoreBand: 70+ iyi, 50-69 orta, 0-49 zayıf).
 // - Set null = kriter seçimi öncesi açılmış ESKİ grup: 6 hazır kriter, mevcut
 //   ağırlıklı formül (computeScore). Böylece eski grupların puanları değişmez ve
 //   eski gruba sonradan eklenen belgeler de aynı ölçekte puanlanır.
@@ -189,7 +190,7 @@ export type CriterionValueInput = { key: string; value: number };
  * puanla toplam verilmez).
  *
  *   set null (eski grup): computeScore (mevcut ağırlıklar, Σ ağırlık × (s−1)/4 × 100)
- *   set var:              Σ(puan × önem) / Σ(5 × önem) × 100
+ *   set var:              Σ(önem × (puan − 1)) / Σ(önem × 4) × 100
  */
 export function computeBatchScore(set: BatchCriteriaSet | null, values: readonly CriterionValueInput[]): BatchScoreResult {
   if (set === null) {
@@ -213,13 +214,14 @@ export function computeBatchScore(set: BatchCriteriaSet | null, values: readonly
     byKey.set(key, value);
   }
   const totalImportance = set.reduce((sum, c) => sum + c.importance, 0);
-  const max = 5 * totalImportance;
+  const max = 4 * totalImportance;
   const items = set.map((c): BatchScoreItem => {
     const value = byKey.get(c.key);
     if (value === undefined) throw new Error(`Eksik kriter: ${c.key}`);
-    return { key: c.key, value, importance: c.importance, weight: c.importance / totalImportance, points: ((value * c.importance) / max) * SCORE_MAX };
+    return { key: c.key, value, importance: c.importance, weight: c.importance / totalImportance, points: ((c.importance * (value - 1)) / max) * SCORE_MAX };
   });
-  const raw = items.reduce((sum, item) => sum + item.value * (item.importance as number), 0);
-  const score = Math.round((raw / max) * SCORE_MAX);
+  // Tam sayılarla çarpıp en sonda böl: 37,5 gibi sınır değerler kayan noktadan etkilenmesin
+  const raw = items.reduce((sum, item) => sum + (item.importance as number) * (item.value - 1), 0);
+  const score = Math.round((raw * SCORE_MAX) / max);
   return { score, band: scoreBand(score), formula: "importance_weighted", items };
 }

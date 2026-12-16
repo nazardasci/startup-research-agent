@@ -254,7 +254,7 @@ const setOutput = (custom: ReturnType<typeof c>) => ({
   scores: { market: c(4), feasibility: c(2), custom_1: custom },
 });
 
-test("kriter seti: sadece setteki kriterler puanlanır; toplam = Σ(puan × önem) / Σ(5 × önem) × 100", async () => {
+test("kriter seti: sadece setteki kriterler puanlanır; toplam = Σ(önem × (puan − 1)) / Σ(önem × 4) × 100", async () => {
   const model = mockModel(setOutput(c(3)));
   const result = await prescreenDocument({ text: "ÖRNEK metin", locale: "tr", criteria: set }, { model });
   assert.deepEqual(
@@ -265,8 +265,8 @@ test("kriter seti: sadece setteki kriterler puanlanır; toplam = Σ(puan × öne
       ["custom_1", 3, 3],
     ],
   );
-  // (4×5 + 2×1 + 3×3) / (5×9) × 100 = 31/45 × 100 = 68,9 -> 69
-  assert.equal(result.score, 69);
+  // (5×3 + 1×1 + 3×2) / (9×4) × 100 = 22/36 × 100 = 61,1 -> 61
+  assert.equal(result.score, 61);
   assert.equal(result.band, "medium");
   assert.equal(result.formula, "importance_weighted");
   // Hangi set ve önemlerle puanlandığı sonuçta saklanır
@@ -287,8 +287,8 @@ test("kriter seti: belirtilmemiş özel kriter sabit 2, hazır kriter mevcut sab
   assert.equal(custom.stated, false);
   assert.equal(custom.rationale, "Belgede belirtilmemiş");
   assert.equal(market.value, NOT_STATED_VALUE.market);
-  // (2×5 + 4×1 + 2×3) / 45 × 100 = 44,4 -> 44
-  assert.equal(result.score, 44);
+  // market 2, feasibility 4, custom 2: (5×1 + 1×3 + 3×1) / 36 × 100 = 30,6 -> 31
+  assert.equal(result.score, 31);
 });
 
 test("kriter seti: özel kriter metni sistem talimatına girmez; ayrı <custom_criteria> veri bloğunda JSON", async () => {
@@ -311,7 +311,7 @@ test("kriter seti: modelin istenmeyen ek puanı yok sayılır; setteki bir krite
   const extra = mockModel({ ...setOutput(c(3)), scores: { ...setOutput(c(3)).scores, competition: c(5) } });
   const result = await prescreenDocument({ text: "ÖRNEK", locale: "tr", criteria: set }, { model: extra });
   assert.equal(result.criteria.length, 3);
-  assert.equal(result.score, 69);
+  assert.equal(result.score, 61);
   const missing = mockModel({ ...sample, scores: { market: c(4), feasibility: c(2) } });
   await assert.rejects(prescreenDocument({ text: "ÖRNEK", locale: "tr", criteria: set }, { model: missing }));
 });

@@ -145,7 +145,7 @@ export type Prescreen = {
   /** Kodun hesapladığı toplam (0-100), `formula` ile */
   score: number;
   band: ScoreBand;
-  /** legacy_weights: eski 6 kriter ağırlıkları; importance_weighted: Σ(puan × önem) / Σ(5 × önem) */
+  /** legacy_weights: eski 6 kriter ağırlıkları; importance_weighted: Σ(önem × (puan − 1)) / Σ(önem × 4) × 100 */
   formula: BatchScoreFormula;
   /**
    * Puanlandığı kriter seti (adlar ve önemler dahil, grubun o anki kopyası).

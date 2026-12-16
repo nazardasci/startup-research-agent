@@ -856,7 +856,7 @@
       "importanceShort": "önem {importance}",
       "weightShort": "%{weight}",
       "setItem": "{name} (önem {importance}, {level})",
-      "formulaNote": "{list}. Toplam puan = Σ(puan × önem) / Σ(5 × önem) × 100; toplamı model değil kod hesaplar.",
+      "formulaNote": "{list}. Toplam puan = Σ(önem × (puan − 1)) / Σ(önem × 4) × 100 (her kriterde 1 → 0, 3 → 50, 5 → 100); toplamı model değil kod hesaplar.",
       "legacyNote": "Bu grup kriter seçimi gelmeden önce açıldı: 6 hazır kriter, sabit ağırlıklarla ({list}). Toplamı kod hesaplar; puanlar değişmedi.",
       "legacyItem": "{name} %{weight}",
       "notStatedCustom": "Özel kriterlerde belgede bilgi yoksa sabit 2 verilir.",

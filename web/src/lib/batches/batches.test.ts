@@ -530,18 +530,18 @@ test("kriter sütunları: setin sırasıyla, önemleriyle; eski grupta 6 hazır 
 test("kriter seti: tablo ve CSV grubun sütunlarını kullanır; belirtilmemiş '*'; özel kriter adı formül hücresi olamaz", () => {
   const strong = toBatchRow(idea({ prescreen: setPrescreen([5, 1, 4], [true, true, true]) }));
   const weak = toBatchRow(idea({ prescreen: setPrescreen([2, 5, 2], [true, true, false]) }));
-  // (5×5 + 1×1 + 4×4) / 50 × 100 = 84; (2×5 + 5×1 + 2×4) / 50 × 100 = 46
-  assert.equal(strong.prescreenScore, 84);
-  assert.equal(weak.prescreenScore, 46);
+  // Σ(önem × 4) = 40. Güçlü: (5×4 + 1×0 + 4×3) / 40 × 100 = 80; zayıf: (5×1 + 1×4 + 4×1) / 40 × 100 = 32,5 -> 33
+  assert.equal(strong.prescreenScore, 80);
+  assert.equal(weak.prescreenScore, 33);
   assert.deepEqual(
     sortRows([weak, strong], "prescreen").map((r) => r.prescreenScore),
-    [84, 46],
+    [80, 33],
   );
   const csv = toCsv(sortRows([weak, strong], "prescreen"), criteriaColumns(criteriaSet), labels);
   const lines = csv.trimEnd().split("\r\n");
   assert.equal(lines[2], "Sıra,Fikir,Dosya,Ön eleme,Kaynaklı puan,Pazar · önem 5,Fon · önem 1,'+Sosyal etki · önem 4,Bayraklar,Durum");
-  assert.match(lines[3], /^1,[^,]+,[^,]+,84,,5,1,4,,Ön elemede$/);
-  assert.match(lines[4], /^2,[^,]+,[^,]+,46,,2,5,2\*,,Ön elemede$/);
+  assert.match(lines[3], /^1,[^,]+,[^,]+,80,,5,1,4,,Ön elemede$/);
+  assert.match(lines[4], /^2,[^,]+,[^,]+,33,,2,5,2\*,,Ön elemede$/);
 });
 
 test("form taslağı: varsayılan 6 hazır kriter Orta; en fazla 4 özel, toplam 10; anahtarlar koddan", () => {
@@ -621,7 +621,8 @@ test("metinler (kriterler): tr/en aynı anahtarlar; 5 önem seviyesi; formül no
     Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`]));
   assert.deepEqual(keys(messages("tr").Batches.criteria).sort(), keys(messages("en").Batches.criteria).sort());
   assert.deepEqual(Object.values(messages("tr").Batches.criteria.levels), ["Düşük", "Az", "Orta", "Yüksek", "Çok yüksek"]);
-  assert.match(messages("tr").Batches.criteria.formulaNote, /Σ\(puan × önem\) \/ Σ\(5 × önem\) × 100/);
+  assert.match(messages("tr").Batches.criteria.formulaNote, /Σ\(önem × \(puan − 1\)\) \/ Σ\(önem × 4\) × 100/);
+  assert.match(messages("en").Batches.criteria.formulaNote, /Σ\(importance × \(score − 1\)\) \/ Σ\(importance × 4\) × 100/);
   for (const code of ["none", "tooMany", "duplicate", "text"]) {
     assert.equal(typeof messages("tr").Batches.criteria.errors[code], "string");
     assert.equal(typeof messages("en").Batches.criteria.errors[code], "string");
