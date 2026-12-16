@@ -1,3 +1,4 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { APICallError, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
@@ -23,6 +24,15 @@ import { describeError } from "./errors.ts";
 //   2. olmazsa GEMINI_LITE_MODEL (gemini-3.1-flash-lite), aynı kuralla,
 //   3. o da olmazsa Groq (GROQ_MODEL, openai/gpt-oss-120b).
 // Zincir son başarılı modeli hatırlar: aynı işteki sonraki çağrılar oradan başlar.
+//
+// Claude (SRA_LLM_PROVIDER=anthropic, ayrıntı: docs/claude-api.md):
+//   getModel("fast") -> SRA_CLAUDE_MODEL_FAST (varsayılan claude-haiku-5-5)
+//   getModel("main") -> SRA_CLAUDE_MODEL_MAIN (varsayılan claude-sonnet-5-5)
+// Claude bir API hatası verirse (kredi bitti, aylık limit, 429, 5xx...) aynı
+// istek yukarıdaki eski (legacy) modelle/zincirle tekrarlanır ve loglanır
+// (withClaudeFallback). Kalıcı hatada (kredi/limit/anahtar) o model nesnesi
+// (bir iş adımı) Claude'u bir daha denemez. ANTHROPIC_API_KEY yoksa anthropic
+// seçili olsa bile legacy kullanılır (bir kez uyarılır).
 
 export type ModelRole = "main" | "fast";
 export type ProviderName = "google" | "groq";
@@ -45,6 +55,7 @@ export const DEFAULT_GEMINI_LITE_MODEL = "gemini-3.1-flash-lite";
  * çıkarma/puanlama işlerinde bu çağrı başına ~45-60 sn demekti.
  */
 export const LOW_REASONING = {
+  anthropic: { effort: "low" },
   groq: { reasoningEffort: "low" },
   google: { thinkingConfig: { thinkingLevel: "low" } },
 } as const;
@@ -65,6 +76,133 @@ const ROLE_ENV: Record<ModelRole, string> = {
   main: "MODEL_MAIN_PROVIDER",
   fast: "MODEL_FAST_PROVIDER",
 };
+
+// ---------- Sağlayıcı seçimi: Claude ya da eski zincir ----------
+
+export type LlmProvider = "anthropic" | "legacy";
+
+// Varsayılan Claude modelleri (fiyatlar: cost.ts; gerekçe: docs/claude-api.md)
+export const DEFAULT_CLAUDE_MODEL_FAST = "claude-haiku-5-5";
+export const DEFAULT_CLAUDE_MODEL_MAIN = "claude-sonnet-5-5";
+
+/**
+ * Claude'a gönderilen varsayılan efor (çağıran providerOptions.anthropic.effort
+ * verdiyse o kullanılır). Haiku 5.5'in API varsayılanı "medium", Sonnet 5.5'inki
+ * "high"; alt ajanlar kısa işler yaptığı için "low", rapor yazımı "medium".
+ */
+export const CLAUDE_DEFAULT_EFFORT: Record<ModelRole, "low" | "medium"> = { fast: "low", main: "medium" };
+/**
+ * Claude'da düşünme (thinking) çıktı token sınırına dahildir ve kapatılamaz
+ * (Sonnet 5.5). Çok düşük maxOutputTokens (ör. 400) yanıtı yarıda keser; Claude'a
+ * giden istekte sınır en az bu kadar olur. Kullanılmayan sınır ücretlendirilmez.
+ */
+export const CLAUDE_MIN_OUTPUT_TOKENS = 4_000;
+
+const warned = new Set<string>();
+/** Testler için: "bir kez uyar" durumunu sıfırlar */
+export function resetLlmProviderWarnings(): void {
+  warned.clear();
+}
+function warnOnce(key: string, message: string, warn: (message: string) => void) {
+  if (warned.has(key)) return;
+  warned.add(key);
+  warn(message);
+}
+
+/**
+ * SRA_LLM_PROVIDER: "anthropic" | "legacy" (varsayılan legacy). anthropic seçili
+ * ama ANTHROPIC_API_KEY yoksa legacy döner ve bir kez uyarır. Anahtarın kendisi
+ * hiçbir zaman loglanmaz; sadece var/yok bakılır.
+ */
+export function resolveLlmProvider(env: ModelEnv = process.env, warn: (message: string) => void = console.warn): LlmProvider {
+  const raw = env.SRA_LLM_PROVIDER?.trim().toLowerCase();
+  if (!raw || raw === "legacy") return "legacy";
+  if (raw !== "anthropic") {
+    warnOnce(`invalid:${raw}`, `[model] SRA_LLM_PROVIDER "anthropic" ya da "legacy" olmalı (verilen: "${raw}"); legacy kullanılıyor`, warn);
+    return "legacy";
+  }
+  if (!env.ANTHROPIC_API_KEY?.trim()) {
+    warnOnce("no-key", "[model] SRA_LLM_PROVIDER=anthropic ama ANTHROPIC_API_KEY tanımlı değil; legacy (Gemini/Groq) kullanılıyor", warn);
+    return "legacy";
+  }
+  return "anthropic";
+}
+
+/** Rolün Claude model adı (SRA_CLAUDE_MODEL_FAST / SRA_CLAUDE_MODEL_MAIN ya da varsayılan) */
+export function claudeModelId(role: ModelRole, env: ModelEnv = process.env): string {
+  const raw = role === "fast" ? env.SRA_CLAUDE_MODEL_FAST : env.SRA_CLAUDE_MODEL_MAIN;
+  return raw?.trim() || (role === "fast" ? DEFAULT_CLAUDE_MODEL_FAST : DEFAULT_CLAUDE_MODEL_MAIN);
+}
+
+/** Rolün Claude modeli (anahtar sadece ortamdan; loglanmaz) */
+export function createClaudeModel(role: ModelRole, env: ModelEnv = process.env): AgentModel {
+  const anthropic = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  return anthropic(claudeModelId(role, env)) as unknown as AgentModel;
+}
+
+/** Claude isteğine varsayılan efor ve en düşük çıktı sınırı (çağıranın açık ayarı korunur) */
+export function claudeCallOptions(params: LanguageModelV4CallOptions, role: ModelRole): LanguageModelV4CallOptions {
+  const anthropic = (params.providerOptions?.anthropic ?? {}) as Record<string, unknown>;
+  const maxOutputTokens =
+    params.maxOutputTokens === undefined ? undefined : Math.max(params.maxOutputTokens, CLAUDE_MIN_OUTPUT_TOKENS);
+  return {
+    ...params,
+    maxOutputTokens,
+    providerOptions: {
+      ...params.providerOptions,
+      anthropic: { ...anthropic, effort: (anthropic.effort as string | undefined) ?? CLAUDE_DEFAULT_EFFORT[role] },
+    } as LanguageModelV4CallOptions["providerOptions"],
+  };
+}
+
+/**
+ * Kalıcı Claude hatası: aynı işte tekrar denemeye değmez (anahtar geçersiz/yetkisiz,
+ * kredi bitti, harcama/kullanım limiti, uzun hız sınırı). Geçici olanlar (kısa 429,
+ * 5xx, 529 overloaded, bağlantı) her çağrıda yeniden denenir.
+ */
+export function isPersistentClaudeError(error: unknown): boolean {
+  if (!APICallError.isInstance(error)) return false;
+  const status = error.statusCode;
+  if (status === 401 || status === 402 || status === 403) return true;
+  const text = `${error.message} ${error.responseBody ?? ""}`;
+  if (status === 400 && /credit balance|usage limit|spend(?:ing)? limit|billing/i.test(text)) return true;
+  return isLongRateLimit(error);
+}
+
+/**
+ * Önce Claude; API hatasında aynı istek legacy modele (rolün eski zinciri) gider
+ * ve onFallback ile loglanır. Kalıcı hatadan sonra bu model nesnesi Claude'u atlar.
+ * Claude'a giden istek claudeCallOptions ile ayarlanır; legacy'ye çağıranın
+ * parametreleri aynen gider. API hatası olmayanlar (iptal, kod hatası) fırlatılır.
+ */
+export function withClaudeFallback(
+  claude: AgentModel,
+  legacy: AgentModel,
+  role: ModelRole,
+  onFallback: FallbackListener = logFallback,
+): AgentModel {
+  let skipClaude = false;
+
+  async function run<T>(first: () => PromiseLike<T>, backup: () => PromiseLike<T>): Promise<T> {
+    if (skipClaude) return backup();
+    try {
+      return await first();
+    } catch (error) {
+      if (!isApiError(error)) throw error;
+      if (isPersistentClaudeError(error)) skipClaude = true;
+      onFallback(error, claude, legacy);
+      return backup();
+    }
+  }
+
+  const middleware: LanguageModelMiddleware = {
+    wrapGenerate: ({ params }) =>
+      run(() => claude.doGenerate(claudeCallOptions(params, role)), () => legacy.doGenerate(params)),
+    wrapStream: ({ params }) =>
+      run(() => claude.doStream(claudeCallOptions(params, role)), () => legacy.doStream(params)),
+  };
+  return wrapLanguageModel({ model: claude, middleware });
+}
 
 /** Rol için hangi sağlayıcının kullanılacağı (ortam değişkeni ya da varsayılan). */
 export function resolveProvider(role: ModelRole, env: ModelEnv = process.env): ProviderName {
@@ -99,6 +237,8 @@ export function createGeminiLiteModel(env: ModelEnv): AgentModel {
 
 /** Model katmanında kullanılan dil modeli tipi. */
 export type AgentModel = ReturnType<typeof geminiModel>;
+/** Model çağrısının parametreleri (doGenerate / doStream) */
+type LanguageModelV4CallOptions = Parameters<AgentModel["doGenerate"]>[0];
 
 /** Hata bir API çağrısı hatası mı (HTTP yanıtı ya da bağlantı hatası)? */
 export function isApiError(error: unknown): boolean {
@@ -378,6 +518,8 @@ export function withUsage(model: AgentModel, onUsage?: UsageListener): AgentMode
 
 /**
  * Role göre dil modeli döndürür.
+ *   - SRA_LLM_PROVIDER=anthropic (ve anahtar varsa): rolün Claude modeli; API
+ *     hatasında aşağıdaki eski model/zincir (withClaudeFallback)
  *   - main + Gemini: yedek zinciri flash -> flash-lite -> Groq (withChain)
  *   - Groq seçiliyse: 429'da bekleyip Groq'u 2 kez daha dener, API hatasında
  *     Gemini'ye düşer (withFallback). Yedek: fast -> GEMINI_LITE_MODEL, main -> GEMINI_MODEL
@@ -399,6 +541,20 @@ export function getModel(
    * aynı anda çalışan diğer çağrıya kalsın.
    */
   chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & { liteFirst?: boolean } = {},
+): AgentModel {
+  const legacy = legacyModel(role, env, onFallback, onUsage, onRetry, chain);
+  if (resolveLlmProvider(env) !== "anthropic") return legacy;
+  return withClaudeFallback(withUsage(createClaudeModel(role, env), onUsage), legacy, role, onFallback);
+}
+
+/** Eski (Gemini/Groq) model ya da zincir: SRA_LLM_PROVIDER=legacy ya da Claude'un yedeği */
+function legacyModel(
+  role: ModelRole,
+  env: ModelEnv,
+  onFallback: FallbackListener,
+  onUsage: UsageListener | undefined,
+  onRetry: RetryListener | undefined,
+  chain: Pick<ChainOptions, "attemptTimeoutMs" | "delaysMs"> & { liteFirst?: boolean },
 ): AgentModel {
   const gemini = withUsage(geminiModel(env), onUsage);
   if (resolveProvider(role, env) === "google") {

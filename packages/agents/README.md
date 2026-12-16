@@ -48,6 +48,11 @@ const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
   gövdesini verir; anahtarları ve istek gövdesini (kullanıcı metni) yazmaz.
 - Ortam değişkenleri (hepsi isteğe bağlı): `MODEL_MAIN_PROVIDER`,
   `MODEL_FAST_PROVIDER` (`google` | `groq`), `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`.
+- **Claude API** (`SRA_LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`): `fast` ->
+  `SRA_CLAUDE_MODEL_FAST` (varsayılan `claude-haiku-5-5`), `main` -> `SRA_CLAUDE_MODEL_MAIN`
+  (varsayılan `claude-sonnet-5-5`). Claude API hatası verirse istek yukarıdaki eski
+  model/zincirle tekrarlanır (`withClaudeFallback`); kredi/limit/anahtar hatasından sonra
+  o model nesnesi Claude'u bir daha denemez. Anahtar yoksa legacy. Ayrıntı: `docs/claude-api.md`.
 
 ## `searchWeb(query, options)`
 
@@ -151,6 +156,9 @@ Var olan detaylı rapora denemek için: `npm run deep-once --workspace=@sra/work
 sayısını, isteği gerçekten yanıtlayan modelin adıyla bildirir. Fiyatlar `src/cost.ts`
 içinde (2026-11-15; resmî sayfalar değil, fiyat derleyen sitelerden alındı):
 Tavily 0.008 USD/kredi, Groq gpt-oss-120b 0.15/0.60, Gemini 3.5 Flash 1.50/9.00 USD (1M girdi/çıktı token).
+Claude fiyatları da aynı dosyada (resmî fiyat sayfasından, 2026-12-16): Haiku 5.5 0.10/0.50
+(100K token'ı aşan prompt 0.50/2.50), Sonnet 5.5 2/10, Opus 5.5 4/20; tabloda olmayan Claude
+modeli 10/50 ile (pahalı tarafta) hesaplanır.
 
 ## Anahtarlar ve deneme
 

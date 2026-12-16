@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { describeError, getModel, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { claudeModelId, describeError, getModel, resolveLlmProvider, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
@@ -77,6 +77,12 @@ log.info("worker başladı", {
   once,
   scan_concurrency: deps.scanConcurrency,
   agent_models: agentModels ?? "default",
+  // Sağlayıcı ve model adları (anahtar yazılmaz); anahtar yoksa resolveLlmProvider bir kez uyarır
+  llm_provider: resolveLlmProvider(process.env),
+  claude_models:
+    resolveLlmProvider(process.env) === "anthropic"
+      ? { fast: claudeModelId("fast", process.env), main: claudeModelId("main", process.env) }
+      : undefined,
   mode: drain.idleExitMs !== undefined ? "drain" : "loop",
   idle_exit_s: drain.idleExitMs !== undefined ? drain.idleExitMs / 1000 : undefined,
   max_runtime_min: drain.maxRuntimeMs !== undefined ? drain.maxRuntimeMs / 60_000 : undefined,
