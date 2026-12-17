@@ -17,6 +17,7 @@ import {
 import { translatableSummary } from "@/lib/jobs/progress";
 import { cachedTexts, localizeContent, type ReportLocale } from "@/lib/reports/localize";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -45,8 +46,12 @@ const inFlight = new Map<string, Promise<TranslationOutcome>>();
 export function ensureTranslation(
   reportId: string,
   locale: ReportLocale,
-  /** client: okuma için istek istemcisi (mobil Bearer); yazma her zaman service role ile */
-  options: { asAdmin?: boolean; client?: SupabaseClient } = {},
+  /**
+   * client: okuma için istek istemcisi (mobil Bearer); yazma her zaman service role ile.
+   * userId: isteği yapan oturum kullanıcısı (Claude sadece izinli hesaplar için;
+   * paylaşım linkinde yok -> legacy).
+   */
+  options: { asAdmin?: boolean; client?: SupabaseClient; userId?: string | null } = {},
 ): Promise<TranslationOutcome> {
   const key = `${reportId}:${locale}`;
   const running = inFlight.get(key);
@@ -59,7 +64,7 @@ export function ensureTranslation(
 async function translate(
   reportId: string,
   locale: ReportLocale,
-  options: { asAdmin?: boolean; client?: SupabaseClient },
+  options: { asAdmin?: boolean; client?: SupabaseClient; userId?: string | null },
 ): Promise<TranslationOutcome> {
   const supabase = options.asAdmin ? createAdminClient() : (options.client ?? (await createClient()));
   const { data: row, error } = await supabase
@@ -83,7 +88,7 @@ async function translate(
   const started = Date.now();
   const model = getTaskModel(
     "translation",
-    process.env,
+    modelEnvForUser(options.userId, "translate"),
     {
       onFallback: (e, from, to) =>
         console.warn(

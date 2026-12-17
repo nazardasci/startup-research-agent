@@ -1,4 +1,5 @@
-import { describeError, runDefineStep } from "@sra/agents";
+import { describeError, getTaskModel, runDefineStep } from "@sra/agents";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { DefineInputSchema, type DefineActionResult } from "@/lib/ideas/define-input";
 import { quotaFailure } from "@/lib/ideas/define-quota";
 import { checkDailyQuota } from "@/lib/ideas/jobs";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   if (blocked) return Response.json(blocked satisfies DefineActionResult, { status: blocked.error === "defineFailed" ? 500 : 429 });
 
   try {
-    return Response.json((await runDefineStep(parsed.data)) satisfies DefineActionResult);
+    return Response.json((await runDefineStep(parsed.data, { model: getTaskModel("define", modelEnvForUser(userId, "define")) })) satisfies DefineActionResult);
   } catch (error) {
     // Anahtarlar ve kullanıcının metni loglanmaz (bkz. agents/src/errors.ts)
     console.error("POST /api/ideas/define failed:", JSON.stringify(describeError(error)));

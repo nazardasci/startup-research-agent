@@ -1,10 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-import { claudeModelId, describeError, getModel, getTaskModel, resolveLlmProvider, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
+import { claudeModelId, claudeUserIds, describeError, getModel, getTaskModel, selectLlmForUser, type ModelEnv, runFullReportAgent, runPlanAgent, runPreliminaryAgent, runStrategyAgent, runScanAgent, searchWeb } from "@sra/agents";
 import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
 import { drainOptions, POLL_MS, processJob, runLoop } from "./worker.ts";
-import { type ScanJobDeps } from "./scan-job.ts";
+import { type OwnerModels, type ScanJobDeps } from "./scan-job.ts";
 import { agentModelDeps } from "./agent-models.ts";
 
 // Worker'ı başlatır:  npm run worker   (kök dizinden)
@@ -34,6 +34,17 @@ const agenticAgents = new Set(
 
 const { agentModels, ...modelDeps } = agentModelDeps(process.env, log);
 
+// İşin sahibine göre model fabrikaları: Claude sadece SRA_CLAUDE_USER_IDS'teki
+// hesaplar için (selectLlmForUser), diğerleri legacy zincir.
+function modelDepsFor(env: ModelEnv): OwnerModels["deps"] {
+  return {
+    makeModel: agentModelDeps(env as NodeJS.ProcessEnv, log).makeModel,
+    makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", env, onFallback, onUsage, onRetry),
+    // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
+    makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", env, { onUsage, onFallback }),
+  };
+}
+
 const deps: ScanJobDeps = {
   store,
   ...modelDeps,
@@ -54,9 +65,12 @@ const deps: ScanJobDeps = {
   runFull: runFullReportAgent,
   runPlan: runPlanAgent,
   runStrategy: runStrategyAgent,
-  makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", process.env, onFallback, onUsage, onRetry),
-  // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
-  makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", process.env, { onUsage, onFallback }),
+  // Varsayılan (sahip bilinmezse): legacy
+  ...modelDepsFor(selectLlmForUser(null, process.env).env),
+  modelsForOwner: (ownerId) => {
+    const selected = selectLlmForUser(ownerId, process.env);
+    return { provider: selected.provider, reason: selected.reason, deps: modelDepsFor(selected.env) };
+  },
 };
 
 const controller = new AbortController();
@@ -77,12 +91,10 @@ log.info("worker başladı", {
   once,
   scan_concurrency: deps.scanConcurrency,
   agent_models: agentModels ?? "default",
-  // Sağlayıcı ve model adları (anahtar yazılmaz); anahtar yoksa resolveLlmProvider bir kez uyarır
-  llm_provider: resolveLlmProvider(process.env),
-  claude_models:
-    resolveLlmProvider(process.env) === "anthropic"
-      ? { fast: claudeModelId("fast", process.env), main: claudeModelId("main", process.env) }
-      : undefined,
+  // Sağlayıcı ayarı ve izinli hesap SAYISI (id'ler ve anahtar yazılmaz); seçim iş başına loglanır
+  llm_provider_setting: process.env.SRA_LLM_PROVIDER?.trim() || "legacy",
+  claude_users: claudeUserIds(process.env).size,
+  claude_models: { fast: claudeModelId("fast", process.env), main: claudeModelId("main", process.env) },
   mode: drain.idleExitMs !== undefined ? "drain" : "loop",
   idle_exit_s: drain.idleExitMs !== undefined ? drain.idleExitMs / 1000 : undefined,
   max_runtime_min: drain.maxRuntimeMs !== undefined ? drain.maxRuntimeMs / 60_000 : undefined,

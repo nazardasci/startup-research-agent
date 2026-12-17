@@ -49,8 +49,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
       const send = (event: BatchDocumentEvent) => controller.enqueue(encodeEvent(event));
       const started = Date.now();
       const timings: Record<string, unknown> = { kind, chars: text.length };
-      const summaryModel = batchModel("document_summary", "batch-summarize", { liteFirst: true });
-      const prescreenModel = batchModel("prescreen", "batch-prescreen", { liteFirst: true });
+      const summaryModel = batchModel("document_summary", "batch-summarize", { liteFirst: true, userId: auth.userId });
+      const prescreenModel = batchModel("prescreen", "batch-prescreen", { liteFirst: true, userId: auth.userId });
 
       const summaryTask = summarizeDocument({ text, locale }, { model: summaryModel.model }).then(
         (result) => {

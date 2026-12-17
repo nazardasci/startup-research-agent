@@ -1,4 +1,5 @@
 import { describeError, getTaskModel, summarizeDocument } from "@sra/agents";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { ReportLanguageSchema } from "@sra/shared";
 import { z } from "zod";
 import { docQuotaConfigFromEnv, reserveDocQuota } from "@/lib/documents/doc-quota";
@@ -74,10 +75,10 @@ export async function POST(request: Request) {
       : fail("summarizeFailed");
   }
 
-  // Claude seçiliyse FAST (Haiku); legacy'de ana zincir (MODEL_TASKS)
+  // Claude (sadece izinli hesaplar) seçiliyse FAST (Haiku); legacy'de ana zincir (MODEL_TASKS)
   const model = getTaskModel(
     "document_summary",
-    process.env,
+    modelEnvForUser(userId, "document"),
     {
       onFallback: (e, from, to) =>
         console.warn("[document] model yedeğe geçti", JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),

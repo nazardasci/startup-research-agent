@@ -1,6 +1,7 @@
 "use server";
 
-import { describeError, runDefineStep } from "@sra/agents";
+import { describeError, getTaskModel, runDefineStep } from "@sra/agents";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { getCurrentUser } from "@/lib/auth/user";
 import { createClient } from "@/lib/supabase/server";
 import { DefineInputSchema as InputSchema, type DefineActionResult, type DefineInputPayload } from "./define-input";
@@ -26,7 +27,7 @@ export async function defineIdea(payload: DefineInputPayload): Promise<DefineAct
   if (blocked) return blocked;
 
   try {
-    return await runDefineStep(parsed.data);
+    return await runDefineStep(parsed.data, { model: getTaskModel("define", modelEnvForUser(user.id, "define")) });
   } catch (error) {
     // Ayrıntı sunucu loguna: hata türü, HTTP kodu, model adı, kısaltılmış yanıt
     // gövdesi. Anahtarlar ve kullanıcının metni yazılmaz (bkz. agents/src/errors.ts).

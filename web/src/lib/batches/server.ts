@@ -1,5 +1,6 @@
 import "server-only";
 import { describeError, getTaskModel, type AgentModel, type ModelTask } from "@sra/agents";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { ReportLanguageSchema, type ReportLanguage } from "@sra/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -112,12 +113,13 @@ export async function readDocumentForm(request: Request): Promise<ReadDocument |
 export function batchModel(
   task: Extract<ModelTask, "document_summary" | "prescreen">,
   label: string,
-  options: { liteFirst?: boolean } = {},
+  /** userId: oturum kullanıcısı (Claude sadece izinli hesaplar için) */
+  options: { liteFirst?: boolean; userId: string },
 ): { model: AgentModel; used: () => string | null } {
   let used: string | null = null;
   const model = getTaskModel(
     task,
-    process.env,
+    modelEnvForUser(options.userId, label),
     {
       onFallback: (e, from, to) =>
         console.warn(`[${label}] model yedeğe geçti`, JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),

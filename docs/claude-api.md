@@ -14,8 +14,18 @@ Tavily web araması aynen kullanılır.
 | `ANTHROPIC_API_KEY` | **gizli** | Claude API anahtarı. Sadece ortamdan okunur; kodda, logda yok. |
 | `SRA_LLM_PROVIDER` | normal | `anthropic` ya da `legacy` (varsayılan `legacy`). |
 | `SRA_CLAUDE_MODEL_FAST` | normal | Tarama ajanları, ön eleme, belge özeti, makullük kontrolü, tanım çıkarma, çeviri. Varsayılan `claude-haiku-5-5`. |
+| `SRA_CLAUDE_USER_IDS` | normal | Claude'u kullanabilecek hesaplar: virgülle ayrılmış Supabase kullanıcı id'leri. **Boş/yoksa Claude kimse için kullanılmaz.** |
 | `SRA_CLAUDE_MODEL_MAIN` | normal | Ana ajan: ön rapor, detaylı rapor (plan, strateji). Varsayılan `claude-sonnet-5-5`. |
 
+- **İzinli hesaplar:** Claude sadece `SRA_CLAUDE_USER_IDS` listesindeki hesaplar için
+  kullanılır (`selectLlmForUser`); diğer herkes legacy. Worker'da işin sahibi
+  (`ideas.user_id`), web'de oturum kullanıcısı (belge özeti, toplu özet ve ön eleme,
+  çeviri, PDF çevirisi, tanım adımı) bakılır. Paylaşım linkinde oturum olmadığı
+  için legacy. Makullük kontrolü worker'da, işin sahibine göre. Seçim loglanır:
+  worker `model sağlayıcı seçildi {job, user, provider, reason}`, web
+  `[document|batch-summarize|batch-prescreen|translate|define] model sağlayıcı`;
+  `user` id'nin sadece ilk 8 karakteridir. Bu yoldan geçmeyen bir model çağrısı
+  (ör. `*-once` geliştirme betikleri) her zaman legacy kullanır.
 - `SRA_LLM_PROVIDER=anthropic` ama `ANTHROPIC_API_KEY` yoksa legacy kullanılır ve
   süreç başına bir kez uyarı yazılır (anahtar yazılmaz).
 - Legacy anahtarları (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`) yedek için

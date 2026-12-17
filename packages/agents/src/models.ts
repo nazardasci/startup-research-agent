@@ -33,6 +33,8 @@ import { describeError } from "./errors.ts";
 // (withClaudeFallback). Kalıcı hatada (kredi/limit/anahtar) o model nesnesi
 // (bir iş adımı) Claude'u bir daha denemez. ANTHROPIC_API_KEY yoksa anthropic
 // seçili olsa bile legacy kullanılır (bir kez uyarılır).
+// Claude SADECE izinli hesaplar içindir (SRA_CLAUDE_USER_IDS): model ortamı
+// selectLlmForUser(userId, env) ile alınmadıysa her zaman legacy kullanılır.
 
 export type ModelRole = "main" | "fast";
 export type ProviderName = "google" | "groq";
@@ -125,7 +127,54 @@ export function resolveLlmProvider(env: ModelEnv = process.env, warn: (message: 
     warnOnce("no-key", "[model] SRA_LLM_PROVIDER=anthropic ama ANTHROPIC_API_KEY tanımlı değil; legacy (Gemini/Groq) kullanılıyor", warn);
     return "legacy";
   }
+  // Kullanıcı izni: ortam selectLlmForUser'dan gelmediyse Claude yok
+  if (env[CLAUDE_USER_APPROVED_ENV] !== "1") return "legacy";
   return "anthropic";
+}
+
+// ---------- İzinli hesaplar (SRA_CLAUDE_USER_IDS) ----------
+
+/**
+ * Kod içi işaret: selectLlmForUser kullanıcıyı izinli bulduğunda döndürdüğü
+ * ortama yazar. Dağıtımda ayarlanmaz; gelen ortamdaki değer her zaman silinir.
+ */
+export const CLAUDE_USER_APPROVED_ENV = "SRA_INTERNAL_CLAUDE_USER_APPROVED";
+
+/** SRA_CLAUDE_USER_IDS: virgülle ayrılmış kullanıcı id'leri. Boş/yoksa boş küme (kimse). */
+export function claudeUserIds(env: ModelEnv = process.env): Set<string> {
+  return new Set(
+    (env.SRA_CLAUDE_USER_IDS ?? "")
+      .split(",")
+      .map((id) => id.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+/** Loglarda kullanıcı id'sinin sadece ilk 8 karakteri */
+export const shortUserId = (userId: string | null | undefined): string => (userId ? userId.trim().slice(0, 8) : "-");
+
+export type LlmSelectionReason = "allowed" | "not_listed" | "no_allowlist" | "no_user" | "legacy_selected" | "no_key";
+export type LlmSelection = { provider: LlmProvider; reason: LlmSelectionReason; env: ModelEnv };
+
+/**
+ * Kullanıcının sağlayıcısı: SRA_LLM_PROVIDER=anthropic, anahtar var ve kullanıcı
+ * SRA_CLAUDE_USER_IDS listesindeyse Claude; aksi halde legacy. Dönen env
+ * getModel / getTaskModel'e verilir (izin işareti sadece izinliyse içinde).
+ */
+export function selectLlmForUser(userId: string | null | undefined, env: ModelEnv = process.env): LlmSelection {
+  const { [CLAUDE_USER_APPROVED_ENV]: _ignored, ...base } = env;
+  const legacy = (reason: LlmSelectionReason): LlmSelection => ({ provider: "legacy", reason, env: base });
+  const setting = base.SRA_LLM_PROVIDER?.trim().toLowerCase();
+  if (setting !== "anthropic") return legacy("legacy_selected");
+  if (!base.ANTHROPIC_API_KEY?.trim()) {
+    resolveLlmProvider(base); // bir kez uyarır
+    return legacy("no_key");
+  }
+  const allowed = claudeUserIds(base);
+  if (allowed.size === 0) return legacy("no_allowlist");
+  if (!userId?.trim()) return legacy("no_user");
+  if (!allowed.has(userId.trim().toLowerCase())) return legacy("not_listed");
+  return { provider: "anthropic", reason: "allowed", env: { ...base, [CLAUDE_USER_APPROVED_ENV]: "1" } };
 }
 
 /** Rolün Claude model adı (SRA_CLAUDE_MODEL_FAST / SRA_CLAUDE_MODEL_MAIN ya da varsayılan) */
