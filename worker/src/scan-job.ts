@@ -87,7 +87,19 @@ export function scanConcurrencyFromEnv(env: NodeJS.ProcessEnv, agentModels = fal
   return Math.min(n, SCAN_AGENTS.length);
 }
 
+/** İşin sahibine göre seçilen model fabrikaları (Claude izin listesi) */
+export type OwnerModels = {
+  provider: string;
+  reason: string;
+  deps: Pick<ScanJobDeps, "makeModel" | "makeMainModel" | "makeCheckModel">;
+};
+
 export type ScanJobDeps = {
+  /**
+   * İşin sahibine göre model fabrikaları (SRA_CLAUDE_USER_IDS). Verilmezse
+   * makeModel/makeMainModel/makeCheckModel aynen kullanılır.
+   */
+  modelsForOwner?: (ownerId: string | null) => OwnerModels;
   store: JobStore;
   log: Logger;
   runAgent: (input: ScanAgentInput, deps: ScanAgentDeps) => Promise<ScanAgentResult>;

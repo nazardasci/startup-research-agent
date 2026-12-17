@@ -26,7 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/reports/[id
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   try {
-    const outcome = await ensureTranslation(id, body.data.locale, { client: supabase });
+    const outcome = await ensureTranslation(id, body.data.locale, { client: supabase, userId });
     if (outcome.status === "notFound") return Response.json({ error: "notFound" }, { status: 404 });
     return Response.json({ ok: true, translated: outcome.translated });
   } catch (error) {

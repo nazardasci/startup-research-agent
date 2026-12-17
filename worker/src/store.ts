@@ -83,6 +83,8 @@ export interface JobStore {
   /** Sıradaki işi alır ve running yapar (claim_next_job RPC'si). */
   claimNextJob(): Promise<JobRow | null>;
   loadJobContext(job: JobRow): Promise<JobContext>;
+  /** İşin sahibi (ideas.user_id): Claude izin listesi için. Yoksa sahip bilinmez (legacy). */
+  loadJobOwner?(job: JobRow): Promise<string | null>;
   initAgentRuns(jobId: string, agents: readonly AgentName[]): Promise<void>;
   updateAgentRun(jobId: string, agent: AgentName, patch: AgentRunPatch): Promise<void>;
   saveSources(jobId: string, sources: Source[]): Promise<void>;
@@ -136,6 +138,13 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
       check(error, "claim_next_job");
       const rows = (data ?? []) as JobRow[];
       return rows[0] ?? null;
+    },
+
+    async loadJobOwner(job) {
+      const { data, error } = await db.from("idea_versions").select("ideas(user_id)").eq("id", job.idea_version_id).maybeSingle();
+      check(error, "iş sahibi okunamadı");
+      const idea = data?.ideas as unknown as { user_id: string } | null;
+      return idea?.user_id ?? null;
     },
 
     async loadJobContext(job) {

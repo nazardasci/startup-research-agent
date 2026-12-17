@@ -1,4 +1,5 @@
-import { describeError, MAX_ROUNDS, runDefineStep } from "@sra/agents";
+import { describeError, getTaskModel, MAX_ROUNDS, runDefineStep } from "@sra/agents";
+import { modelEnvForUser } from "@/lib/server/llm";
 import { IdeaDefinitionSchema, ReportLanguageSchema, type IdeaDefinition } from "@sra/shared";
 import { z } from "zod";
 import { checkDailyQuota, DEEP_BUDGET_USD, insertJob, SCAN_BUDGET_USD, type JobQuotaOptions, type Locale } from "@/lib/ideas/jobs";
@@ -233,7 +234,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
         locale: body.locale,
         // Son tur: soru sorulmaz, doğrudan tanım döner
         round: MAX_ROUNDS,
-      });
+      }, { model: getTaskModel("define", modelEnvForUser(userId, "define")) });
       if (result.status !== "definition") return fail("improveFailed", 422);
       definition = result.definition;
       // Tanım aynı kaldıysa tur ve tarama hakkı boşa gitmesin

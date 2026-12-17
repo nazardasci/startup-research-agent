@@ -42,7 +42,8 @@ export async function signedPdfUrl(
   let path = report.pdfPath;
   if (!path) {
     if (report.needsTranslation) {
-      const translated = await ensureTranslation(report.id, locale, options);
+      // Claude izni oturum kullanıcısına göre: paylaşım linkinde (asAdmin) oturum yok -> legacy
+      const translated = await ensureTranslation(report.id, locale, { ...options, userId: options.asAdmin ? null : ownerId });
       if (translated.status !== "ok" || translated.kind !== "full") return { status: "notFound" };
       report = {
         ...report,

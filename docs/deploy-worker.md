@@ -38,7 +38,9 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 
 **İsteğe bağlı** ayarlar gizli değildir; aynı sayfada **Variables** sekmesine eklenir. Eklenmezse laptoptaki varsayılanlar geçerlidir:
 `SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`, `SRA_LLM_PROVIDER`,
-`SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN`.
+`SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN`, `SRA_CLAUDE_USER_IDS` (Claude'u kullanabilecek hesaplar; boşsa kimse).
+
+Workflow sadece `main` dalında çalışır (`if: github.ref == 'refs/heads/main'`).
 
 ## 2. Fine-grained GitHub token (web → workflow tetikleme)
 
@@ -60,6 +62,7 @@ Vercel > proje > **Settings > Environment Variables** (Production; isterseniz Pr
 | `ANTHROPIC_API_KEY` | Claude API anahtarı (gizli, isteğe bağlı; belge özeti, ön eleme, çeviri ve toplu değerlendirme için) |
 | `SRA_LLM_PROVIDER` | `anthropic` ya da `legacy` (gizli değil; boş = legacy) |
 | `SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN` | Claude model adları (gizli değil; boş = varsayılan) |
+| `SRA_CLAUDE_USER_IDS` | Claude'u kullanabilecek hesaplar, virgülle user id (gizli değil; boş = kimse) |
 
 Değişkenlerden sonra yeniden deploy edin. Yerelde `web/.env.local` içine eklemeyin; yerelde laptop worker'ı yeterli.
 

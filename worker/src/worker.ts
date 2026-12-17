@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { describeError } from "@sra/agents";
+import { describeError, shortUserId } from "@sra/agents";
 import type { Logger } from "./log.ts";
 import { runDeepJob, runScanJob, type ScanJobDeps } from "./scan-job.ts";
 import type { JobFinish, JobRow, JobStore } from "./store.ts";
@@ -13,12 +13,35 @@ export const STALE_AFTER_MS = 15 * 60_000;
 export const SWEEP_EVERY_MS = 60_000;
 export const STALE_ERROR = "Zaman aşımı: iş 15 dakikadan uzun sürdü";
 
-export async function processJob(job: JobRow, deps: ScanJobDeps): Promise<JobFinish> {
-  const { store, log } = deps;
+/**
+ * İşin sahibine göre model fabrikalarını seçer (Claude sadece izinli hesaplar).
+ * Sahip okunamazsa sahip yok sayılır (legacy). Seçim loglanır: id'nin ilk 8 karakteri.
+ */
+export async function depsForJob(job: JobRow, deps: ScanJobDeps): Promise<ScanJobDeps> {
+  if (!deps.modelsForOwner) return deps;
+  let owner: string | null = null;
+  try {
+    owner = (await deps.store.loadJobOwner?.(job)) ?? null;
+  } catch (error) {
+    deps.log.error("iş sahibi okunamadı; legacy model", error, { job: job.id });
+  }
+  const selected = deps.modelsForOwner(owner);
+  deps.log.info("model sağlayıcı seçildi", {
+    job: job.id,
+    user: shortUserId(owner),
+    provider: selected.provider,
+    reason: selected.reason,
+  });
+  return { ...deps, ...selected.deps };
+}
+
+export async function processJob(job: JobRow, baseDeps: ScanJobDeps): Promise<JobFinish> {
+  const { store, log } = baseDeps;
   const started = Date.now();
   log.info("iş alındı", { job: job.id, type: job.type });
   let finish: JobFinish;
   try {
+    const deps = await depsForJob(job, baseDeps);
     finish =
       job.type === "scan"
         ? await runScanJob(job, deps)

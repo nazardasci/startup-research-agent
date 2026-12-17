@@ -451,8 +451,8 @@ test("belge rotası: özet ve ön eleme AYNI ANDA, ikisi de Lite ile başlar (Fl
   const api = join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]");
   const source = readFileSync(join(api, "documents", "route.ts"), "utf8");
   assert.match(source, /Promise\.allSettled\(\[summaryTask, prescreenTask\]\)/);
-  assert.match(source, /batchModel\("document_summary", "batch-summarize", \{ liteFirst: true \}\)/);
-  assert.match(source, /batchModel\("prescreen", "batch-prescreen", \{ liteFirst: true \}\)/);
+  assert.match(source, /batchModel\("document_summary", "batch-summarize", \{ liteFirst: true, userId: auth\.userId \}\)/);
+  assert.match(source, /batchModel\("prescreen", "batch-prescreen", \{ liteFirst: true, userId: auth\.userId \}\)/);
   assert.match(source, /application\/x-ndjson/);
   // Süre logu: içerik ve dosya adı yok
   assert.match(source, /console\.info\("\[batch-documents\] süre", JSON\.stringify\(\{ \.\.\.timings/);
