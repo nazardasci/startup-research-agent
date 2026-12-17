@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { APICallError, generateText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { getAgentModel } from "./agentModels.ts";
+import { getTaskModel } from "./models.ts";
 import { estimateCostUsd, ratesFor } from "./cost.ts";
 import {
   CLAUDE_MIN_OUTPUT_TOKENS,
@@ -16,6 +17,8 @@ import {
   isPersistentClaudeError,
   resetLlmProviderWarnings,
   resolveLlmProvider,
+  selectLlmForUser,
+  shortUserId,
   withClaudeFallback,
   type AgentModel,
   type UsageRecord,
@@ -25,7 +28,11 @@ import {
 // anahtarlar ÖRNEK DEĞERDİR, modeller sahtedir (MockLanguageModelV4).
 
 const legacyEnv = { GOOGLE_GENERATIVE_AI_API_KEY: "test-google", GROQ_API_KEY: "test-groq" };
-const claudeEnv = { ...legacyEnv, SRA_LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "test-anthropic" };
+// İzinli kullanıcı için seçilmiş ortam (SRA_CLAUDE_USER_IDS; id'ler ÖRNEK)
+const ALLOWED_USER = "11111111-aaaa-4bbb-8ccc-000000000001";
+const OTHER_USER = "22222222-aaaa-4bbb-8ccc-000000000002";
+const baseClaudeEnv = { ...legacyEnv, SRA_LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "test-anthropic", SRA_CLAUDE_USER_IDS: ALLOWED_USER };
+const claudeEnv = selectLlmForUser(ALLOWED_USER, baseClaudeEnv).env;
 
 function apiError(statusCode: number, body = "") {
   return new APICallError({
@@ -75,7 +82,9 @@ test("sağlayıcı seçimi: varsayılan legacy; anthropic sadece anahtar varsa",
   resetLlmProviderWarnings();
   assert.equal(resolveLlmProvider({}), "legacy");
   assert.equal(resolveLlmProvider({ SRA_LLM_PROVIDER: "legacy", ANTHROPIC_API_KEY: "x" }), "legacy");
-  assert.equal(resolveLlmProvider({ SRA_LLM_PROVIDER: " Anthropic ", ANTHROPIC_API_KEY: "x" }), "anthropic");
+  // İzin işareti olmadan (selectLlmForUser'dan geçmeden) Claude yok
+  assert.equal(resolveLlmProvider({ SRA_LLM_PROVIDER: " Anthropic ", ANTHROPIC_API_KEY: "x" }), "legacy");
+  assert.equal(resolveLlmProvider(claudeEnv), "anthropic");
   const warnings: string[] = [];
   assert.equal(resolveLlmProvider({ SRA_LLM_PROVIDER: "openai" }, (m) => void warnings.push(m)), "legacy");
   assert.equal(warnings.length, 1);
@@ -290,4 +299,58 @@ test("FAST adımı Claude hatasında kendi legacy zincirine düşer; FAST eforu 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+// ---------- İzinli hesaplar (SRA_CLAUDE_USER_IDS) ----------
+
+test("izin listesi: listedeki kullanıcı Claude, listede olmayan ve id'siz legacy", () => {
+  const listed = selectLlmForUser(ALLOWED_USER, baseClaudeEnv);
+  assert.deepEqual([listed.provider, listed.reason], ["anthropic", "allowed"]);
+  assert.equal(getTaskModel("prescreen", listed.env).modelId, "claude-haiku-5-5");
+  assert.equal(getTaskModel("full_report", listed.env).modelId, "claude-sonnet-5-5");
+  // Büyük harf / boşluk farkı önemsiz; birden fazla id
+  const many = { ...baseClaudeEnv, SRA_CLAUDE_USER_IDS: ` ${OTHER_USER.toUpperCase()} , ${ALLOWED_USER} ` };
+  assert.equal(selectLlmForUser(OTHER_USER, many).provider, "anthropic");
+
+  for (const [user, reason] of [
+    [OTHER_USER, "not_listed"],
+    [null, "no_user"],
+    ["", "no_user"],
+  ] as const) {
+    const s = selectLlmForUser(user, baseClaudeEnv);
+    assert.deepEqual([s.provider, s.reason], ["legacy", reason]);
+    assert.equal(getTaskModel("prescreen", s.env).modelId, DEFAULT_GEMINI_MODEL);
+    assert.equal(getTaskModel("scan", s.env).modelId, DEFAULT_GROQ_MODEL);
+  }
+});
+
+test("izin listesi boş ya da yoksa Claude kimse için kullanılmaz", () => {
+  for (const ids of [undefined, "", " , "]) {
+    const s = selectLlmForUser(ALLOWED_USER, { ...baseClaudeEnv, SRA_CLAUDE_USER_IDS: ids });
+    assert.deepEqual([s.provider, s.reason], ["legacy", "no_allowlist"]);
+    assert.equal(getTaskModel("full_report", s.env).modelId, DEFAULT_GEMINI_MODEL);
+  }
+  // legacy seçili ya da anahtar yoksa da legacy
+  assert.equal(selectLlmForUser(ALLOWED_USER, { ...baseClaudeEnv, SRA_LLM_PROVIDER: "legacy" }).reason, "legacy_selected");
+  resetLlmProviderWarnings();
+  const original = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(selectLlmForUser(ALLOWED_USER, { ...baseClaudeEnv, ANTHROPIC_API_KEY: "" }).reason, "no_key");
+  } finally {
+    console.warn = original;
+  }
+});
+
+test("izin işareti dışarıdan verilemez; doğrudan getModel(process.env) legacy kalır", () => {
+  const forged = { ...baseClaudeEnv, SRA_INTERNAL_CLAUDE_USER_APPROVED: "1" };
+  const s = selectLlmForUser(OTHER_USER, forged);
+  assert.equal(s.provider, "legacy");
+  assert.equal(s.env.SRA_INTERNAL_CLAUDE_USER_APPROVED, undefined);
+  assert.equal(getModel("main", baseClaudeEnv).modelId, DEFAULT_GEMINI_MODEL);
+});
+
+test("log için id kısaltma: sadece ilk 8 karakter", () => {
+  assert.equal(shortUserId(ALLOWED_USER), "11111111");
+  assert.equal(shortUserId(null), "-");
 });
