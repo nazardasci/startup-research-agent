@@ -13,6 +13,7 @@ import {
 } from "./batch-criteria.ts";
 import { trimDocumentText } from "./document.ts";
 import { getTaskModel, LOW_REASONING, type AgentModel } from "./models.ts";
+import { rubricGuide } from "./rubric.ts";
 import { SCORE_CRITERIA, type ScoreBand } from "./score.ts";
 
 // Ön eleme (toplu değerlendirme): bir başvuru belgesinin metninden 6 kriterin
@@ -225,7 +226,12 @@ export function prescreenSystemPrompt(locale: ReportLanguage, set: BatchCriteria
     "- rationale: ONE short sentence (max 200 characters) based on the document. flags: 0-3 short risk flags (max 8 words each), e.g. regulatory licence needed, unrealistic growth claims, no team information; empty list when there is no specific risk. Do not add a flag only because information is missing.",
     "",
     "Criteria:",
-    ...presets.map((c) => `- ${c}: stated if ${CRITERION_GUIDE[c].stated}. Anchors: ${CRITERION_GUIDE[c].anchors}.`),
+    // Ölçüt metni rapordakiyle ortak (rubric.ts); belgeye özgü çapalar onu belge kanıtına çevirir.
+    // Kod hesaplı kurallar (rakip sayısı, patent ilişkisi, program tarihleri, üst sınırlar) burada YOK: web araması yok.
+    ...presets.map(
+      (c) =>
+        `- ${c}: stated if ${CRITERION_GUIDE[c].stated}. Shared scale (used in the web-researched report): ${rubricGuide(c)}. Document anchors: ${CRITERION_GUIDE[c].anchors}.`,
+    ),
     ...custom.map((c) => `- ${c.key}: a custom criterion defined in the <custom_criteria> block (entry with "key": "${c.key}").`),
     ...(custom.length === 0
       ? []

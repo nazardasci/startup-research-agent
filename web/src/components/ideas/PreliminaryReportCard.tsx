@@ -2,11 +2,12 @@ import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon } from "lucide-react";
 import CriterionBar from "@/components/CriterionBar";
+import SourceTierBadge from "@/components/reports/SourceTierBadge";
 import ScoreRing from "@/components/ScoreRing";
 import { PlausibilityMark, PlausibilitySummary } from "@/components/reports/Plausibility";
 import { linksForIds, type ReportSnapshot, type SourceLink } from "@/lib/jobs/progress";
 import { marksByLocation } from "@/lib/reports/plausibility";
-import { SCORE_WEIGHTS } from "@/lib/score";
+import { reportWeights } from "@/lib/score";
 
 // Ön rapor kartı: puan halkası (bant yazıyla), özet, kriter dökümü, bayraklar,
 // ilk rakipler, öneri ve gerekçe. Toplam puanı kod hesapladı (reports.score);
@@ -21,6 +22,8 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
   const format = useFormatter();
   const { content } = report;
   const percent = (weight: number) => format.number(weight, { style: "percent", maximumFractionDigits: 0 });
+  // Ağırlıklar rapordaki kayıttan (eski raporda sürüm 1), sabitten değil
+  const weights = reportWeights(content);
   const marks = marksByLocation(content.plausibility);
   const mark = (location: string) => <PlausibilityMark claims={marks.get(location) ?? []} />;
 
@@ -105,7 +108,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
                   <span className="font-medium text-foreground">{t(`criterion.${score.criterion}`)}</span>
                   <CriterionBar value={score.value} label={t("criterionValue", { value: score.value, max: 5 })} />
                   <span className="text-sm text-muted-foreground tabular-nums sm:text-right">
-                    {t("weight", { weight: percent(SCORE_WEIGHTS[score.criterion]) })}
+                    {t("weight", { weight: percent(weights[score.criterion]) })}
                   </span>
                 </div>
                 <p className="max-w-[72ch] text-sm text-foreground">
@@ -149,6 +152,7 @@ function ExternalLink({ link, small = false }: { link: SourceLink; small?: boole
       }
     >
       <span className="truncate">{link.host}</span>
+      <SourceTierBadge url={link.url} />
       <ExternalLinkIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t("opensInNewTab")}</span>
     </a>

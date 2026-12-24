@@ -81,6 +81,17 @@ export const CriterionSchema = z.enum([
   "feasibility",
 ]);
 
+/**
+ * Puanlama sürümü ve kullanılan ağırlıklar (docs/scoring.md). Rapor içeriğine
+ * yazılır; web/PDF/mobil ağırlıkları buradan okur. Eski (sürümsüz) raporlarda
+ * yoktur: onlar sürüm 1 ağırlıklarıyla gösterilir (yeniden hesaplanmaz).
+ */
+export const ScoringSchema = z.object({
+  version: z.literal(2),
+  weights: z.record(CriterionSchema, z.number().min(0).max(1)),
+});
+export type Scoring = z.infer<typeof ScoringSchema>;
+
 export const CriterionScoreSchema = z.object({
   criterion: CriterionSchema,
   value: z.int().min(1).max(5),
@@ -176,6 +187,8 @@ export const ReportFlagSchema = z.enum([
   "regulatory",
   "small_market",
   "low_evidence",
+  /** Kod: rakip bulunamadı (rekabet puanı 4), doğrulanmalı (docs/scoring.md) */
+  "competitors_unverified",
 ]);
 export const RecommendationSchema = z.enum(["reject", "improve", "accept"]);
 /**
@@ -273,6 +286,8 @@ export const PreliminaryReportSchema = z
     errors: z.array(z.string()),
     /** Rakam makullük kontrolü (eski raporlarda yok) */
     plausibility: PlausibilitySchema.optional(),
+    /** Puanlama sürümü ve ağırlıklar (eski raporlarda yok: sürüm 1) */
+    scoring: ScoringSchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
@@ -511,6 +526,8 @@ export const FullReportSchema = z
     swot: SwotSchema.optional(),
     /** Rakam makullük kontrolü (eski raporlarda yok) */
     plausibility: PlausibilitySchema.optional(),
+    /** Puanlama sürümü ve ağırlıklar (eski raporlarda yok: sürüm 1) */
+    scoring: ScoringSchema.optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));

@@ -22,22 +22,27 @@ Startup Research Agent is an AI-powered agent system that researches the feasibi
    - Bulgudaki sayı gösterdiği kaynakta geçmiyorsa bulgu atılır. Kaynakta olmayan fiyat, tarih, patent numarası ve adres boş bırakılır.
    - Rapor metinleri ajan bulgularında olmayan bir sayı içeremez.
    - Bilgi bulunamazsa uydurulmaz; alan boş kalır ya da güven düzeyi "düşük" olarak işaretlenir.
-5. **Puan:** Model her kriter için sadece 1-5 arası bir puan önerir (gerekçe ve kaynakla). Toplamı deterministik kod hesaplar (`packages/agents/src/score.ts`):
+5. **Puan** (puanlama sürüm 2, ayrıntı: [`docs/scoring.md`](docs/scoring.md)): Her kriter 1-5 (5 = girişim için en iyi).
+   - Pazar, farklılaşma ve uygulanabilirlik puanını model önerir (ortak ölçüt metniyle). Kod bunlara üst sınır uygular: pazar bulgularında resmî/araştırma kaynağı yoksa pazar en fazla 3; doğrudan rakip yoksa farklılaşma en fazla 4; ekip belirtilmemişse uygulanabilirlik en fazla 4.
+   - Rekabet, patent riski ve fon puanını kod ajan tablolarındaki etiketlerden hesaplar (doğrudan rakip sayısı; aynı/benzer/uzak patent; uygun ve tarihi doğrulanmış ya da yıl boyu açık program). Modelin önerisi yok sayılır; gerekçeyi kod yazar.
+   - Kaynak sınıfı (Resmî / Araştırma / Haber / Diğer) adresten kodla belirlenir ve raporda her kaynağın yanında gösterilir.
+
+   Toplamı deterministik kod hesaplar (`packages/agents/src/score.ts`):
 
    ```
    Puan = Σ ağırlık × (puan − 1) / 4 × 100     (0-100, yuvarlanır)
    ```
 
-   | Kriter | Ağırlık |
-   |---|---|
-   | Pazar (`market`) | 0.20 |
-   | Rekabet (`competition`) | 0.20 |
-   | Farklılaşma (`differentiation`) | 0.15 |
-   | Patent riski (`patent_risk`, 5 = düşük risk) | 0.15 |
-   | Fon olanakları (`funding`) | 0.10 |
-   | Uygulanabilirlik (`feasibility`) | 0.20 |
+   | Kriter | Ağırlık (sürüm 2) | Sürüm 1 (eski raporlar) |
+   |---|---|---|
+   | Pazar (`market`) | 0.20 | 0.20 |
+   | Rekabet (`competition`) | 0.15 | 0.20 |
+   | Farklılaşma (`differentiation`) | 0.15 | 0.15 |
+   | Patent riski (`patent_risk`, 5 = düşük risk) | 0.15 | 0.15 |
+   | Fon olanakları (`funding`) | 0.10 | 0.10 |
+   | Uygulanabilirlik (`feasibility`) | 0.25 | 0.20 |
 
-   Bant: 0-49 zayıf, 50-69 orta, 70-100 iyi.
+   Bant: 0-49 zayıf, 50-69 orta, 70-100 iyi. Yeni raporlar kullandıkları ağırlıkları kaydeder (`scoring: {version: 2, weights}`); kaydı olmayan eski raporlar sürüm 1 ağırlıklarıyla gösterilir, yeniden hesaplanmaz. Toplu değerlendirmede kriter seti olmayan eski gruplar da sürüm 1 ağırlıklarında kalır.
 6. **Ön rapor:** Ana ajan dört ajanın çıktısından kısa bir özet, ilk rakipleri, 6 kriter puanını, bayrakları, öneriyi ve pivot önerilerini yazar. Kaydedilmeden önce rakam makullük kontrolünden geçer.
 7. **Karar:** Kullanıcı fikri **eler**, **iyileştirir** (tanımı güncelleyip yeniden taratır; sürümler karşılaştırılabilir) ya da **kabul eder**.
 8. **Detaylı rapor:** Kabul edilen fikir için ajanlar derin modda (daha fazla arama, tarama çıktısı girdi olarak) tekrar çalışır. Ana ajan yönetici özeti ve bölümlerle kaynaklı detaylı raporu yazar. Ardından şu ek bölümler eklenir:

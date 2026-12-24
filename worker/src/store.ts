@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isReportLanguage, type ReportLanguage } from "@sra/shared";
-import type { ScoreResult } from "@sra/agents";
+import { SCORING_VERSION, type ScoreResult } from "@sra/agents";
 import {
   AgentOutputSchema,
   PreliminaryReportSchema,
@@ -67,11 +67,14 @@ export type ScanContext = { scanJobId: string | null; outputs: AgentOutput[]; pr
 export const SUPPORTED_JOB_TYPES = ["scan", "deep"] as const;
 
 /**
- * reports.score_breakdown: puan dökümü + raporu yazan modeller (generated_by).
+ * reports.score_breakdown: puanlama sürümü, ağırlıklar, puan dökümü + raporu yazan modeller (generated_by).
  * Web bu alanı okumaz; model adı kullanıcıya gösterilmez.
  */
 export function scoreBreakdown(row: { score: ScoreResult; models?: string[] }) {
   return {
+    // Puanlama sürümü ve kullanılan ağırlıklar (docs/scoring.md); eski kayıtlarda yok (sürüm 1)
+    scoring_version: SCORING_VERSION,
+    weights: row.score.weights,
     score: row.score.score,
     band: row.score.band,
     items: row.score.items,

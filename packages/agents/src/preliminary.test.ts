@@ -8,7 +8,7 @@ import {
   type PreliminaryInput,
   type PreliminaryModelOutput,
 } from "./preliminary.ts";
-import { SCORE_CRITERIA } from "./score.ts";
+import { SCORE_CRITERIA, SCORE_WEIGHTS } from "./score.ts";
 
 // Ana ajan testleri: sahte model (ağ yok). Fikir, ajan çıktıları ve model
 // çıktıları ÖRNEK VERİDİR.
@@ -98,12 +98,19 @@ function modelOutput(over: Partial<PreliminaryModelOutput> = {}): PreliminaryMod
 
 test("geçerli çıktı: puan kodla hesaplanır, rakipler tablodan, bayraklar süzülür", () => {
   const { report, score, errors } = interpretPreliminaryOutput(modelOutput(), input());
-  assert.equal(score.score, 75); // hepsi 4 -> 75
-  assert.equal(score.band, "good");
+  // Puanlama sürüm 2 (docs/scoring.md). Model hepsine 4 dedi ama:
+  //   market 3 (üst sınır: example.com D sınıfı), competition 4 (kod: doğrudan rakip yok),
+  //   differentiation 4, patent_risk 5 (kod: patent yok), funding 1 (kod: program yok),
+  //   feasibility 4 (ekip yok: üst sınır 4, model zaten 4)
+  //   = .2×50 + .15×75 + .15×75 + .15×100 + .1×0 + .25×75 = 66.25 -> 66
+  assert.equal(score.score, 66);
+  assert.equal(score.band, "medium");
+  assert.deepEqual(report.scoring, { version: 2, weights: SCORE_WEIGHTS });
   assert.equal(report.scores.length, 6);
   // "Uydurma Rakip" tabloda yok; B'nin adresi yok -> kaynağın adresi
   assert.deepEqual(report.competitors, [{ name: "Örnek Rakip B", url: "https://example.com/c1", source_id: "c1" }]);
-  assert.deepEqual(report.flags, ["saturated_market"]);
+  // competitors_unverified: kodun bayrağı (rakip bulunamadı, doğrulanmalı)
+  assert.deepEqual(report.flags, ["saturated_market", "competitors_unverified"]);
   assert.deepEqual(report.pivots, ["Kampüs dışı teslim ekleyin.", "Dijital kitaplara odaklanın."]);
   assert.equal(report.recommendation, "improve");
   assert.deepEqual(new Set(report.sources.map((s) => s.id)), new Set(["m1", "c1", "p1", "g1"]));
@@ -127,7 +134,8 @@ test("geçersiz puan tarama ajanının puanına düşer; ajansız kriter geçers
   const market = report.scores.find((s) => s.criterion === "market")!;
   assert.equal(market.value, 2);
   assert.equal(market.rationale, "Ajan gerekçesi (market)");
-  assert.equal(report.scores.find((s) => s.criterion === "funding")!.value, 5); // 9 -> 5
+  // Fon KOD hesaplı: modelin 9'u yok sayılır; hibe tablosu yok -> 1
+  assert.equal(report.scores.find((s) => s.criterion === "funding")!.value, 1);
 
   const noDiff = modelOutput().scores.filter((s) => s.criterion !== "differentiation");
   assert.throws(() => interpretPreliminaryOutput(modelOutput({ scores: noDiff }), input()), /differentiation/);
@@ -142,8 +150,10 @@ test("eksik ajan: low_evidence bayrağı; o ajanın kriteri geçersizse rapor ü
   );
   const ok = modelOutput().scores.map((s) => (s.criterion === "patent_risk" ? { ...s, source_ids: ["m1"] } : s));
   const { report } = interpretPreliminaryOutput(modelOutput({ scores: ok, flags: [] }), input({ outputs, missing: ["patents"] }));
-  assert.deepEqual(report.flags, ["low_evidence"]);
+  assert.deepEqual(report.flags, ["low_evidence", "competitors_unverified"]);
   assert.deepEqual(report.missing_agents, ["patents"]);
+  // Patent ajanı yok: kod hesaplayamadı, modelin önerisi kullanıldı (not düşüldü)
+  assert.ok(report.errors.some((e) => /patent_risk.*modelin önerisi/.test(e)));
 });
 
 test("geçersiz öneri 'improve' olur; model seçmezse rakipler tablodan alınır", () => {
@@ -171,8 +181,11 @@ test("runPreliminaryAgent modeli çağırır ve çıktıyı yorumlar", async () 
     },
   });
   const { score } = await runPreliminaryAgent(input({ locale: "en" }), { model });
-  assert.equal(score.score, 75);
+  assert.equal(score.score, 66); // ayrıntı: "geçerli çıktı" testi
   assert.match(prompt, /Örnek Rakip A/);
+  // Kod hesaplı kriterler modelden istenmez; kaynak sınıfları prompt'ta
+  assert.match(prompt, /competition, patent_risk and funding are computed by code/);
+  assert.match(prompt, /\(tier D\)/);
   assert.match(prompt, /English/);
   await assert.rejects(runPreliminaryAgent(input({ outputs: [] }), { model }), /ajan çıktısı yok/);
 });

@@ -69,6 +69,7 @@ function mockModel(json: unknown) {
 
 const IDS: Record<Criterion, string> = { market: "m1", competition: "c1", differentiation: "c1", patent_risk: "p1", funding: "g1", feasibility: "m1" };
 
+/** fundingRationale modelin farklılaşma gerekçesine yazılır (fon gerekçesini kod yazar) */
 function preliminaryOutput(summary: string, fundingRationale: string): PreliminaryModelOutput {
   return {
     summary,
@@ -76,7 +77,7 @@ function preliminaryOutput(summary: string, fundingRationale: string): Prelimina
     scores: SCORE_CRITERIA.map((criterion) => ({
       criterion,
       value: 3,
-      rationale: criterion === "funding" ? fundingRationale : `Örnek ${criterion} gerekçesi.`,
+      rationale: criterion === "differentiation" ? fundingRationale : `Örnek ${criterion} gerekçesi.`,
       source_ids: [IDS[criterion]],
     })),
     flags: [],
@@ -126,10 +127,14 @@ test("ön rapor: doğrulanmamış program 'açık' denmez (özet ve kriter gerek
   const { report, score, errors } = await runPreliminaryAgent({ definition, outputs: outputs(UNVERIFIED), missing: [], locale: "tr" }, { model });
 
   assert.equal(report.summary, "Pazar büyüyor. Örnek BiGG: son başvuru tarihi doğrulanmadı. Rakipler güçlü.");
+  // Fon gerekçesini artık KOD yazar ("açık" demez); modelin gerekçesi yok sayılır
   const funding = report.scores.find((s) => s.criterion === "funding")!;
-  assert.equal(funding.rationale, "Programların son başvuru tarihi doğrulanmadı.");
-  assert.deepEqual(funding.source_ids, ["g1"], "kaynak korunur");
-  assert.equal(score.score, 50, "puan değişmez (hepsi 3)");
+  assert.match(funding.rationale, /0 güvenilir uygun program/);
+  assert.deepEqual(funding.source_ids, ["g1"]);
+  assert.equal(funding.value, 3, "kod: uygun program var ama tarihi doğrulanmamış");
+  assert.ok(score.score > 0);
+  // Model gerekçesindeki "açık" cümlesi de düzeltilir (özet + farklılaşma gerekçesi = 2)
+  assert.equal(report.scores.find((s) => s.criterion === "differentiation")!.rationale, "Programların son başvuru tarihi doğrulanmadı.");
   assert.ok(errors.some((e) => /2 cümle düzeltildi/.test(e)));
   assert.match(prompts[0], /deadline_verified: true/);
   assert.doesNotMatch(prompts[0], /fitting open support/);
@@ -141,7 +146,7 @@ test("ön rapor: doğrulanmış program 'açık' yazılabilir; hibe dışı 'aç
   );
   const { report, errors } = await runPreliminaryAgent({ definition, outputs: outputs(MIXED), missing: [], locale: "en" }, { model });
   assert.equal(report.summary, "The market is open to new entrants. Örnek Ar-Ge Desteği is open for applications.");
-  assert.equal(report.scores.find((s) => s.criterion === "funding")!.rationale, "Örnek BiGG: the application deadline was not verified.");
+  assert.equal(report.scores.find((s) => s.criterion === "differentiation")!.rationale, "Örnek BiGG: the application deadline was not verified.");
   assert.ok(errors.some((e) => /1 sentence\(s\)/.test(e)));
 });
 
@@ -176,8 +181,8 @@ test("detaylı rapor: hibe bölümü ve kriter gerekçesi düzeltilir, cümlenin
       ["Program erken aşama girişimlere uygun.", ["s4"]],
     ],
   );
-  assert.equal(report.scores.find((s) => s.criterion === "funding")!.rationale, "Programların son başvuru tarihi doğrulanmadı.");
+  assert.match(report.scores.find((s) => s.criterion === "funding")!.rationale, /0 güvenilir uygun program/);
   assert.equal(report.grants[0].deadline_verified, false);
-  assert.ok(errors.some((e) => /2 cümle düzeltildi/.test(e)));
+  assert.ok(errors.some((e) => /1 cümle düzeltildi/.test(e)));
   assert.ok(prompts.every((p) => /deadline_verified: true/.test(p)));
 });

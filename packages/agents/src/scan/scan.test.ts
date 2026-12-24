@@ -88,9 +88,36 @@ test("kaynaksız ve sayısı kaynakta olmayan bulgular atılır, kaynak id'leri 
   assert.equal(output.findings.length, 2);
   assert.deepEqual(output.sources.map((s) => s.id), ["m1", "m2"]);
   assert.equal(output.score.criterion, "market");
-  assert.equal(output.score.value, 4);
-  assert.ok(errors.some((e) => e.includes("kaynaksız")));
+  // example.com D sınıfı: pazar bulgularında A/B kaynak yok -> en fazla 3 (docs/scoring.md)
+  assert.equal(output.score.value, 3);
+  assert.match(output.score.rationale, /üst sınır 3/);
+  assert.ok(errors.some((e) => e.includes("kaynaklı") || e.includes("kaynaksız")));
   assert.ok(errors.some((e) => e.includes("sayı")));
+});
+
+test("pazar: A sınıfı kaynak (tuik.gov.tr) varsa üst sınır yok; prompt'ta kaynak sınıfı ve kuralı var", async () => {
+  const fake = fakeSearch([
+    [source("https://data.tuik.gov.tr/Bulten", "TÜİK bülten", "Türkiye'de 7 milyon üniversite öğrencisi var.")],
+    [source("https://www.hurriyet.com.tr/x", "Haber", "Pazar büyüyor.")],
+  ]);
+  const prompts: string[] = [];
+  const base = mockModel({
+    findings: [{ claim: "Türkiye'de 7 milyon üniversite öğrencisi var", value: 7000000, unit: "öğrenci", source_ids: ["m1"] }],
+    rows: [],
+    score: { value: 5, rationale: "Büyük pazar", source_ids: ["m1"] },
+    confidence: "medium",
+  });
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      return base.doGenerate(options);
+    },
+  });
+  const { output } = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
+  assert.equal(output?.score.value, 5);
+  assert.match(prompts[0], /\[m1\] \(tier A\)/);
+  assert.match(prompts[0], /\[m2\] \(tier C\)/);
+  assert.match(prompts[0], /use the A\/B number/);
 });
 
 test("rakip tablosu: kaynakta olmayan fiyat ve adres boşaltılır", async () => {
@@ -145,10 +172,13 @@ test("hibe: son tarih kaynakta geçiyor ve gelecekteyse deadline_verified", asyn
   assert.equal(output.table[0].url, "https://www.kosgeb.gov.tr/destek", "adres yoksa kaynağın adresi");
   assert.equal(output.table[1].deadline, null, "kaynakta olmayan tarih uydurulmaz");
   assert.equal(output.table[1].deadline_verified, false);
+  // Fon puanını KOD hesaplar (docs/scoring.md): 1 güvenilir uygun program (tarihi doğrulanmış) -> 4;
+  // modelin 4.4'ü yok sayılır, kaynak karara giren satır
   assert.equal(output.score.value, 4);
-  assert.deepEqual(output.score.source_ids, ["g1"], "puan kaynağı yoksa bulgu kaynakları");
-  assert.equal(output.status, "partial");
-  assert.ok(errors.length > 0);
+  assert.deepEqual(output.score.source_ids, ["g1"]);
+  assert.match(output.score.rationale, /1 güvenilir uygun program/);
+  assert.equal(output.status, "ok");
+  assert.ok(errors.some((e) => /boş bırakıldı/.test(e)), "kaynakta olmayan tarih notu");
 });
 
 test("bir arama başarısızsa partial, ikisi de başarısızsa hata; kaynak yoksa çıktı yok", async () => {
@@ -321,4 +351,62 @@ test("alan adı kısıtı olmayan ajan (market): sadece güvensiz adres atılır
   assert.ok(output);
   assert.ok(output.sources.every((s) => !s.url.includes("@")));
   assert.ok(errors.some((e) => /1 kaynak atıldı/.test(e)));
+});
+
+test("kod hesaplı puan: rakip ajanında modelin puanı yok sayılır; direct etiketi tablodan sayılır (ÖRNEK)", async () => {
+  const { search } = fakeSearch([
+    [
+      source("https://example.com/a", "Örnek A", "Örnek A ikinci el kitap satar."),
+      source("https://example.com/b", "Örnek B", "Örnek B ikinci el kitap satar."),
+      source("https://example.com/c", "Örnek C", "Örnek C kırtasiye satar."),
+    ],
+    [],
+  ]);
+  const prompts: string[] = [];
+  const base = mockModel({
+    findings: [{ claim: "Örnek A ikinci el kitap satar", value: null, unit: null, source_ids: ["c1"] }],
+    rows: [
+      { name: "Örnek A", url: null, product: null, price: null, pricing_model: null, difference: null, direct: "true", source_id: "c1" },
+      { name: "Örnek B", url: null, product: null, price: null, pricing_model: null, difference: null, direct: "yes", source_id: "c2" },
+      { name: "Örnek C", url: null, product: null, price: null, pricing_model: null, difference: null, direct: "false", source_id: "c3" },
+    ],
+    score: { value: 1, rationale: "Çok rakip", source_ids: ["c1"] },
+    confidence: "medium",
+  });
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      return base.doGenerate(options);
+    },
+  });
+  const { output } = await runScanAgent({ agent: "competitors", definition, locale: "tr" }, { model, search });
+  assert.equal(output?.score.value, 4, "2 doğrudan rakip -> 4 (modelin 1'i değil)");
+  assert.equal(output?.score.rationale, "2 doğrudan rakip bulundu → 4/5.");
+  assert.deepEqual(output?.score.source_ids, ["c1", "c2"]);
+  assert.deepEqual(output?.table?.map((r) => r.direct), [true, true, false]);
+  assert.match(prompts[0], /Do not return a score/);
+});
+
+test("hibe: rolling sadece kaynak metninde yıl boyu açık ifadesi varsa kabul edilir (ÖRNEK)", async () => {
+  const fake = fakeSearch([
+    [
+      source("https://www.kosgeb.gov.tr/a", "Örnek Program A", "Başvurular yıl boyunca alınmaktadır."),
+      source("https://www.kosgeb.gov.tr/b", "Örnek Program B", "Program hakkında genel bilgiler."),
+    ],
+    [],
+  ]);
+  const model = mockModel({
+    findings: [{ claim: "Örnek Program A başvuruları yıl boyunca alınır", value: null, unit: null, source_ids: ["g1"] }],
+    rows: [
+      { program: "Örnek Program A", url: null, deadline: null, fit: "direct", rolling: "true", source_id: "g1" },
+      { program: "Örnek Program B", url: null, deadline: null, fit: "general", rolling: "true", source_id: "g2" },
+    ],
+    score: { value: 5, rationale: "örnek", source_ids: ["g1"] },
+    confidence: "medium",
+  });
+  const { output } = await runScanAgent({ agent: "grants", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
+  assert.deepEqual(output?.table?.map((r) => r.rolling), [true, false], "B'nin kaynağında yıl boyu ifadesi yok");
+  assert.deepEqual(output?.table?.map((r) => r.fit), ["direct", "general"]);
+  assert.equal(output?.score.value, 4, "1 güvenilir (rolling) program -> 4");
+  assert.deepEqual(output?.score.source_ids, ["g1"]);
 });

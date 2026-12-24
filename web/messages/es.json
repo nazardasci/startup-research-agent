@@ -357,7 +357,8 @@
         "patent_conflict": "Conflicto de patentes",
         "regulatory": "Riesgo regulatorio",
         "small_market": "Mercado pequeño",
-        "low_evidence": "Poca evidencia"
+        "low_evidence": "Poca evidencia",
+        "competitors_unverified": "Sin competidores, debe verificarse"
       },
       "competitors": "Primeros competidores",
       "criteria": "Desglose por criterios",
@@ -702,5 +703,12 @@
       "no_source": "La cifra no tiene fuente citada y no se encontró en las fuentes conocidas.",
       "no_source_text": "El texto de la fuente no está guardado; la cifra no pudo verificarse."
     }
+  },
+  "SourceTier": {
+    "A": "Oficial",
+    "B": "Investigación",
+    "C": "Noticias",
+    "D": "Otra",
+    "label": "Tipo de fuente: {tier}"
   }
 }

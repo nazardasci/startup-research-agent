@@ -106,7 +106,7 @@ for (const modelId of MODELS) {
     row.findings = result.output?.findings.length ?? 0;
     row.language = first.language;
     row.rewrite = rewritten;
-    row.sample = (output.findings[0]?.claim ?? output.score.rationale).slice(0, 90);
+    row.sample = (output.findings[0]?.claim ?? output.score?.rationale ?? "").slice(0, 90);
   } catch (error) {
     row.json_ok = false;
     row.output_error = JSON.stringify(describeError(error)).slice(0, 240);

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { computeScore } from "@sra/agents/score";
+import { computeScore, reportWeights } from "@sra/agents/score";
 import type {
   Contacts,
   FullReport,
@@ -155,7 +155,7 @@ export function Grants({ report }: { report: FullReport }) {
 export function ScoreBreakdown({ report }: { report: FullReport }) {
   const { t, locale, formatNumber } = useI18n();
   const r = t2(t);
-  const { score, items } = computeScore(report.scores);
+  const { score, items } = computeScore(report.scores, reportWeights(report));
   return (
     <View style={styles.cards}>
       {items.map((item) => {

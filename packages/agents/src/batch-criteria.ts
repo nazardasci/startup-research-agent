@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CriterionSchema, type Criterion } from "@sra/shared";
-import { computeScore, SCORE_CRITERIA, SCORE_MAX, scoreBand, type ScoreBand } from "./score.ts";
+import { computeScore, LEGACY_SCORE_WEIGHTS, SCORE_CRITERIA, SCORE_MAX, scoreBand, type ScoreBand } from "./score.ts";
 
 // Toplu değerlendirme: grubun KRİTER SETİ ve ön eleme puanının hesabı (saf; test
 // edilir; tarayıcı da kullanır: "@sra/agents/batch-criteria", model kodu içermez).
@@ -13,7 +13,8 @@ import { computeScore, SCORE_CRITERIA, SCORE_MAX, scoreBand, type ScoreBand } fr
 //   Ölçek eski formülle aynı: her kriter 1 → 0, 3 → 50, 5 → 100. Bant eşikleri
 //   de aynı (scoreBand: 70+ iyi, 50-69 orta, 0-49 zayıf).
 // - Set null = kriter seçimi öncesi açılmış ESKİ grup: 6 hazır kriter, mevcut
-//   ağırlıklı formül (computeScore). Böylece eski grupların puanları değişmez ve
+//   ağırlıklı formül, SÜRÜM 1 ağırlıklarıyla (LEGACY_SCORE_WEIGHTS; rapor ağırlıkları
+//   sürüm 2'de değişti, docs/scoring.md). Böylece eski grupların puanları değişmez ve
 //   eski gruba sonradan eklenen belgeler de aynı ölçekte puanlanır.
 // - Özel kriter adı ve açıklaması KULLANICI METNİDİR: burada uzunluk ve karakter
 //   sınırıyla doğrulanır; modele talimat olarak değil, ayrı bir veri bloğu olarak
@@ -174,7 +175,7 @@ export type BatchScoreItem = {
   value: number;
   /** 1-5 önem; eski formülde null */
   importance: number | null;
-  /** Toplamdaki payı (0-1): eski formülde SCORE_WEIGHTS, yeni formülde önem / Σ önem */
+  /** Toplamdaki payı (0-1): eski formülde LEGACY_SCORE_WEIGHTS, yeni formülde önem / Σ önem */
   weight: number;
   /** Bu kriterin toplama katkısı (0-100 ölçeğinde, yuvarlanmamış) */
   points: number;
@@ -189,13 +190,16 @@ export type CriterionValueInput = { key: string; value: number };
  * olmalı; sette olmayan, tekrarlanan ya da eksik kriterde hata fırlatır (eksik
  * puanla toplam verilmez).
  *
- *   set null (eski grup): computeScore (mevcut ağırlıklar, Σ ağırlık × (s−1)/4 × 100)
+ *   set null (eski grup): computeScore, sürüm 1 ağırlıkları (Σ ağırlık × (s−1)/4 × 100)
  *   set var:              Σ(önem × (puan − 1)) / Σ(önem × 4) × 100
  */
 export function computeBatchScore(set: BatchCriteriaSet | null, values: readonly CriterionValueInput[]): BatchScoreResult {
   if (set === null) {
     for (const { key } of values) if (!isPresetKey(key)) throw new Error(`Bilinmeyen kriter: ${key}`);
-    const legacy = computeScore(values.map(({ key, value }) => ({ criterion: key as Criterion, value })));
+    const legacy = computeScore(
+      values.map(({ key, value }) => ({ criterion: key as Criterion, value })),
+      LEGACY_SCORE_WEIGHTS,
+    );
     return {
       score: legacy.score,
       band: legacy.band,

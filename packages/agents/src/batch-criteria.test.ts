@@ -11,7 +11,7 @@ import {
   resolveCriterionValue,
   type BatchCriteriaSet,
 } from "./batch-criteria.ts";
-import { computeScore, SCORE_CRITERIA } from "./score.ts";
+import { computeScore, LEGACY_SCORE_WEIGHTS, SCORE_CRITERIA } from "./score.ts";
 
 // Kriter seti ve toplam puan (saf fonksiyonlar). Kriter adları ve puanlar ÖRNEK VERİDİR.
 
@@ -127,7 +127,7 @@ test("puan: eski grup (set null) mevcut ağırlıklı formülü kullanır; eski 
   const legacy = [4, 3, 4, 5, 2, 3];
   const input = SCORE_CRITERIA.map((key, i) => ({ key, value: legacy[i] }));
   const result = computeBatchScore(null, input);
-  const old = computeScore(SCORE_CRITERIA.map((criterion, i) => ({ criterion, value: legacy[i] })));
+  const old = computeScore(SCORE_CRITERIA.map((criterion, i) => ({ criterion, value: legacy[i] })), LEGACY_SCORE_WEIGHTS);
   assert.equal(result.score, old.score);
   assert.equal(result.score, 64);
   assert.equal(result.band, old.band);
@@ -136,6 +136,17 @@ test("puan: eski grup (set null) mevcut ağırlıklı formülü kullanır; eski 
   assert.deepEqual(criteriaKeys(null), SCORE_CRITERIA);
   // Eski gruplarda özel kriter olamaz
   assert.throws(() => computeBatchScore(null, [...input, { key: "custom_1", value: 3 }]));
+});
+
+test("puan: eski grup sürüm 1 ağırlıklarında kalır (rapor ağırlıkları sürüm 2'de değişse de); sonradan eklenen belge de", () => {
+  // Sürüm 1: 57.5 -> 58; sürüm 2 ağırlıklarıyla 60 olurdu
+  const mixed = [4, 2, 3, 5, 1, 4];
+  const input = SCORE_CRITERIA.map((key, i) => ({ key, value: mixed[i] }));
+  const result = computeBatchScore(null, input);
+  assert.equal(result.score, 58);
+  assert.equal(computeScore(SCORE_CRITERIA.map((criterion, i) => ({ criterion, value: mixed[i] }))).score, 60);
+  assert.equal(result.items.find((i) => i.key === "competition")?.weight, 0.2);
+  assert.equal(result.items.find((i) => i.key === "feasibility")?.weight, 0.2);
 });
 
 test("puan: eksik, tekrarlanan, sette olmayan kriter ve geçersiz değer hata verir", () => {

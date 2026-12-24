@@ -18,6 +18,18 @@ import { getModel, type AgentModel } from "../models.ts";
 import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
 import {
+  applyCap,
+  codeScore,
+  GRANT_FITS,
+  isCodeCriterion,
+  parseEnum,
+  parseFlag,
+  PATENT_RELATIONS,
+  rollingInText,
+  SOURCE_TIER_PROMPT_RULE,
+  tierOf,
+} from "../rubric.ts";
+import {
   agentQueries,
   agentTask,
   DEEP_MAX_RESULTS,
@@ -152,10 +164,16 @@ const MESSAGES = {
 // Groq çıktıyı şemaya göre kendisi doğruluyor; enum/min/max gibi kısıtlar
 // 400 hatasına yol açtığı için şema gevşek, kurallar kodda.
 
-function modelSchema(rowFields: Record<string, string> | undefined) {
-  const rowShape: Record<string, z.ZodNullable<z.ZodString>> = {};
-  for (const field of Object.keys(rowFields ?? {})) rowShape[field] = z.string().nullable();
-  return z.object({
+const LABEL_FIELDS = new Set(["direct", "relation", "fit", "rolling"]);
+
+function modelSchema(rowFields: Record<string, string> | undefined, codeScored = false) {
+  const rowShape: Record<string, z.ZodNullable<z.ZodString> | z.ZodOptional<z.ZodNullable<z.ZodString>>> = {};
+  // Puan etiketleri (direct, relation, fit, rolling) isteğe bağlı: model yazmazsa çağrı düşmez,
+  // kod etiketsiz satırı ihtiyatlı sayar (rubric.ts)
+  for (const field of Object.keys(rowFields ?? {})) {
+    rowShape[field] = LABEL_FIELDS.has(field) ? z.string().nullable().optional() : z.string().nullable();
+  }
+  const shape = {
     findings: z.array(
       z.object({
         claim: z.string(),
@@ -167,13 +185,20 @@ function modelSchema(rowFields: Record<string, string> | undefined) {
     rows: z.array(z.object({ ...rowShape, source_id: z.string() })),
     score: z.object({ value: z.number(), rationale: z.string(), source_ids: z.array(z.string()) }),
     confidence: z.string(),
-  });
+  };
+  // Kod hesaplı kriterde (rekabet, patent, fon) model puan önermez
+  if (codeScored) {
+    const { score: _score, ...rest } = shape;
+    return z.object(rest);
+  }
+  return z.object(shape);
 }
 
 export type ScanModelOutput = {
   findings: { claim: string; value: number | null; unit: string | null; source_ids: string[] }[];
   rows: ({ source_id: string } & Record<string, string | null>)[];
-  score: { value: number; rationale: string; source_ids: string[] };
+  /** Kod hesaplı kriterlerde (rekabet, patent, fon) yok; verilse de yok sayılır */
+  score?: { value: number; rationale: string; source_ids: string[] };
   confidence: string;
 };
 
@@ -201,7 +226,10 @@ function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName
     "- Copy numbers, prices and dates exactly as written in the cited source. Do not convert currencies or units and do not round. Findings with numbers that are not in the cited source are discarded.",
     '- value: the main number of the finding as written in the source, else null. unit: its unit (e.g. "USD", "%", "users"), else null.',
     '- If the sources contain nothing useful, return few or no findings and set confidence to "low".',
-    `- score: rate the "${spec.criterion}" criterion with an integer from 1 to 5 (${spec.scoreGuide}), explain it in rationale and cite the sources it is based on.`,
+    isCodeCriterion(spec.criterion)
+      ? `- Do not return a score: code computes the "${spec.criterion}" score from your table (${spec.scoreGuide}). Fill the table labels carefully.`
+      : `- score: rate the "${spec.criterion}" criterion with an integer from 1 to 5 (${spec.scoreGuide}), explain it in rationale and cite the sources it is based on.`,
+    SOURCE_TIER_PROMPT_RULE,
     '- confidence: "high", "medium" or "low": how well the sources support the findings.',
     `- rows: ${rows}.`,
     languageInstruction(locale),
@@ -240,7 +268,7 @@ function userPrompt(
     .map(([key, label]) => `${label}: ${oneLine(definition[key] as string, 300)}`)
     .join("\n");
   const list = sources
-    .map((s) => `[${s.id}] ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
+    .map((s) => `[${s.id}] (tier ${tierOf(s.url)}) ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
     .join("\n\n");
   const prior = previous.length
     ? `\n\n<previous_findings>\n${previous.map((f) => `- ${oneLine(f.claim, 200)} [${f.source_ids.join(", ")}]`).join("\n")}\n</previous_findings>`
@@ -254,7 +282,7 @@ export function scanTexts(output: ScanModelOutput): string[] {
   const rowText = ["product", "difference", "relevance", "pricing_model"];
   return [
     ...output.findings.map((f) => f.claim),
-    output.score.rationale,
+    ...(output.score ? [output.score.rationale] : []),
     ...output.rows.flatMap((row) => rowText.map((key) => row[key] ?? "")),
   ];
 }
@@ -370,16 +398,33 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       const deadline = typeof row.deadline === "string" ? parseDeadline(row.deadline) : null;
       // Doğrulandı = tarih resmi kaynağın metninde geçiyor ve geçmemiş
       row.deadline_verified = deadline !== null && deadline >= today;
+      // Etiketler: fit sadece izinli değerler; rolling sadece resmî kaynağın metni "yıl boyu açık" diyorsa
+      if ("fit" in row) row.fit = parseEnum(row.fit, GRANT_FITS);
+      if ("rolling" in row) row.rolling = parseFlag(row.rolling) === true && rollingInText(text);
     }
+    if (ctx.agent === "competitors" && "direct" in row) row.direct = parseFlag(row.direct);
+    if (ctx.agent === "patents" && "relation" in row) row.relation = parseEnum(row.relation, PATENT_RELATIONS);
     row.source_id = source.id;
     table.push(row);
   }
   if (badRows) errors.push(msg.droppedRows(badRows));
   if (cleared) errors.push(msg.clearedValues(cleared));
 
-  // Puan: değeri LLM verir (kriter bazında), kaynaksız puan olmaz
-  const rationale = output.score.rationale.trim();
-  let scoreIds = validIds(output.score.source_ids);
+  // Puan (docs/scoring.md): rekabet, patent ve fonu KOD hesaplar (tablo etiketlerinden);
+  // pazarı model önerir, kod üst sınır uygular. Kaynaksız puan olmaz.
+  const criterion = AGENT_SPECS[ctx.agent].criterion;
+  if (isCodeCriterion(criterion)) {
+    if (ctx.sources.length === 0) return { output: null, errors: [...errors, msg.noScore] };
+    const computed = codeScore(criterion, { findings, table, sources: ctx.sources }, ctx.locale);
+    if (findings.length === 0) {
+      errors.push(msg.noFindings);
+      degraded = true;
+    }
+    return finishOutput(ctx, { findings, table, errors, degraded, mode, output, score: computed });
+  }
+  const modelScore = output.score ?? { value: Number.NaN, rationale: "", source_ids: [] };
+  const rationale = modelScore.rationale.trim();
+  let scoreIds = validIds(modelScore.source_ids);
   if (scoreIds.length === 0) {
     scoreIds = [...new Set(findings.flatMap((f) => f.source_ids))].slice(0, 3);
     if (scoreIds.length) {
@@ -387,11 +432,11 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       degraded = true;
     }
   }
-  if (scoreIds.length === 0 || !rationale || !Number.isFinite(output.score.value)) {
+  if (scoreIds.length === 0 || !rationale || !Number.isFinite(modelScore.value)) {
     return { output: null, errors: [...errors, msg.noScore] };
   }
-  const value = Math.min(5, Math.max(1, Math.round(output.score.value)));
-  if (value !== output.score.value) {
+  const value = Math.min(5, Math.max(1, Math.round(modelScore.value)));
+  if (value !== modelScore.value) {
     errors.push(msg.scoreAdjusted);
     degraded = true;
   }
@@ -399,6 +444,39 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
     errors.push(msg.noFindings);
     degraded = true;
   }
+  // Üst sınır (pazar: bulgularda A/B kaynak yoksa en fazla 3)
+  // Ekip kuralı burada yok (sadece ana ajanda); tanım yerine ekip bilinir sayılır
+  const capped = applyCap(
+    { criterion, value, rationale },
+    { outputs: [{ agent: ctx.agent, findings, sources: ctx.sources } as AgentOutput], definition: { team_resources: "-" } },
+    ctx.locale,
+  ).score;
+  return finishOutput(ctx, {
+    findings,
+    table,
+    errors,
+    degraded,
+    mode,
+    output,
+    score: { value: capped.value, rationale: capped.rationale, source_ids: scoreIds },
+  });
+}
+
+type FinishInput = {
+  findings: Finding[];
+  table: TableRow[];
+  errors: string[];
+  degraded: boolean;
+  mode: AgentModeName;
+  output: ScanModelOutput;
+  score: { value: number; rationale: string; source_ids: string[] };
+};
+
+/** Çıktıyı kurar: sadece atıf yapılan kaynaklar kalır, şemayla doğrulanır */
+function finishOutput(ctx: InterpretContext, input: FinishInput): ScanAgentResult {
+  const { findings, table, errors, degraded, mode, output } = input;
+  const { value, rationale } = input.score;
+  const scoreIds = input.score.source_ids;
 
   // Çıktıda sadece atıf yapılan kaynaklar kalır
   const cited = new Set([
@@ -533,7 +611,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   // Çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir
   const { output, rewritten } = await generateObjectInLanguage<ScanModelOutput>({
     model: deps.model ?? getModel("fast"),
-    schema: modelSchema(agentTask(spec.agent, mode).rowFields),
+    schema: modelSchema(agentTask(spec.agent, mode).rowFields, isCodeCriterion(spec.criterion)),
     instructions: systemPrompt(spec, input.locale, mode, focus),
     prompt: userPrompt(input.definition, sources, input.locale, mode, previous, focus),
     locale: input.locale,

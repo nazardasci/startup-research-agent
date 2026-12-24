@@ -1,6 +1,6 @@
 import type { Prescreen, PrescreenCriterion } from "@sra/agents";
 import { isCustomCriterion, type BatchCriteriaSet, type CriterionKey } from "@sra/agents/batch-criteria";
-import { SCORE_CRITERIA, SCORE_WEIGHTS } from "@sra/agents/score";
+import { LEGACY_SCORE_WEIGHTS, SCORE_CRITERIA } from "@sra/agents/score";
 import { DEFAULT_SCAN_SELECTION, MAX_SCAN_SELECTION } from "./access.ts";
 
 // Toplu değerlendirme tablosu (saf; test edilir, tarayıcıda da kullanılır):
@@ -25,7 +25,7 @@ export type CriterionColumn = {
  */
 export function criteriaColumns(set: BatchCriteriaSet | null): CriterionColumn[] {
   if (!set) {
-    return SCORE_CRITERIA.map((key) => ({ key, custom: null, importance: null, legacyWeightPct: Math.round(SCORE_WEIGHTS[key] * 100) }));
+    return SCORE_CRITERIA.map((key) => ({ key, custom: null, importance: null, legacyWeightPct: Math.round(LEGACY_SCORE_WEIGHTS[key] * 100) }));
   }
   return set.map((c) => ({
     key: c.key,
