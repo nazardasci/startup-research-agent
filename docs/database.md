@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261117000001 20261117000002 20261203000001 20261203000002 20261210000001 20261216000001 20261224000001
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261117000001 20261117000002 20261203000001 20261203000002 20261210000001 20261216000001 20261224000001 20261224000002 20261224000003
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
@@ -80,7 +80,7 @@ uygulanmalı)". Formda ABD seçilse bile fikir TR olarak kaydedilir. (Canlıda u
 Mobil uygulama şimdilik değişmedi: bölge göndermez, açtığı fikirler `TR`. Raporlarda bölge satırı yoktur
 (bölge kaydı olmayan rapor TR / TRY sayılır).
 
-`20261224000002_organizations.sql` (additive; **henüz uygulanmadı**): pilot kurumlar, davetle kayıt, kurum
+`20261224000002_organizations.sql` (additive; canlıda uygulandı: 2026-12-24): pilot kurumlar, davetle kayıt, kurum
 kotası, kurum bazlı Claude. Akış ve env'ler: `docs/orgs.md`.
 - Tablolar: `organizations` (ad, `market_region` varsayılan `US`, aylık `monthly_scan_quota` / `monthly_deep_quota`
   / `monthly_doc_quota`, `monthly_budget_usd`, `claude_enabled` varsayılan false), `organization_members`
@@ -119,8 +119,15 @@ raporu `/reports/<id>`'de salt okunur açılır.
 Uygulanmadan önce **her şey bugünkü gibi çalışır**: üyelik okunamaz (log: "kurum tabloları yok; kurumsuz sayıldı
 (migration 20261224000002 uygulanmalı)"), herkes kurumsuz sayılır, günlük kota ve `SRA_CLAUDE_USER_IDS` aynen.
 Ancak web'de `SRA_OPEN_SIGNUP=1` değilse kayıt formu kapanır ve davet linkleri çalışmaz (tablo yok); migration
-uygulanana kadar web'de `SRA_OPEN_SIGNUP=1` tutun. **Uygulandıktan sonra**: `repair` listesine `20261224000002`
-ekleyin; açık kayıt istenirse hem `SRA_OPEN_SIGNUP=1` hem `update public.app_settings set open_signup = true;`.
+uygulanana kadar web'de `SRA_OPEN_SIGNUP=1` tutun. (Canlıda uygulandı; `repair` listesinde.) Açık kayıt
+istenirse hem `SRA_OPEN_SIGNUP=1` hem `update public.app_settings set open_signup = true;`.
+
+`20261224000003_org_service_grants.sql` (additive; SQL Editor ile **elle** uygulandı, `repair` listesinde): önceki
+migration'da unutulan `service_role` izinleri. `organizations`, `organization_members`, `invitations`: select,
+insert, update, delete; `app_settings`: select, update. Bunlar olmadan sunucu ve worker "permission denied for
+table organizations" hatası alır (`service_role` RLS'i atlar ama tablo GRANT'i yine gerekir).
+**Kural**: `public` şemasında açılan her tabloya migration'da açık `service_role` grant'i yazın;
+`web/src/lib/orgs/orgs.test.ts` bunu tüm migration'larda denetler.
 
 ## Roller ve anahtarlar
 

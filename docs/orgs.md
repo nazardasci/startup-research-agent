@@ -1,6 +1,7 @@
 # Kurumlar, davet ve kurum kotası
 
 Pilot kurumlar için kapalı (davetli) kullanım. Migration: `supabase/migrations/20261224000002_organizations.sql`
+ve `20261224000003_org_service_grants.sql` (service_role izinleri)
 (politika tablosu ve uygulanmadan önceki davranış: `docs/database.md`). Kurumsuz kullanıcılar ve bugünkü
 davranış değişmez.
 
