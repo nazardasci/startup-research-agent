@@ -281,23 +281,39 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
     );
   }
   if (id === "grants") {
-    if (!report.grants.length) return <Text style={s.note}>{t("noGrants")}</Text>;
+    // Eski duyurular (kod işaretler): tablo dışında tek kısa satır, puana girmez
+    const stale = report.stale_grants?.length ? (
+      <Text style={s.note}>
+        {`${t("staleGrants")}: ${report.stale_grants.map((g) => `${pdfText(g.program)} [${g.source_id}]`).join(", ")}`}
+      </Text>
+    ) : null;
+    if (!report.grants.length) {
+      return (
+        <View>
+          <Text style={s.note}>{t("noGrants")}</Text>
+          {stale}
+        </View>
+      );
+    }
     return (
-      <Table
-        columns={[
-          { label: t("table.program"), flex: 2 },
-          { label: t("table.amount"), flex: 1.2, numeric: true },
-          { label: t("table.deadline"), flex: 1.3 },
-        ]}
-        rows={report.grants.map((g) => [
-          named(g.program, g.url, g.source_id),
-          plain(g.amount, t("notStated")),
-          <View key="deadline">
-            {plain(g.deadline, t("notStated"))}
-            {!g.deadline_verified && <Text style={s.warn}>{t("verifyDate")}</Text>}
-          </View>,
-        ])}
-      />
+      <View>
+        <Table
+          columns={[
+            { label: t("table.program"), flex: 2 },
+            { label: t("table.amount"), flex: 1.2, numeric: true },
+            { label: t("table.deadline"), flex: 1.3 },
+          ]}
+          rows={report.grants.map((g) => [
+            named(g.program, g.url, g.source_id),
+            plain(g.amount, t("notStated")),
+            <View key="deadline">
+              {plain(g.deadline, t("notStated"))}
+              {!g.deadline_verified && <Text style={s.warn}>{t("verifyDate")}</Text>}
+            </View>,
+          ])}
+        />
+        {stale}
+      </View>
     );
   }
   if (id === "score") {

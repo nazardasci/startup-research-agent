@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AgentOutput, TableRow } from "@sra/shared";
 import {
+  SOURCE_KIND_LABEL,
+  SOURCE_TIER_PROMPT_RULE,
   applyCap,
   codeScore,
   competitionScore,
@@ -220,7 +222,7 @@ test("pazar üst sınırı: A/B kaynak yoksa en fazla 3; varsa yok", () => {
   const news = cap("market", 5, [marketOut("https://www.hurriyet.com.tr/x")]);
   assert.equal(news.score.value, 3);
   assert.equal(news.capped, true);
-  assert.equal(news.score.rationale, "Model gerekçesi. (üst sınır 3: pazar bulgularında resmî/araştırma kaynağı yok)");
+  assert.equal(news.score.rationale, "Model gerekçesi. (üst sınır 3: pazar bulgularında resmî/araştırma kaynağı yok; yalnızca haber ve şirket sitesi, blog, basın bülteni gibi resmî olmayan kaynaklar var)");
   assert.equal(cap("market", 5, [marketOut("https://data.tuik.gov.tr/x")]).score.value, 5);
   assert.equal(cap("market", 5, [marketOut("https://www.statista.com/x")]).score.value, 5);
   // Sınırın altındaki puan değişmez, not eklenmez
@@ -272,14 +274,47 @@ test("fixTierTerms: iç terim okunur adla; sıradan ifadeler değişmez (tr, en)
   assert.equal(tr("Pazar verisi tier A kaynaklardan geliyor."), "Pazar verisi resmî kaynaklardan geliyor.");
   assert.equal(tr("A/B kademesindeki kaynaklar büyüme diyor."), "Resmî ve araştırma kaynaklar büyüme diyor.");
   assert.equal(tr("Bu bilgi (tier C) bir habere dayanıyor."), "Bu bilgi (haber) bir habere dayanıyor.");
-  assert.equal(tr("Kaynak kademe D."), "Kaynak diğer kaynak.");
+  assert.equal(tr("Kaynak kademe D."), "Kaynak resmî olmayan kaynak (şirket siteleri, bloglar, basın bültenleri).");
   assert.equal(tr("Bu veri tier C haberlerinden geliyor."), "Bu veri haberlerinden geliyor.");
   assert.equal(en("Tier B reports agree."), "Reports agree.");
   assert.equal(en("Statista (tier B) puts it higher."), "Statista (research report) puts it higher.");
-  assert.equal(en("Tier-A sources and tier D sources differ."), "Official sources and other sources differ.");
+  assert.equal(
+    en("Tier-A sources and tier D sources differ."),
+    "Official sources and non-official sources (company sites, blogs, press releases) differ.",
+  );
   assert.equal(en("An A-tier source confirms it."), "An official source confirms it.");
   for (const text of ["This is a tier of the market.", "A tier system exists.", "A tier-1 supplier.", "Kademe kademe büyüme.", "B2B pazar kademeli büyüyor.", "Plan A ve B hazır."]) {
     assert.deepEqual(fixTierTerms(text, "en"), { text, changed: false }, text);
   }
   assert.equal(fixTierTerms("Datos de tier A.", "es").text, "Datos de fuente oficial.");
+});
+
+test("belirsiz 'other sources' / 'diğer kaynaklar' açık ifadeyle; C 'haber'; belirli kaynaklar değişmez", () => {
+  const tr = (t: string) => fixTierTerms(t, "tr").text;
+  const en = (t: string) => fixTierTerms(t, "en").text;
+  assert.equal(
+    en("Market numbers come only from news and other sources. Other sources also say so."),
+    "Market numbers come only from news and non-official sources (company sites, blogs, press releases). Non-official sources also say so.",
+  );
+  assert.equal(en("Another source says it is growing."), "A non-official source (company sites, blogs, press releases) says it is growing.");
+  assert.equal(
+    tr("Rakamlar sadece haber ve diğer kaynaklardan geliyor."),
+    "Rakamlar sadece haber ve resmî olmayan kaynaklardan (şirket siteleri, bloglar, basın bültenleri) geliyor.",
+  );
+  assert.equal(tr("Pazar verisi tier C kaynaklardan."), "Pazar verisi haber kaynaklardan.");
+  // Açıklama zaten varsa tekrar eklenmez; belirleyiciyle (belirli kaynaklar) dokunulmaz
+  for (const text of [
+    "Only non-official sources (company sites, blogs, press releases) were found.",
+    "The other sources agree; two other sources too.",
+  ]) {
+    assert.deepEqual(fixTierTerms(text, "en"), { text, changed: false }, text);
+  }
+  for (const text of ["Bu diğer kaynaklar ve iki diğer kaynak.", "Yalnızca şirket sitesi gibi resmî olmayan kaynaklar var."]) {
+    assert.deepEqual(fixTierTerms(text, "tr"), { text, changed: false }, text);
+  }
+  // Prompt kuralı: belirsiz ifade yasak, açık ifade verilir
+  assert.match(SOURCE_TIER_PROMPT_RULE, /non-official sources \(company sites, blogs, press releases\)/);
+  assert.match(SOURCE_TIER_PROMPT_RULE, /resmî olmayan kaynaklar \(şirket siteleri, bloglar, basın bültenleri\)/);
+  assert.equal(SOURCE_KIND_LABEL.en.D, "non-official source");
+  assert.equal(SOURCE_KIND_LABEL.tr.C, "haber");
 });

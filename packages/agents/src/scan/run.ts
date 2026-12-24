@@ -19,6 +19,7 @@ import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
 import type { MarketRegion } from "@sra/shared";
 import { regionPromptRule } from "../region.ts";
+import { isStaleGrant } from "../stale-grants.ts";
 import {
   applyCap,
   codeScore,
@@ -434,6 +435,20 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       // Etiketler: fit sadece izinli değerler; rolling sadece resmî kaynağın metni "yıl boyu açık" diyorsa
       if ("fit" in row) row.fit = parseEnum(row.fit, GRANT_FITS);
       if ("rolling" in row) row.rolling = parseFlag(row.rolling) === true && rollingInText(text);
+      // Eski duyuru (yıl > 2 yıl önce ya da kaynak "expired/archived/closed" diyor), tarih doğrulanmamış:
+      // fon puanına girmez, raporda ayrı satırda (stale-grants.ts)
+      const stale = isStaleGrant(
+        {
+          program: typeof row.program === "string" ? row.program : null,
+          url: typeof row.url === "string" ? row.url : null,
+          title: source.title,
+          snippet: source.snippet,
+          deadline_verified: row.deadline_verified,
+        },
+        today,
+      );
+      if (stale) row.stale = true;
+      else delete row.stale;
     }
     if (ctx.agent === "competitors" && "direct" in row) row.direct = parseFlag(row.direct);
     if (ctx.agent === "patents" && "relation" in row) row.relation = parseEnum(row.relation, PATENT_RELATIONS);

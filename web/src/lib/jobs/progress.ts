@@ -45,6 +45,16 @@ export type Runs = Partial<Record<AgentName, RunSnapshot>>;
 const TERMINAL: ReadonlySet<string> = new Set(["done", "partial", "failed"]);
 export const isTerminal = (status: string) => TERMINAL.has(status);
 
+/**
+ * Sayfanın sunucu verisi (başlık, sürüm geçmişi: puan, bant) yenilenmeli mi: iş bu ekran
+ * açıkken bitti (açılışta bitmemişti, şimdi done/partial/failed) ve henüz yenilenmedi.
+ * Bir kez true döner (refreshed işaretlenir): yenilemeden gelen yeni props döngü başlatmaz;
+ * açılışta zaten bitmiş iş için hiç yenilenmez.
+ */
+export function shouldRefreshPage(statusAtMount: string, status: string, refreshed: boolean): boolean {
+  return !refreshed && !isTerminal(statusAtMount) && isTerminal(status);
+}
+
 /** numeric sütunlar PostgREST'ten metin olarak gelebilir */
 const num = (value: unknown) => {
   const n = typeof value === "number" ? value : Number(value);
@@ -178,7 +188,8 @@ export function summaryLines(output: AgentOutput): string[] {
 function nameLines(output: AgentOutput): string[] {
   const rows = output.table ?? [];
   if (output.agent === "competitors") return unique(rows.map((r) => text(r.name)));
-  if (output.agent === "grants") return unique(rows.map((r) => text(r.program)));
+  // Eski duyurular (stale) ad listesinde yok; kartta ayrı satırda (staleGrantPrograms)
+  if (output.agent === "grants") return unique(rows.filter((r) => r.stale !== true).map((r) => text(r.program)));
   if (output.agent === "patents") {
     return unique(
       rows.map((r) => {
@@ -192,6 +203,12 @@ function nameLines(output: AgentOutput): string[] {
 }
 
 /** Kart özetinin çevrilecek satırları (bulgu cümleleri; özel adlar hariç) */
+/** Hibe ajanının eski / muhtemelen süresi dolmuş programları (kod işaretler; puana girmez) */
+export function staleGrantPrograms(output: AgentOutput): string[] {
+  if (output.agent !== "grants") return [];
+  return unique((output.table ?? []).filter((r) => r.stale === true).map((r) => text(r.program)));
+}
+
 export function translatableSummary(output: AgentOutput): string[] {
   return nameLines(output).length ? [] : summaryLines(output);
 }

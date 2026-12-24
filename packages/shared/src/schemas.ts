@@ -531,6 +531,8 @@ export const FullReportSchema = z
     sections: z.array(FullReportSectionSchema).min(1),
     competitors: z.array(FullCompetitorSchema),
     grants: z.array(FullGrantSchema),
+    /** Eski / muhtemelen süresi dolmuş duyurular (kod işaretler; tablo dışında, ayrı satırda; eski raporlarda yok) */
+    stale_grants: z.array(FullGrantSchema).optional(),
     patents: z.array(FullPatentSchema),
     scores: z.array(CriterionScoreSchema).length(CriterionSchema.options.length),
     source_check: SourceCheckSummarySchema,

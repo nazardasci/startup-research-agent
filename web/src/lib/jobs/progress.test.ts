@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AgentOutput } from "@sra/shared";
 import {
+  shouldRefreshPage,
   elapsedSeconds,
   mergeJob,
   mergeRuns,
@@ -151,4 +152,18 @@ test("ön rapor satırı: şemaya uyan içerik ve kodun puanı; bant puandan", a
   assert.equal(isReportPending(toJob(jobRow("running")), runs), true);
   assert.equal(isReportPending(toJob(jobRow("done")), runs), false);
   assert.equal(isReportPending(toJob(jobRow("running")), mergeRuns({}, [done("market")])), false);
+});
+
+test("iş ekran açıkken bitince sayfa bir kez yenilenir (tarama ve derin); döngü yok", () => {
+  for (const end of ["done", "partial", "failed"]) {
+    assert.equal(shouldRefreshPage("queued", end, false), true, end);
+    assert.equal(shouldRefreshPage("running", end, false), true, end);
+    // Yenileme sonrası yeni props / tekrar okuma: bir daha yenilenmez
+    assert.equal(shouldRefreshPage("running", end, true), false, end);
+    // Açılışta zaten bitmiş iş: yenileme yok (sunucu verisi zaten güncel)
+    assert.equal(shouldRefreshPage(end, end, false), false, end);
+  }
+  // İş sürerken yenileme yok
+  assert.equal(shouldRefreshPage("queued", "running", false), false);
+  assert.equal(shouldRefreshPage("running", "running", false), false);
 });

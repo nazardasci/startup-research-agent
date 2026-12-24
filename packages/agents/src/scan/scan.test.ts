@@ -474,7 +474,7 @@ test("provider_count: etiket ve bulguda sağlayıcı sayısı varsa kalır; reka
   const { output, errors } = await runScanAgent({ agent: "competitors", definition, locale: "tr" }, { model, search });
   assert.match(prompts[0], /provider_count: \\"true\\" ONLY if/);
   assert.deepEqual(output?.findings.map((f) => f.provider_count), [true, undefined]);
-  assert.equal(output?.findings[0].claim, "Türkiye'de 200+ hizmet firması ikinci el kitap satıyor (diğer kaynak)");
+  assert.equal(output?.findings[0].claim, "Türkiye'de 200+ hizmet firması ikinci el kitap satıyor (resmî olmayan kaynak: şirket siteleri, bloglar, basın bültenleri)");
   assert.equal(output?.score.value, 1);
   assert.match(output!.score.rationale, /Sağlayıcı sayısı kullanıldı/);
   assert.ok(errors.some((e) => /iç kaynak sınıfı terimi/.test(e)));

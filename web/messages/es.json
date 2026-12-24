@@ -337,7 +337,8 @@
       "openFullReport": "Abrir el informe detallado",
       "fullReportPending": "Los agentes terminaron; el agente principal está escribiendo el informe detallado…",
       "fullReportMissing": "No se pudo generar un informe detallado para esta investigación.",
-      "jobFailedDeep": "No se pudo completar la investigación a fondo."
+      "jobFailedDeep": "No se pudo completar la investigación a fondo.",
+      "staleGrants": "Convocatoria antigua, vigencia no verificada"
     },
     "report": {
       "title": "Informe preliminar",
@@ -533,6 +534,7 @@
     "verifyDate": "Fecha por comprobar",
     "noCompetitors": "Las fuentes no muestran competidores.",
     "noGrants": "Las fuentes no muestran ningún programa adecuado.",
+    "staleGrants": "Convocatoria antigua, vigencia no verificada",
     "noPatents": "Las fuentes no muestran patentes relacionadas.",
     "criterion": {
       "market": "Mercado",
@@ -711,7 +713,7 @@
     "A": "Oficial",
     "B": "Investigación",
     "C": "Noticias",
-    "D": "Otra",
+    "D": "Empresa/otra",
     "label": "Tipo de fuente: {tier}"
   },
   "MarketRegion": {
