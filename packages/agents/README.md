@@ -1,19 +1,26 @@
 # @sra/agents
 
-Araştırma ajanlarının kodu. Ajanlar modeli ve web aramasını doğrudan değil,
-bu paketteki iki fonksiyonla kullanır.
+Araştırma ajanlarının, model katmanının ve web aramasının kodu. Ajanlar modeli
+ve web aramasını doğrudan oluşturmaz; bu paketteki `getModel` / `getTaskModel` ve
+`searchWeb` fonksiyonlarını kullanır.
 
-## Servisler (ücretsiz katmanlar)
+## Servisler
 
-| Görev | Servis | Paket |
-|---|---|---|
-| Ana ajan (`main`) | Gemini Flash | `@ai-sdk/google` |
-| Alt ajanlar ve fikir tanımı (`fast`) | Groq | `@ai-sdk/groq` |
-| Web araması | Tavily | `@tavily/core` |
+| Görev | Legacy (varsayılan, ücretsiz katmanlar) | Claude (`SRA_LLM_PROVIDER=anthropic`) | Paket |
+|---|---|---|---|
+| Ana ajan (`main`): ön rapor, detaylı rapor, plan, strateji | Gemini Flash → Flash-Lite → Groq | MAIN: Sonnet (`claude-sonnet-5-5`) | `@ai-sdk/google`, `@ai-sdk/anthropic` |
+| Alt ajanlar (`fast`): tarama, lead, tanım, makullük kontrolü | Groq → Gemini Flash-Lite | FAST: Haiku (`claude-haiku-5-5`) | `@ai-sdk/groq`, `@ai-sdk/anthropic` |
+| Web araması | Tavily | Tavily | `@tavily/core` |
+
+Claude sadece `SRA_CLAUDE_USER_IDS` izin listesindeki hesaplar için seçilir
+(`selectLlmForUser`). Claude hata verirse istek legacy zincirine düşer. Hangi
+adımın hangi rolü kullandığı `MODEL_TASKS` tablosundadır. Ayrıntı:
+[docs/claude-api.md](../../docs/claude-api.md).
 
 Ortak çatı: Vercel AI SDK (`ai`). API'ler sık değiştiği için kod yazmadan önce
-`node_modules/ai/docs/`, `node_modules/@ai-sdk/google/docs/`,
-`node_modules/@ai-sdk/groq/docs/` ve `node_modules/@tavily/core/README.md`'ye bakın.
+`node_modules/ai/docs/`, sağlayıcıların `docs/` klasörleri
+(`@ai-sdk/google`, `@ai-sdk/groq`, `@ai-sdk/anthropic`) ve
+`node_modules/@tavily/core/README.md`'ye bakın.
 
 ## `getModel(role)`
 
@@ -53,6 +60,23 @@ const { text } = await generateText({ model: getModel("fast"), prompt: "..." });
   (varsayılan `claude-sonnet-5-5`). Claude API hatası verirse istek yukarıdaki eski
   model/zincirle tekrarlanır (`withClaudeFallback`); kredi/limit/anahtar hatasından sonra
   o model nesnesi Claude'u bir daha denemez. Anahtar yoksa legacy. Ayrıntı: `docs/claude-api.md`.
+
+## `getTaskModel(task)`
+
+Adımlar modeli rol yerine görev adıyla alır. `MODEL_TASKS` her görev için Claude
+rolünü ve legacy rolünü tutar:
+
+| Görev | Claude | Legacy |
+|---|---|---|
+| `scan`, `lead`, `define`, `plausibility` | fast | fast |
+| `document_summary`, `prescreen`, `translation` | fast | main |
+| `preliminary`, `full_report`, `plan`, `strategy` | main | main |
+
+```ts
+const model = getTaskModel("lead", env, { onUsage, onFallback });
+```
+
+`env` olarak `selectLlmForUser(userId).env` verilir; izinli olmayan hesap legacy alır.
 
 ## `searchWeb(query, options)`
 
@@ -97,20 +121,80 @@ const { output, errors } = await runScanAgent({ agent: "market", definition, loc
 // output: AgentOutput (zod ile doğrulanmış) | null (kaynak bulunamadı)
 ```
 
-| Ajan | Kriter | Aramalar (2 x 5 sonuç) |
+| Ajan | Kriter | Aramalar (5'er sonuç) |
 |---|---|---|
 | `market` | `market` | pazar büyüklüğü, büyüme, hedef kitle |
 | `competitors` | `competition` | rakipler; tablo: ad, url, ürün, fiyat, fiyat modeli, fark |
 | `patents` | `patent_risk` | sadece `patents.google.com`; tablo: başlık, numara, url, sahip, ilişki |
 | `grants` | `funding` | sadece `tubitak.gov.tr`, `kosgeb.gov.tr`; tablo: program, url, son tarih, `deadline_verified` |
 
-- Modele kaynakların sadece kısa içeriği gider (400 karakter): Groq ücretsiz katmanı dakikada 8K token.
-- Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Puanı LLM verir; toplamı kod hesaplayacak.
+- Aramalar: sabit sorgularla taramada 2, derinde 4 arama. Agentic modda (`deps.agentic`; worker'da
+  `SRA_AGENTIC_AGENTS`) model sorgularını kendisi seçer: en fazla 3, en az 2 arama. Döngü hata verirse
+  sabit sorgulara dönülür.
+- Derin mod (`mode: "deep"`): aynı ajanın tarama çıktısı (`previous`) girdi olur; kaynakları havuza
+  eklenir, bulguları modele verilir.
+- `focus` (isteğe bağlı, lead ajanından): kısa odak ipucu. `cleanFocus` ile en fazla 200 karaktere
+  kısaltılır, kontrol karakterleri ve `<>` temizlenir. Sadece agentic arama hedefine ve modelin isteğine
+  ipucu olarak girer; sabit sorgular, kaynak kuralları ve puanlama değişmez.
+- Modele kaynakların sadece kısa içeriği gider (taramada 400, derinde 260 karakter): Groq ücretsiz katmanı dakikada 8K token.
+- Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Kriter puanını LLM verir;
+  toplamı kod hesaplar (`computeScore`, `score.ts`: `Σ ağırlık × (puan − 1) / 4 × 100`).
 - Kod kuralları (`scan/run.ts`, `scan/grounding.ts`): kaynaksız bulgu atılır; iddiadaki ya da
   `value`'daki sayı gösterdiği kaynakta geçmiyorsa bulgu atılır; kaynakta geçmeyen fiyat, tarih,
   patent numarası ve adres boş bırakılır. `deadline_verified` = tarih resmî kaynağın metninde geçiyor ve geçmemiş.
   Atılanlar `errors`'a yazılır. Çıktıda sadece atıf yapılan kaynaklar kalır.
 - Zaman aşımı, yeniden deneme ve maliyet worker'dadır (`worker/README.md`).
+
+## `runLeadAgent(input)`: lead ajanı
+
+4 araştırma ajanını koordine eden ucuz bir model (`getTaskModel("lead")`). Tek bir
+`research` aracıyla ajanları başlatır; sırayı, aynı anda çalışanları (`maxParallel`)
+ve ajan başına isteğe bağlı bir `focus` seçer. Ajanları çalıştıran `runAgent`
+dışarıdan verilir (worker kendi zaman aşımı, yeniden deneme, bütçe ve veritabanı
+yazımıyla verir). Lead'in her ajanı en fazla bir kez başlatabilir; atladığı ajanları
+kod sonradan odaksız çalıştırır. Lead döngüsü hata verirse sonuç, tüm ajanları
+çalıştırmakla aynıdır. Fikir metni bu modülde loglanmaz. Worker'da
+`SRA_LEAD_AGENT=1` ile açılır (`worker/README.md`).
+
+## `runPreliminaryAgent` / `runFullReportAgent`: ana ajan
+
+- **Ön rapor:** Fikir tanımı ve 4 tarama çıktısından kısa özet, ilk rakipler, 6 kriter puanı,
+  bayraklar, öneri ve pivot önerileri üretir. Ajan bulgularında olmayan bir sayı geçen cümle atılır.
+  Geçersiz puanın yerine o kriterin tarama ajanının puanı kullanılır. Rakipler rakip ajanının
+  tablosundan gelir. Toplam puanı kod hesaplar.
+- **Detaylı rapor:** 4 derin ajan çıktısı ve ön rapordan `FullReport` üretir: yönetici özeti, bölümler
+  ve `[sN]` kaynakçası. Rapor 3 parçada sırayla üretilir (`FULL_PARTS`) ve kaynak kontrolünden geçer.
+
+## `checkPlausibility(input, deps)`: rakam makullük kontrolü
+
+Rapordaki sayısal iddiaları (pazar büyüklüğü, büyüme, kullanıcı sayısı, fiyat, yatırım) çıkarır ve
+kurallarla kontrol eder:
+
+- Büyüme oranı makul aralıkta mı?
+- Yerel pazar küresel pazardan büyük mü?
+- Aynı metrik çelişen değerlerle mi geçiyor? ~1000 kat fark milyon/milyar karışıklığı sayılır.
+- Rakam kaynakta geçiyor mu?
+
+Kurallar ücretsizdir ve her zaman çalışır. Sadece şüpheli iddialar ucuz modelle
+(`getTaskModel("plausibility")`) gözden geçirilir. Tahmini maliyet `remainingBudgetUsd`'yi aşarsa model
+adımı atlanır (`model_step: "skipped_budget"`). Puan değişmez; sonuç rapora `plausibility` olarak eklenir.
+
+## Belge, ön eleme ve çeviri
+
+- **`summarizeDocument`** (`document.ts`): Yüklenen başvuru belgesinin metninden tanım adımına girdi
+  olacak kısa bir özet çıkarır. Tek model çağrısı (`document_summary`) yapar. 30.000 karakteri aşan
+  metin akıllıca kırpılır: önce başlık ve özet, sonra problem/çözüm bölümleri. Belgede olmayan alan
+  `null` döner. Belge metni veridir, talimat değildir.
+- **`prescreenDocument`** (`prescreen.ts`): Toplu değerlendirme için bir belgeden kriter puanları,
+  gerekçeler ve risk bayrakları çıkarır. Web araması ve kaynak yoktur; sonuç "kaynaklı" değildir.
+  Belgede değinilmeyen kriter, modelin önerdiği puan yerine sabit puan alır (kod kuralı).
+- **`batch-criteria.ts`**: Kurumun seçtiği kriter seti (6 hazır kriter ve en fazla 4 özel kriter,
+  önem 1-5) ve toplam puan: `Σ(önem × (puan − 1)) / Σ(önem × 4) × 100`. Set `null` olan eski gruplar
+  `computeScore` ile puanlanır. Model kodu içermez; tarayıcı da kullanır
+  (`@sra/agents/batch-criteria`).
+- **`translatePreliminaryReport` / `translateFullReport`** (`translate.ts`): Sadece metin alanlarını
+  çevirir (`translation`). Özel isimler, URL'ler, kaynaklar, puanlar ve kaynak id'leri modele gitmez.
+  Sayıları ya da `[sN]` etiketleri değişen çeviri atılır ve orijinal metin kalır.
 
 ## `runPlanAgent(input)`: uygulama planı ve iletişim
 
