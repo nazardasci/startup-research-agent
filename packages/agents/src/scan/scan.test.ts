@@ -115,9 +115,12 @@ test("pazar: A sınıfı kaynak (tuik.gov.tr) varsa üst sınır yok; prompt'ta 
   });
   const { output } = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
   assert.equal(output?.score.value, 5);
-  assert.match(prompts[0], /\[m1\] \(tier A\)/);
-  assert.match(prompts[0], /\[m2\] \(tier C\)/);
-  assert.match(prompts[0], /use the A\/B number/);
+  assert.match(prompts[0], /\[m1\] \(official source\)/);
+  assert.match(prompts[0], /\[m2\] \(news\)/);
+  assert.match(prompts[0], /use the official\/research number first/);
+  assert.match(prompts[0], /never write \\"tier\\"/);
+  // Ölçüt metninde de iç terim yok
+  assert.doesNotMatch(prompts[0], /tier [A-D]/);
 });
 
 test("rakip tablosu: kaynakta olmayan fiyat ve adres boşaltılır", async () => {
@@ -381,7 +384,7 @@ test("kod hesaplı puan: rakip ajanında modelin puanı yok sayılır; direct et
   });
   const { output } = await runScanAgent({ agent: "competitors", definition, locale: "tr" }, { model, search });
   assert.equal(output?.score.value, 4, "2 doğrudan rakip -> 4 (modelin 1'i değil)");
-  assert.equal(output?.score.rationale, "2 doğrudan rakip bulundu → 4/5.");
+  assert.equal(output?.score.rationale, "2 doğrudan rakip bulundu; doğrudan rakip sayısı kullanıldı → 4/5.");
   assert.deepEqual(output?.score.source_ids, ["c1", "c2"]);
   assert.deepEqual(output?.table?.map((r) => r.direct), [true, true, false]);
   assert.match(prompts[0], /Do not return a score/);
@@ -409,4 +412,70 @@ test("hibe: rolling sadece kaynak metninde yıl boyu açık ifadesi varsa kabul 
   assert.deepEqual(output?.table?.map((r) => r.fit), ["direct", "general"]);
   assert.equal(output?.score.value, 4, "1 güvenilir (rolling) program -> 4");
   assert.deepEqual(output?.score.source_ids, ["g1"]);
+});
+
+test("patent: prompt 'same' tanımını, düşük ilişki kuralını ve 3 örneği içerir; gerekçesiz same 'similar' sayılır (ÖRNEK)", async () => {
+  const { search } = fakeSearch([
+    [
+      source("https://patents.google.com/patent/US1", "Drone for agriculture", "An unmanned aerial vehicle with a spray tank for agriculture."),
+      source("https://patents.google.com/patent/US2", "Method of dispatching spraying drones", "A method of booking drones to spray fields on demand."),
+      source("https://patents.google.com/patent/US3", "Battery pack", "A battery pack for 3 hours of flight."),
+    ],
+    [],
+  ]);
+  const prompts: string[] = [];
+  const base = mockModel({
+    findings: [{ claim: "Tarım dronları için patentler var", value: null, unit: null, source_ids: ["p1"] }],
+    rows: [
+      { title: "Drone for agriculture", patent_number: null, url: null, owner: null, relevance: "Donanım", relation: "similar", relation_reason: "Hizmetin kullandığı drone donanımını kapsıyor.", source_id: "p1" },
+      { title: "Method of dispatching spraying drones", patent_number: null, url: null, owner: null, relevance: "Yöntem", relation: "same", relation_reason: "Hizmetin rezervasyon ve ilaçlama yöntemini kapsıyor.", source_id: "p2" },
+      { title: "Battery pack", patent_number: null, url: null, owner: null, relevance: "Pil", relation: "same", relation_reason: "Pil 4500 mAh kapasiteli.", source_id: "p3" },
+    ],
+    confidence: "medium",
+  });
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      return base.doGenerate(options);
+    },
+  });
+  const { output } = await runScanAgent({ agent: "patents", definition, locale: "tr" }, { model, search });
+  assert.match(prompts[0], /\\"same\\" ONLY if the patent covers the solution the idea itself offers/);
+  assert.match(prompts[0], /If unsure, choose the lower relation/);
+  assert.match(prompts[0], /Drone for agriculture.*-> similar/);
+  assert.match(prompts[0], /relation_reason/);
+  // 3. satırın gerekçesindeki "4500" kaynakta yok -> gerekçe boşaltılır -> same sayılmaz
+  assert.equal(output?.table?.[2].relation_reason, null);
+  assert.equal(output?.table?.[1].relation_reason, "Hizmetin rezervasyon ve ilaçlama yöntemini kapsıyor.");
+  assert.equal(output?.score.value, 2, "1 gerekçeli same (p2) -> 2; gerekçesiz same similar sayıldı");
+  assert.deepEqual(output?.score.source_ids, ["p2"]);
+});
+
+test("provider_count: etiket ve bulguda sağlayıcı sayısı varsa kalır; rekabet 1; iç terim bulgu metninden temizlenir (ÖRNEK)", async () => {
+  const { search } = fakeSearch([
+    [source("https://example.com/sektor", "Sektör", "Türkiye'de 200+ hizmet firması ikinci el kitap satıyor. Pazar 12 milyar TL.")],
+    [],
+  ]);
+  const prompts: string[] = [];
+  const base = mockModel({
+    findings: [
+      { claim: "Türkiye'de 200+ hizmet firması ikinci el kitap satıyor (tier D kaynak)", value: 200, unit: "firma", source_ids: ["c1"], provider_count: "true" },
+      { claim: "Pazar 12 milyar TL", value: 12, unit: "milyar TL", source_ids: ["c1"], provider_count: "true" }, // sağlayıcı sayısı değil
+    ],
+    rows: [],
+    confidence: "medium",
+  });
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      return base.doGenerate(options);
+    },
+  });
+  const { output, errors } = await runScanAgent({ agent: "competitors", definition, locale: "tr" }, { model, search });
+  assert.match(prompts[0], /provider_count: \\"true\\" ONLY if/);
+  assert.deepEqual(output?.findings.map((f) => f.provider_count), [true, undefined]);
+  assert.equal(output?.findings[0].claim, "Türkiye'de 200+ hizmet firması ikinci el kitap satıyor (diğer kaynak)");
+  assert.equal(output?.score.value, 1);
+  assert.match(output!.score.rationale, /Sağlayıcı sayısı kullanıldı/);
+  assert.ok(errors.some((e) => /iç kaynak sınıfı terimi/.test(e)));
 });

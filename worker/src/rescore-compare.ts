@@ -7,7 +7,10 @@ import { loadAgentOutputs } from "./store.ts";
 // Sadece okur: son N tamamlanmış taramanın kayıtlı ajan çıktılarından kod hesaplı
 // kriterleri (rekabet, patent riski, fon, pazar üst sınırı) puanlama sürüm 2
 // kurallarıyla hesaplar ve eski/yeni tabloyu yazdırır. Model çağırmaz, veritabanına
-// yazmaz. Eski çıktılarda direct/relation/fit etiketi yoksa "etiket yok" yazar.
+// yazmaz. Eski çıktılarda direct/relation/fit etiketi yoksa "etiket yok", bulgularda
+// provider_count etiketi yoksa "provider_count yok" yazar. "dayanak" sütunu: rekabette doğrudan
+// rakip sayısı mı sağlayıcı sayısı mı (hangi ajanın bulgusu) kullanıldı; patentte gerekçeli
+// satır sayısı ve gerekçesiz olduğu için "similar" sayılan "same" satırları.
 //
 //   npm run rescore-compare --workspace=@sra/worker -- --limit 10
 //
@@ -42,7 +45,7 @@ if (error) {
   process.exit(1);
 }
 
-const lines: string[][] = [["iş", "kriter", "eski", "yeni", "fark", "not"]];
+const lines: string[][] = [["iş", "kriter", "eski", "yeni", "fark", "dayanak", "not"]];
 let changed = 0;
 let total = 0;
 for (const job of jobs ?? []) {
@@ -59,6 +62,7 @@ for (const job of jobs ?? []) {
       row.old === null ? "-" : String(row.old),
       row.new === null ? "-" : String(row.new),
       diff === null ? "-" : diff > 0 ? `+${diff}` : String(diff),
+      row.basis,
       row.note,
     ]);
   }

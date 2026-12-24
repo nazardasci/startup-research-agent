@@ -81,7 +81,9 @@ npm run rescore-compare --workspace=@sra/worker -- --limit 10
 
 Bu betikler her zaman legacy model kullanır (işin sahibine göre seçim yapılmaz). `rescore-compare` hiç model
 çağırmaz ve veritabanına yazmaz: rekabet, patent riski, fon ve pazar üst sınırını yeni kurallarla hesaplar
-(`docs/scoring.md`); etiketi olmayan eski çıktılarda "etiket yok" yazar.
+(`docs/scoring.md`); etiketi olmayan eski çıktılarda "etiket yok" (bulgularda `provider_count` yoksa
+"provider_count yok") yazar. "dayanak" sütunu rekabette doğrudan rakip mi sağlayıcı sayısı mı kullanıldığını,
+patentte gerekçeli satırları gösterir.
 
 `reports.score_breakdown` alanına puanlama sürümü (`scoring_version: 2`) ve kullanılan ağırlıklar (`weights`) da yazılır.
 

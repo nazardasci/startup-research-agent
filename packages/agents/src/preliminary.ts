@@ -27,7 +27,9 @@ import {
   rubricGuide,
   RUBRIC_MESSAGES,
   SOURCE_TIER_PROMPT_RULE,
-  tierOf,
+  fixTierTerms,
+  sourceKindOf,
+  TIER_FIX_MESSAGES,
 } from "./rubric.ts";
 import { computeScore, currentScoring, SCORE_CRITERIA, type ScoreResult } from "./score.ts";
 
@@ -230,7 +232,7 @@ export function agentBlock(output: AgentOutput): string {
   }
   lines.push(
     "Sources:",
-    ...output.sources.map((s) => `- [${s.id}] (tier ${tierOf(s.url)}) ${oneLine(s.title, SOURCE_TITLE_CHARS)} (${host(s.url)})`),
+    ...output.sources.map((s) => `- [${s.id}] (${sourceKindOf(s.url)}) ${oneLine(s.title, SOURCE_TITLE_CHARS)} (${host(s.url)})`),
   );
   return lines.join("\n");
 }
@@ -295,12 +297,16 @@ export function interpretPreliminaryOutput(
   // Doğrulanmamış son başvuru tarihi: "açık" diyen cümle düzeltilir
   const grants = grantDeadlines(ctx.outputs);
   let deadlineFixed = 0;
+  let tierFixed = 0;
   const wording = (text: string) => {
     const out: string[] = [];
     for (const sentence of sentencesOf(text)) {
       const fixed = fixDeadlineSentence(sentence, grants, ctx.locale);
       if (fixed) deadlineFixed++;
-      const next = fixed ?? sentence;
+      // İç terim ("tier A") okunur adla
+      const plain = fixTierTerms(fixed ?? sentence, ctx.locale);
+      if (plain.changed) tierFixed++;
+      const next = plain.text;
       if (out.at(-1) !== next) out.push(next);
     }
     return out.join(" ");
@@ -324,7 +330,9 @@ export function interpretPreliminaryOutput(
     if (isCodeCriterion(criterion)) {
       const agentOutput = ctx.outputs.find((o) => o.agent === AGENT_FOR_CRITERION[criterion]);
       if (agentOutput) {
-        const computed = codeScore(criterion, agentOutput, ctx.locale);
+        // Rekabet: pazar ajanının sağlayıcı sayısı bulguları da sayılır
+        const others = ctx.outputs.filter((o) => o.agent !== agentOutput.agent);
+        const computed = codeScore(criterion, agentOutput, ctx.locale, others);
         if (computed.unverified) codeFlags.add("competitors_unverified");
         scores.push({ criterion, value: computed.value, rationale: computed.rationale, source_ids: computed.source_ids });
         continue;
@@ -392,6 +400,7 @@ export function interpretPreliminaryOutput(
 
   if (dropped) errors.push(msg.droppedSentences(dropped));
   if (deadlineFixed) errors.push(DEADLINE_FIX_MESSAGES[ctx.locale](deadlineFixed));
+  if (tierFixed) errors.push(TIER_FIX_MESSAGES[ctx.locale](tierFixed));
 
   // Raporda sadece atıf yapılan kaynaklar kalır
   const cited = new Set([...scores.flatMap((s) => s.source_ids), ...competitors.map((c) => c.source_id)]);

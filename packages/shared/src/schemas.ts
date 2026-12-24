@@ -68,6 +68,8 @@ export const FindingSchema = z.object({
   value: z.number().optional(),
   unit: text().optional(),
   source_ids: z.array(text()).min(1),
+  /** Bulgu hedef pazarda aynı hizmeti veren sağlayıcıların sayısını veriyor (rekabet sayımı; docs/scoring.md) */
+  provider_count: z.literal(true).optional(),
 });
 
 // ---------- Puanlama ----------

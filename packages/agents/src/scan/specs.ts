@@ -56,6 +56,18 @@ function query(...parts: (string | undefined)[]): string {
 const en = (d: IdeaDefinition, from: number, count: number) => d.keywords_en.slice(from, from + count).join(" ");
 const tr = (d: IdeaDefinition, from: number, count: number) => d.keywords_tr.slice(from, from + count).join(" ");
 
+// Patent ilişkisi (docs/scoring.md): "same" sadece fikrin SUNDUĞU çözümün kendisi. Kod gerekçesiz
+// "same"i "similar" sayar (rubric.ts patentRelationOf).
+const PATENT_RELATION_FIELD =
+  '"same" ONLY if the patent covers the solution the idea itself offers (the service\'s method or business model, or the product\'s main function); ' +
+  '"similar" if it covers a related solution, or a ready-made device or hardware the idea only uses; "loose" if it is only general technology in the same field';
+
+const PATENT_RELATION_GUIDE =
+  "Patent relation labels: decide from what the idea OFFERS, not from the tools it uses. If unsure, choose the lower relation (similar instead of same, loose instead of similar). " +
+  "Examples: (1) idea = a drone crop-spraying SERVICE, patent = \"Drone for agriculture\" (the drone hardware) -> similar, because the service only uses a drone; " +
+  "(2) idea = a drone crop-spraying SERVICE, patent = a method of booking and dispatching drones to spray farmers' fields on demand -> same; " +
+  "(3) idea = an online tutoring marketplace, patent = a video compression method for streaming -> loose. Write relation_reason for every row.";
+
 export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
   market: {
     agent: "market",
@@ -133,7 +145,8 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
     queries: (d) => [query(en(d, 0, 3)), query(en(d, 2, 2) || en(d, 0, 1), "system method")],
     task:
       "List patents that look related to the idea's solution and explain the overlap. Add findings about how crowded the patent space is. " +
-      "Do not give legal advice; describe only what the sources show.",
+      "Do not give legal advice; describe only what the sources show. " +
+      PATENT_RELATION_GUIDE,
     scoreGuide: rubricGuide("patent_risk"),
     rowFields: {
       title: "patent title",
@@ -141,7 +154,8 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       url: "patent page url",
       owner: "assignee or inventor, or null",
       relevance: "how it relates to the idea",
-      relation: '"same" (covers the same solution), "similar" (a similar solution) or "loose" (only loosely related)',
+      relation: PATENT_RELATION_FIELD,
+        relation_reason: "one sentence: why this relation (what the patent covers vs. what the idea offers)",
     },
     deep: {
       queries: (d) => [
@@ -153,14 +167,16 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       task:
         "List patents that look related to the idea's solution and explain the overlap. Add findings about how crowded the " +
         "patent space is, which owners hold related patents and what the idea should avoid. " +
-        "Do not give legal advice; describe only what the sources show.",
+        "Do not give legal advice; describe only what the sources show. " +
+        PATENT_RELATION_GUIDE,
       rowFields: {
         title: "patent title",
         patent_number: "publication number as written in the source (e.g. US1234567B2), or null",
         url: "patent page url",
         owner: "assignee or inventor, or null",
         relevance: "how it relates to the idea",
-        relation: '"same" (covers the same solution), "similar" (a similar solution) or "loose" (only loosely related)',
+        relation: PATENT_RELATION_FIELD,
+        relation_reason: "one sentence: why this relation (what the patent covers vs. what the idea offers)",
       },
     },
   },

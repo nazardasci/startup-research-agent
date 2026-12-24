@@ -34,6 +34,15 @@ test("rescoreJob: eski/yeni; etiketsiz eski çıktıda 'etiket yok'; pazar üst 
   assert.match(by.patent_risk.note, /^etiket yok/);
   assert.deepEqual([by.funding.old, by.funding.new, by.funding.note], [null, null, "ajan sonucu yok"]);
   assert.deepEqual([by.market.old, by.market.new], [5, 3]);
+  assert.equal(by.competition.basis, "doğrudan rakip 7");
+  assert.match(by.competition.note, /provider_count yok/);
+  assert.match(by.patent_risk.basis, /gerekçeli 0/);
+  // Pazar bulgusunda provider_count'lu "200+ firma": rekabet sağlayıcı sayısından -> 1
+  const market = { ...outputs[0], findings: [{ claim: "200+ firma bu hizmeti veriyor", value: 200, source_ids: ["s1"], provider_count: true as const }] };
+  const withProviders = rescoreJob([market, ...outputs.slice(1)], null).find((r) => r.criterion === "competition")!;
+  assert.equal(withProviders.new, 1);
+  assert.equal(withProviders.basis, "sağlayıcı sayısı 200 (pazar bulgusu)");
+  assert.doesNotMatch(withProviders.note, /provider_count yok/);
   // Ön raporun puanı varsa "eski" odur
   const report: CriterionScore[] = [{ criterion: "competition", value: 3, rationale: "örnek", source_ids: ["s1"] }];
   assert.equal(rescoreJob(outputs, report).find((r) => r.criterion === "competition")?.old, 3);
