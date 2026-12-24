@@ -44,6 +44,11 @@ export type JobContext = { definition: unknown; locale: string; region?: MarketR
 
 /** Hedef pazar bölgesi migration'ı (ideas.market_region, evaluation_batches.market_region) */
 export const MARKET_REGION_MIGRATION = "20261224000001";
+export const ORGS_MIGRATION = "20261224000002";
+
+/** Tablo / ilişki yok (kurum migration'ı uygulanmamış) */
+export const isMissingTable = (error: { code?: string | null } | null | undefined) =>
+  ["42P01", "PGRST200", "PGRST205", "42703"].includes(error?.code ?? "");
 
 /** PostgREST / Postgres "sütun yok" hatası */
 export const isMissingColumn = (error: { code?: string } | null | undefined) =>
@@ -97,6 +102,11 @@ export interface JobStore {
   loadJobContext(job: JobRow): Promise<JobContext>;
   /** İşin sahibi (ideas.user_id): Claude izin listesi için. Yoksa sahip bilinmez (legacy). */
   loadJobOwner?(job: JobRow): Promise<string | null>;
+  /**
+   * Kullanıcının kurumu Claude'a izinli mi (organizations.claude_enabled). Kurumsuzsa ya da
+   * tablolar yoksa (migration 20261224000002 uygulanmamış) false.
+   */
+  loadOwnerOrgClaude?(userId: string): Promise<boolean>;
   initAgentRuns(jobId: string, agents: readonly AgentName[]): Promise<void>;
   updateAgentRun(jobId: string, agent: AgentName, patch: AgentRunPatch): Promise<void>;
   saveSources(jobId: string, sources: Source[]): Promise<void>;
@@ -157,6 +167,24 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
       check(error, "iş sahibi okunamadı");
       const idea = data?.ideas as unknown as { user_id: string } | null;
       return idea?.user_id ?? null;
+    },
+
+    async loadOwnerOrgClaude(userId) {
+      const { data, error } = await db
+        .from("organization_members")
+        .select("organizations ( claude_enabled )")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) {
+        if (isMissingTable(error)) {
+          log.warn(`kurum tabloları yok; kurumsuz sayıldı (migration ${ORGS_MIGRATION} uygulanmalı)`);
+          return false;
+        }
+        check(error, "kurum okunamadı");
+      }
+      const org = (data as { organizations?: { claude_enabled?: boolean } | { claude_enabled?: boolean }[] | null } | null)?.organizations;
+      const row = Array.isArray(org) ? org[0] : org;
+      return row?.claude_enabled === true;
     },
 
     async loadJobContext(job) {

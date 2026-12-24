@@ -80,6 +80,48 @@ uygulanmalı)". Formda ABD seçilse bile fikir TR olarak kaydedilir. (Canlıda u
 Mobil uygulama şimdilik değişmedi: bölge göndermez, açtığı fikirler `TR`. Raporlarda bölge satırı yoktur
 (bölge kaydı olmayan rapor TR / TRY sayılır).
 
+`20261224000002_organizations.sql` (additive; **henüz uygulanmadı**): pilot kurumlar, davetle kayıt, kurum
+kotası, kurum bazlı Claude. Akış ve env'ler: `docs/orgs.md`.
+- Tablolar: `organizations` (ad, `market_region` varsayılan `US`, aylık `monthly_scan_quota` / `monthly_deep_quota`
+  / `monthly_doc_quota`, `monthly_budget_usd`, `claude_enabled` varsayılan false), `organization_members`
+  (`org_id`, `user_id`, `role` owner\|member; **bir kullanıcı en fazla bir kurumda**: `unique (user_id)`),
+  `invitations` (e-posta, rol, `token_hash` = sha256 hex, `expires_at` 7 gün, `claimed_at`, `accepted_at`,
+  `revoked_at`, `created_by`; token düz saklanmaz), `app_settings` (tek satır, `open_signup` varsayılan false).
+- `ideas.org_id` ve `evaluation_batches.org_id` (null olabilir): açılışta trigger sahibin kurumunu yazar
+  (istemcinin gönderdiği değer yok sayılır, başka kurumun kotası kullanılamaz); sonra değişmez (23514).
+  Mevcut satırlar null kalır (kurumsuz, bugünkü gibi sadece sahibine görünür).
+- `public.my_org_id()` (security definer): oturumdaki kullanıcının kurumu; politikalarda kullanılır.
+- **Kayıt kapısı**: `auth.users` üzerinde `before insert` trigger'ı (`public.signup_gate()`). `open_signup`
+  true değilse yeni hesap sadece, bu e-postaya ait geçerli (kullanılmamış, iptal edilmemiş, süresi geçmemiş) ve
+  web sunucusunun son 15 dakikada ayırdığı (`claimed_at`) bir davet varsa açılır. Mobil ve doğrudan Supabase
+  kaydı bu yüzden reddedilir ("Database error saving new user"). Mevcut hesapların girişi etkilenmez.
+  Dashboard'dan elle kullanıcı eklemek de bu kapıya takılır (önce davet oluşturun ya da geçici olarak
+  `open_signup` açın).
+
+Politika tablosu (eklenenler; mevcut "kendi ..." politikaları değişmedi, yeni politikalar onlara **OR** ile eklenir):
+
+| Tablo | authenticated okur | authenticated yazar | Not |
+|---|---|---|---|
+| `organizations` | sadece kendi kurumu (`id = my_org_id()`) | yok | yazma: service role (yönetim) |
+| `organization_members` | sadece kendi üyelik satırı | yok | diğer üyeleri yönetim sayfası (service role) gösterir |
+| `invitations` | yok (`revoke all`) | yok | sadece service role |
+| `app_settings` | yok (`revoke all`) | yok | sadece service role / SQL Editor |
+| `ideas` | kendi + kurumunun (`org_id = my_org_id()`) | sadece kendi (değişmedi) | `org_id` null: sadece sahibi |
+| `evaluation_batches` | kendi + kurumunun | sadece kendi (değişmedi) | |
+| `idea_versions`, `jobs`, `agent_runs`, `sources`, `reports` | kendi + kurumunun fikirlerine bağlı olanlar | değişmedi | |
+
+Kurum üyesi başka kurumun kaydını göremez (politika kullanıcının kendi `my_org_id()`'sine bağlı; kurumsuz
+kullanıcıda null, hiçbir satırla eşleşmez). Uygulama tarafında "kendi" listeleri (fikirler, raporlar, Ayarlar
+sayaçları, dışa aktarma, mobil listeler) artık açıkça `user_id` ile süzülür; karar ve grup yazma uçları sahibi
+kontrol eder (başkasınınkine 404). Kurum grubunun başkasına ait fikri `/ideas/<id>`'de açılmaz (karar ekranı);
+raporu `/reports/<id>`'de salt okunur açılır.
+
+Uygulanmadan önce **her şey bugünkü gibi çalışır**: üyelik okunamaz (log: "kurum tabloları yok; kurumsuz sayıldı
+(migration 20261224000002 uygulanmalı)"), herkes kurumsuz sayılır, günlük kota ve `SRA_CLAUDE_USER_IDS` aynen.
+Ancak web'de `SRA_OPEN_SIGNUP=1` değilse kayıt formu kapanır ve davet linkleri çalışmaz (tablo yok); migration
+uygulanana kadar web'de `SRA_OPEN_SIGNUP=1` tutun. **Uygulandıktan sonra**: `repair` listesine `20261224000002`
+ekleyin; açık kayıt istenirse hem `SRA_OPEN_SIGNUP=1` hem `update public.app_settings set open_signup = true;`.
+
 ## Roller ve anahtarlar
 
 | Rol | Kim | Erişim |
@@ -207,13 +249,16 @@ yapar (`checkDailyQuota`). Yeni tablo yok; sayım `jobs` + `idea_versions` → `
 |---|---|---|
 | `SRA_DAILY_SCAN_LIMIT` | 3 | kullanıcının `scan` işleri (ön tarama, iyileştirme, yeniden tarama) |
 | `SRA_DAILY_DEEP_LIMIT` | 1 | kullanıcının `deep` işleri |
-| `SRA_GLOBAL_DAILY_JOB_LIMIT` | 30 | tüm kullanıcıların işleri |
+| `SRA_GLOBAL_DAILY_JOBS` (eski ad `SRA_GLOBAL_DAILY_JOB_LIMIT`) | 30 | tüm kullanıcıların işleri |
 | `SRA_QUOTA_BYPASS_USER_IDS` | boş | virgülle ayrılmış user id'ler: hiçbir sınıra takılmaz |
 
 - Gün Europe/Istanbul gece yarısında başlar. `status = 'failed'` işler sayılmaz.
 - Doluysa `429`: `{ error: "dailyLimit" | "dailyDeepLimit", used, limit }` ya da `{ error: "globalLimit" }`.
 - Kalan hak: `GET /api/quota` (çerez ya da Bearer) → `{ scan, deep: { used, limit, remaining }, unlimited, systemBusy, resetsAt }`.
 - Kontrol ile ekleme arasında kilit yok: aynı anda gelen iki istek sınırı en fazla birkaç iş aşabilir.
+- **Kurum üyesi**: kişisel günlük sınır yerine kurumun **aylık** (UTC ay) kotası ve bütçesi (`docs/orgs.md`);
+  hata `{ error: "orgMonthlyLimit" | "orgMonthlyDeepLimit", used, limit }` ya da `{ error: "orgBudget" }`.
+  Global sınır ve `SRA_QUOTA_BYPASS_USER_IDS` aynen. `GET /api/quota` kurum üyesine `org` alanını da döner.
 
 ### Belge özeti sınırı
 

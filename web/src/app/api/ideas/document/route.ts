@@ -78,7 +78,7 @@ export async function POST(request: Request) {
   // Claude (sadece izinli hesaplar) seçiliyse FAST (Haiku); legacy'de ana zincir (MODEL_TASKS)
   const model = getTaskModel(
     "document_summary",
-    modelEnvForUser(userId, "document"),
+    await modelEnvForUser(userId, "document"),
     {
       onFallback: (e, from, to) =>
         console.warn("[document] model yedeğe geçti", JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),

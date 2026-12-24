@@ -23,6 +23,10 @@ export const BATCH_ERRORS = [
   "alreadyScanned",
   "globalLimit",
   "scanFailed",
+  /** Kurumun aylık tarama kotası ya da bütçesi doldu */
+  "orgLimit",
+  /** Kurumun aylık toplu belge kotası doldu */
+  "orgDocLimit",
 ] as const;
 export type BatchError = (typeof BATCH_ERRORS)[number];
 

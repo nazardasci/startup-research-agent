@@ -44,14 +44,15 @@ async function postJson<T>(url: string, init: RequestInit): Promise<T | { status
 
 type Existing = { id: string; name: string; count: number; criteria: BatchCriteriaSet | null };
 
-export default function BatchUpload({ existing }: { existing: Existing | null }) {
+/** defaultRegion: kurum üyesinde kurumun pazar bölgesi */
+export default function BatchUpload({ existing, defaultRegion = DEFAULT_FORM_REGION }: { existing: Existing | null; defaultRegion?: MarketRegion }) {
   const t = useTranslations("Batches");
   const locale = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [criteria, setCriteria] = useState<CriteriaDraft>(initialCriteriaDraft);
   // Grubun hedef pazar bölgesi: grup açılırken gönderilir, sonra değişmez
-  const [region, setRegion] = useState<MarketRegion>(DEFAULT_FORM_REGION);
+  const [region, setRegion] = useState<MarketRegion>(defaultRegion);
   const [items, setItems] = useState<Item[]>([]);
   const [batchId, setBatchId] = useState<string | null>(existing?.id ?? null);
   const [running, setRunning] = useState(false);

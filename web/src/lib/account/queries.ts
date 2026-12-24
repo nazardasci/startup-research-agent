@@ -42,8 +42,12 @@ export async function fetchAccountOverview(supabase: SupabaseClient, userId: str
   // Günlük kalan hak burada değil: limitler sunucu env'inde (web: getQuotaStatus, mobil: GET /api/quota)
   const [profile, ideas, reports] = await Promise.all([
     supabase.from("profiles").select("name, ui_language, report_language, created_at").eq("id", userId).single(),
-    supabase.from("ideas").select("id", { count: "exact", head: true }),
-    supabase.from("reports").select("id", { count: "exact", head: true }),
+    // Sadece kendi kayıtları (kurum üyesi kurumun kayıtlarını da OKUYABİLİR; sayıma girmez)
+    supabase.from("ideas").select("id", { count: "exact", head: true }).eq("user_id", userId),
+    supabase
+      .from("reports")
+      .select("id, idea_versions!inner ( ideas!inner ( user_id ) )", { count: "exact", head: true })
+      .eq("idea_versions.ideas.user_id", userId),
   ]);
   fail(profile.error, "Profil okunamadı");
   fail(ideas.error, "Fikirler sayılamadı");
@@ -145,6 +149,8 @@ export async function fetchAccountExport(supabase: SupabaseClient, user: { id: s
           "idea_versions ( id, version_no, definition, approved_at, created_at, reports ( id, kind, score, content, created_at ) ), " +
           "decisions ( report_id, choice, note, created_at )",
       )
+      // Sadece kendi fikirleri (kurumun diğer üyelerinin fikirleri dışa aktarılmaz)
+      .eq("user_id", user.id)
       .order("created_at"),
     supabase.from("report_shares").select("id, report_id, created_at, expires_at, revoked_at, view_count").order("created_at"),
   ]);

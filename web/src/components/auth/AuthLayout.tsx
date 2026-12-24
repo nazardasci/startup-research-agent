@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 import Brand from "@/components/Brand";
-import LocaleSwitcher from "@/components/LocaleSwitcher";
+import LocaleSwitcherSlot from "@/components/LocaleSwitcherSlot";
 import SampleReport from "@/components/SampleReport";
 
 // Giriş / kayıt / hata sayfalarının düzeni:
@@ -22,7 +22,7 @@ export default function AuthLayout({
       <main className="flex flex-col px-5 py-6 sm:px-10 lg:px-16">
         <div className="flex items-center justify-between gap-4">
           <Brand />
-          <LocaleSwitcher />
+          <LocaleSwitcherSlot />
         </div>
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">

@@ -25,11 +25,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const BodySchema = z.object({ ideaIds: z.array(z.uuid()).max(50), locale: JobLocaleSchema });
 
+/** Kota reddi -> grup hatası: global sınır, kurum kotası / bütçesi, diğerleri tarama hatası */
+function batchQuotaError(error: string): "globalLimit" | "orgLimit" | "scanFailed" {
+  if (error === "globalLimit") return "globalLimit";
+  return error.startsWith("org") ? "orgLimit" : "scanFailed";
+}
+
 export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id]/scan">) {
   const auth = await authorizeBatchRequest(request);
   if (auth instanceof Response) return auth;
   const { id: batchId } = await ctx.params;
-  const batch = await loadOwnBatch(auth.supabase, batchId);
+  const batch = await loadOwnBatch(auth.supabase, batchId, auth.userId);
   if (batch instanceof Response) return batch;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
@@ -48,11 +54,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
       skipUserQuota: true,
       jobCount: candidates.length,
     });
-    if (!quota.ok) return quota.error === "globalLimit" ? batchFail("globalLimit") : batchFail("scanFailed");
+    if (!quota.ok) return batchFail(batchQuotaError(quota.error));
 
     const admin = createAdminClient();
     const approvedAt = new Date().toISOString();
-    let failure: "globalLimit" | "scanFailed" | null = null;
+    let failure: "globalLimit" | "orgLimit" | "scanFailed" | null = null;
     for (const candidate of candidates) {
       const [{ error: approveError }, { error: jobError, denied }] = await Promise.all([
         admin.from("idea_versions").update({ approved_at: approvedAt }).eq("id", candidate.versionId),
@@ -66,7 +72,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
       ]);
       if (approveError || jobError) {
         // Ön kontrolden sonra başka kullanıcıların işleriyle global sınır dolduysa
-        failure = denied?.error === "globalLimit" ? "globalLimit" : "scanFailed";
+        failure = denied ? batchQuotaError(denied.error) : "scanFailed";
         break;
       }
     }

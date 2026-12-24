@@ -94,7 +94,8 @@
       "loginLink": "Giriş yap",
       "checkEmailTitle": "E-postanı kontrol et",
       "checkEmail": "{email} adresine bir onay bağlantısı gönderdik. Hesabını etkinleştirmek için bağlantıya tıkla.",
-      "description": "Hesabını oluştur, ilk fikrini yazmaya başla."
+      "description": "Hesabını oluştur, ilk fikrini yazmaya başla.",
+      "closed": "Kayıt şu an sadece davetle açık. Kurumundan aldığın davet linkiyle kayıt olabilirsin."
     },
     "confirmError": {
       "title": "Bağlantı geçersiz",
@@ -114,7 +115,12 @@
       "weakPassword": "Şifre çok zayıf. Daha uzun veya karmaşık bir şifre seç.",
       "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
       "unknown": "Bir şeyler ters gitti. Lütfen tekrar dene.",
-      "samePassword": "Yeni şifre mevcut şifreyle aynı olamaz."
+      "samePassword": "Yeni şifre mevcut şifreyle aynı olamaz.",
+      "signupClosed": "Kayıt sadece davetle yapılabilir. Yöneticinden davet linki iste.",
+      "inviteInvalid": "Davet linki geçersiz, süresi dolmuş ya da kullanılmış.",
+      "inviteEmailMismatch": "E-posta adresi davetteki adresle aynı olmalı.",
+      "inviteEmailExists": "Bu e-postayla zaten bir hesap var. Giriş yapıp davet linkini tekrar aç.",
+      "alreadyMember": "Bu hesap zaten bir kuruma üye."
     }
   },
   "Nav": {
@@ -122,7 +128,8 @@
     "ideas": "Fikirler",
     "reports": "Raporlar",
     "settings": "Ayarlar",
-    "batches": "Toplu değerlendirme"
+    "batches": "Toplu değerlendirme",
+    "admin": "Yönetim"
   },
   "Dashboard": {
     "greeting": "İyi günler, {name}",
@@ -200,7 +207,9 @@
       "invalidDefinition": "Zorunlu alanların hepsini doldur; anahtar kelimelerden en az birer tane gerekli.",
       "dailyLimit": "Bugünkü tarama hakkın doldu ({used}/{limit}). Yarın 00:00'da yenilenir.",
       "globalLimit": "Sistem bugün yoğun, yarın tekrar dene.",
-      "createFailed": "Fikrin kaydedilemedi. Tekrar dene."
+      "createFailed": "Fikrin kaydedilemedi. Tekrar dene.",
+      "orgMonthlyLimit": "Kurumunun bu ayki tarama hakkı doldu ({used}/{limit}). Ayın 1'inde yenilenir.",
+      "orgBudget": "Kurumunun bu ayki bütçesi doldu; yeni araştırma başlatılamıyor. Yöneticine haber ver."
     }
   },
   "IdeaDocument": {
@@ -400,7 +409,10 @@
         "improveFailed": "Değişikliğe göre yeni tanım çıkaramadık. Başka bir ifadeyle tekrar dene.",
         "failed": "Kararın kaydedilemedi. Tekrar dene.",
         "noChange": "Bu değişiklik tanımı değiştirmedi, tur harcanmadı. Daha somut bir değişiklik yaz.",
-        "scanRunning": "Bu sürüm için bir tarama zaten sürüyor. Sayfayı yenile."
+        "scanRunning": "Bu sürüm için bir tarama zaten sürüyor. Sayfayı yenile.",
+        "orgMonthlyLimit": "Kurumunun bu ayki tarama hakkı doldu ({used}/{limit}). Ayın 1'inde yenilenir.",
+        "orgMonthlyDeepLimit": "Kurumunun bu ayki derin araştırma hakkı doldu ({used}/{limit}). Ayın 1'inde yenilenir.",
+        "orgBudget": "Kurumunun bu ayki bütçesi doldu; yeni araştırma başlatılamıyor. Yöneticine haber ver."
       },
       "acceptedReadyTitle": "Bu fikri kabul ettin.",
       "acceptedReadyBody": "Detaylı rapor hazır; yukarıdaki butonla açabilirsin.",
@@ -730,7 +742,9 @@
       "resets": "Yenilenme: {time}",
       "resetsNote": "Haklar her gün gece yarısı (Türkiye saati) yenilenir. Ön tarama, iyileştirme ve yeniden taramalar tarama hakkından; derin araştırmalar derin araştırma hakkından düşer. Başarısız olan işler hak düşürmez.",
       "ideas": "Toplam fikir",
-      "reports": "Toplam rapor"
+      "reports": "Toplam rapor",
+      "org": "Kurum: {org}. Bu ay kalan: {scan} tarama, {deep} derin araştırma, {doc} belge, {budget} bütçe.",
+      "orgResets": "Yenilenme: {date}"
     },
     "security": {
       "title": "Güvenlik",
@@ -952,8 +966,12 @@
       "scanFailed": "Tarama başlatılamadı. Tekrar dene.",
       "acceptFailed": "Detaylı rapor başlatılamadı. Fikrin sayfasından tekrar dene.",
       "globalLimit": "Sistemin bugünkü toplam tarama kapasitesi seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da yarın 00:00'dan sonra tekrar dene.",
-      "connectionLost": "Bağlantı kesildi, sonuç alınamadı. Belge kaydedilmiş olabilir; listeyi yenileyip kontrol et, yoksa tekrar yükle."
-    }
+      "connectionLost": "Bağlantı kesildi, sonuç alınamadı. Belge kaydedilmiş olabilir; listeyi yenileyip kontrol et, yoksa tekrar yükle.",
+      "orgLimit": "Kurumunun bu ayki tarama hakkı seçtiğin fikirlerin hepsine yetmiyor. Daha az fikir seç ya da ayın 1'inden sonra tekrar dene.",
+      "orgDocLimit": "Kurumunun bu ayki toplu belge hakkı doldu. Ayın 1'inde yenilenir."
+    },
+    "openedBy": "Açan: {name}",
+    "unknownMember": "kurum üyesi"
   },
   "Plausibility": {
     "summary": "{count, plural, one {# rakam kontrol edilmeli} other {# rakam kontrol edilmeli}}",
@@ -1005,5 +1023,61 @@
     },
     "reportLine": "Hedef pazar: {region} · Para birimi: {currency}",
     "notesTitle": "Bölge notu"
+  },
+  "Invite": {
+    "title": "Kurum daveti",
+    "invalid": "Bu davet linki geçersiz, süresi dolmuş ya da kullanılmış. Yöneticinden yeni bir link iste.",
+    "failed": "Davet şu an kontrol edilemedi. Biraz sonra tekrar dene.",
+    "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
+    "signupIntro": "{org} seni davet etti. Hesabın {email} adresiyle açılacak.",
+    "existingAccount": "Bu e-postayla hesabın var mı?",
+    "loginLink": "Giriş yap",
+    "joinIntro": "{org} kurumuna katılmak için onayla. Kurumun toplu değerlendirmelerini görebilir, kurumun aylık haklarını kullanırsın.",
+    "join": "Kuruma katıl",
+    "joining": "Katılınıyor…",
+    "otherAccount": "Bu davet {email} için. O adresle giriş yapman gerekiyor."
+  },
+  "Admin": {
+    "title": "Yönetim",
+    "description": "Kurumlar, kotalar, üyeler ve davetler.",
+    "missingSchema": "Kurum tabloları henüz yok. Migration 20261224000002 uygulanmalı.",
+    "createOrg": "Yeni kurum",
+    "noOrgs": "Henüz kurum yok.",
+    "create": "Oluştur",
+    "save": "Kaydet",
+    "saved": "Kaydedildi.",
+    "error": "İşlem yapılamadı. Tekrar dene.",
+    "fields": {
+      "name": "Ad",
+      "market_region": "Pazar bölgesi",
+      "monthly_scan_quota": "Aylık tarama",
+      "monthly_deep_quota": "Aylık derin araştırma",
+      "monthly_doc_quota": "Aylık toplu belge",
+      "monthly_budget_usd": "Aylık bütçe (USD)",
+      "claude_enabled": "Claude kullanılsın",
+      "email": "E-posta",
+      "role": "Rol"
+    },
+    "usage": "Bu ay: {scan}/{scanMax} tarama, {deep}/{deepMax} derin, {doc}/{docMax} belge, {spent} / {budget} harcama.",
+    "usageUnavailable": "Bu ayın kullanımı okunamadı.",
+    "members": "Üyeler",
+    "noMembers": "Henüz üye yok.",
+    "invitations": "Davetler",
+    "noInvitations": "Henüz davet yok.",
+    "invite": "Davet linki oluştur",
+    "linkReady": "Link hazır (sadece şimdi görünür):",
+    "copy": "Kopyala",
+    "revoke": "İptal et",
+    "expires": "son gün {date}",
+    "roles": {
+      "owner": "Sahip",
+      "member": "Üye"
+    },
+    "status": {
+      "pending": "bekliyor",
+      "accepted": "kullanıldı",
+      "revoked": "iptal",
+      "expired": "süresi doldu"
+    }
   }
 }

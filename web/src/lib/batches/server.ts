@@ -8,6 +8,13 @@ import { extractDocumentText, MAX_DOCUMENT_BYTES } from "@/lib/documents/extract
 import { cleanFileName } from "@/lib/documents/types";
 import { createRequestClient } from "@/lib/supabase/request";
 import { batchGate, batchHasRoom, isBatchUser, MAX_BATCH_FILES } from "./access";
+import { isBypassed, quotaConfigFromEnv } from "@/lib/ideas/quota";
+import { loadOrgUsage } from "@/lib/orgs/membership";
+import { evaluateOrgQuota } from "@/lib/orgs/org-quota";
+import { membershipOf } from "@/lib/orgs/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Membership } from "@/lib/orgs/membership";
+import { isBatchOwner } from "./access";
 import { countBatchIdeas, getOwnBatch, type BatchDetail } from "./queries";
 import type { BatchError, BatchErrorBody } from "./types";
 
@@ -43,29 +50,63 @@ const STATUS: Record<BatchError, number> = {
   alreadyScanned: 409,
   globalLimit: 429,
   scanFailed: 500,
+  orgLimit: 429,
+  orgDocLimit: 429,
 };
 
 export function batchFail(error: BatchError, extra: Omit<BatchErrorBody, "status" | "error"> = {}) {
   return Response.json({ status: "error", error, ...extra } satisfies BatchErrorBody, { status: STATUS[error] });
 }
 
-export type BatchAuth = { supabase: SupabaseClient; userId: string };
+export type BatchAuth = { supabase: SupabaseClient; userId: string; membership: Membership | null };
 
-/** Oturum + izinli hesap. Değilse 401 / 403 yanıtı. */
+/**
+ * Toplu değerlendirmeyi kullanabilir mi: SRA_BATCH_USER_IDS listesinde ya da bir kurumun
+ * üyesi (pilot kurumlar). Kurum üyeliği service role ile okunur.
+ */
+export async function batchAccess(userId: string | null | undefined): Promise<{ ok: boolean; membership: Membership | null }> {
+  if (!userId) return { ok: false, membership: null };
+  const membership = await membershipOf(userId);
+  return { ok: isBatchUser(userId, process.env) || membership !== null, membership };
+}
+
+/** Oturum + izinli hesap ya da kurum üyesi. Değilse 401 / 403 yanıtı. */
 export async function authorizeBatchRequest(request: Request): Promise<BatchAuth | Response> {
   const { supabase, userId } = await createRequestClient(request);
   const gate = batchGate(userId, process.env);
-  if (!gate.ok) return batchFail(gate.error);
-  return { supabase, userId: userId as string };
+  if (!gate.ok && gate.error === "unauthorized") return batchFail(gate.error);
+  const access = await batchAccess(userId);
+  if (!access.ok) return batchFail("forbidden");
+  return { supabase, userId: userId as string, membership: access.membership };
 }
 
-/** Grubu (kriter setiyle) kullanıcının oturumuyla (RLS) okur; başkasınınsa 404. */
-export async function loadOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchDetail | Response> {
+/**
+ * Grubu (kriter setiyle) kullanıcının oturumuyla (RLS) okur. YAZMA rotaları içindir: grup
+ * kullanıcının değilse (kurum grubu olsa bile) 404. Kurum üyesi başkasının grubunu sadece okur.
+ */
+export async function loadOwnBatch(supabase: SupabaseClient, batchId: string, userId: string): Promise<BatchDetail | Response> {
   if (!z.uuid().safeParse(batchId).success) return batchFail("notFound");
   try {
-    return (await getOwnBatch(supabase, batchId)) ?? batchFail("notFound");
+    const batch = await getOwnBatch(supabase, batchId);
+    return batch && isBatchOwner(batch, userId) ? batch : batchFail("notFound");
   } catch (error) {
     console.error("[batches] grup okunamadı:", JSON.stringify(describeError(error)));
+    return batchFail("createFailed");
+  }
+}
+
+/**
+ * Kurum üyesi için aylık toplu belge kotası (organizations.monthly_doc_quota). Kurumsuz ve
+ * muaf (SRA_QUOTA_BYPASS_USER_IDS) kullanıcıda kontrol yok. Okunamazsa güvenli tarafta: hata.
+ */
+export async function ensureOrgDocRoom(userId: string, membership: Membership | null): Promise<Response | null> {
+  if (!membership || isBypassed(userId, quotaConfigFromEnv(process.env))) return null;
+  try {
+    const usage = await loadOrgUsage(createAdminClient(), membership.org.id, new Date());
+    const decision = evaluateOrgQuota("doc", usage, membership.org);
+    return decision.ok ? null : batchFail("orgDocLimit", "limit" in decision ? { max: decision.limit } : {});
+  } catch (error) {
+    console.error("[batches] kurum belge kotası okunamadı:", JSON.stringify(describeError(error)));
     return batchFail("createFailed");
   }
 }
@@ -110,16 +151,16 @@ export async function readDocumentForm(request: Request): Promise<ReadDocument |
  * kotası aynı anda çalışan ön elemeye kalsın). Yanıtı veren model `used` ile
  * okunur (süre logu için; içerik loglanmaz).
  */
-export function batchModel(
+export async function batchModel(
   task: Extract<ModelTask, "document_summary" | "prescreen">,
   label: string,
   /** userId: oturum kullanıcısı (Claude sadece izinli hesaplar için) */
   options: { liteFirst?: boolean; userId: string },
-): { model: AgentModel; used: () => string | null } {
+): Promise<{ model: AgentModel; used: () => string | null }> {
   let used: string | null = null;
   const model = getTaskModel(
     task,
-    modelEnvForUser(options.userId, label),
+    await modelEnvForUser(options.userId, label),
     {
       onFallback: (e, from, to) =>
         console.warn(`[${label}] model yedeğe geçti`, JSON.stringify({ from: from.modelId, to: to.modelId, error: describeError(e).message.slice(0, 160) })),
@@ -141,7 +182,7 @@ export function batchModel(
  * hesaplarda yeni sütuna hiç sorgu atılmaz.
  */
 export async function batchQuotaOptions(supabase: SupabaseClient, userId: string, ideaId: string): Promise<{ skipUserQuota: boolean }> {
-  if (!isBatchUser(userId, process.env)) return { skipUserQuota: false };
+  if (!(await batchAccess(userId)).ok) return { skipUserQuota: false };
   const { data, error } = await supabase.from("ideas").select("batch_id").eq("id", ideaId).maybeSingle();
   return { skipUserQuota: !error && Boolean((data as { batch_id: string | null } | null)?.batch_id) };
 }

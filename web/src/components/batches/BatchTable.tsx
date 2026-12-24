@@ -35,7 +35,18 @@ import { useCriteriaText } from "./useCriteriaText";
 const ACTIVE: ReadonlySet<BatchRowStatus> = new Set(["scanQueued", "scanRunning", "deepRunning"]);
 const REFRESH_MS = 20_000;
 
-export default function BatchTable({ batchId, rows, criteria }: { batchId: string; rows: BatchRow[]; criteria: BatchCriteriaSet | null }) {
+/** readOnly: kurum üyesi başkasının grubunu görüyor (tarama / detaylı rapor başlatılamaz; sunucu da reddeder) */
+export default function BatchTable({
+  batchId,
+  rows,
+  criteria,
+  readOnly = false,
+}: {
+  batchId: string;
+  rows: BatchRow[];
+  criteria: BatchCriteriaSet | null;
+  readOnly?: boolean;
+}) {
   const t = useTranslations("Batches");
   const text = useCriteriaText();
   const columns = useMemo(() => criteriaColumns(criteria), [criteria]);
@@ -97,7 +108,8 @@ export default function BatchTable({ batchId, rows, criteria }: { batchId: strin
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        return setError(errorText(body?.error === "globalLimit" ? "globalLimit" : "acceptFailed"));
+        const code = body?.error === "globalLimit" ? "globalLimit" : body?.error?.startsWith("org") ? "orgLimit" : "acceptFailed";
+        return setError(errorText(code));
       }
       router.refresh();
     } catch {
@@ -148,13 +160,17 @@ export default function BatchTable({ batchId, rows, criteria }: { batchId: strin
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" className="h-10 px-4" onClick={() => void startScan()} disabled={pending !== null || validSelection.length === 0}>
-          {pending === "scan" ? <Spinner /> : <PlayIcon aria-hidden="true" />}
-          {pending === "scan" ? t("detail.starting") : t("detail.startScan")}
-        </Button>
-        <span className="text-sm text-muted-foreground" aria-live="polite">
-          {t("detail.selection", { count: validSelection.length, max: MAX_SCAN_SELECTION })}
-        </span>
+        {!readOnly && (
+          <>
+            <Button size="lg" className="h-10 px-4" onClick={() => void startScan()} disabled={pending !== null || validSelection.length === 0}>
+              {pending === "scan" ? <Spinner /> : <PlayIcon aria-hidden="true" />}
+              {pending === "scan" ? t("detail.starting") : t("detail.startScan")}
+            </Button>
+            <span className="text-sm text-muted-foreground" aria-live="polite">
+              {t("detail.selection", { count: validSelection.length, max: MAX_SCAN_SELECTION })}
+            </span>
+          </>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <label htmlFor="batch-sort" className="text-sm text-muted-foreground">
             {t("table.sortBy")}
@@ -249,7 +265,7 @@ export default function BatchTable({ batchId, rows, criteria }: { batchId: strin
               return (
                 <tr key={row.ideaId} className={cn(isSelected && "bg-brand/5")}>
                   <td className="px-3 py-2">
-                    {row.canScan && (
+                    {row.canScan && !readOnly && (
                       <input
                         type="checkbox"
                         className="size-4 accent-[var(--brand)]"
@@ -317,13 +333,16 @@ export default function BatchTable({ batchId, rows, criteria }: { batchId: strin
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{t(`table.statuses.${row.status}`)}</td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2 whitespace-nowrap">
-                      <Link
-                        href={reportId ? `/reports/${reportId}` : `/ideas/${row.ideaId}`}
-                        className="text-brand underline-offset-4 hover:underline"
-                      >
-                        {reportId ? t("table.openReport") : t("table.openIdea")}
-                      </Link>
-                      {row.canAccept && (
+                      {/* Salt okunurda (başkasının kurum grubu) fikir sayfası sahibine özel: sadece rapor açılır */}
+                      {(reportId || !readOnly) && (
+                        <Link
+                          href={reportId ? `/reports/${reportId}` : `/ideas/${row.ideaId}`}
+                          className="text-brand underline-offset-4 hover:underline"
+                        >
+                          {reportId ? t("table.openReport") : t("table.openIdea")}
+                        </Link>
+                      )}
+                      {row.canAccept && !readOnly && (
                         <Button size="sm" variant="outline" disabled={pending !== null} onClick={() => void accept(row)}>
                           {pending === row.ideaId && <Spinner />}
                           {pending === row.ideaId ? t("table.accepting") : t("table.accept")}

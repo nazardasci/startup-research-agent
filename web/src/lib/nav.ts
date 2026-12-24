@@ -1,19 +1,23 @@
 // Sol menü öğeleri ve hangi sayfada hangisinin aktif olduğu.
 // Bu dosya hiçbir şey import etmez; testte kolayca kullanılır.
 
-export type NavKey = "ideas" | "batches" | "reports" | "settings";
+export type NavKey = "ideas" | "batches" | "reports" | "settings" | "admin";
 
-/** restricted: sadece izinli hesaplara gösterilir (toplu değerlendirme, SRA_BATCH_USER_IDS) */
-export const NAV_ITEMS: { key: NavKey; href: string; restricted?: boolean }[] = [
+/**
+ * restricted: sadece izinli hesaplara (toplu değerlendirme: SRA_BATCH_USER_IDS ya da kurum üyesi);
+ * admin: sadece yöneticilere (SRA_ADMIN_USER_IDS).
+ */
+export const NAV_ITEMS: { key: NavKey; href: string; restricted?: boolean; admin?: boolean }[] = [
   { key: "ideas", href: "/ideas" },
   { key: "batches", href: "/batches", restricted: true },
   { key: "reports", href: "/reports" },
   { key: "settings", href: "/settings" },
+  { key: "admin", href: "/admin", admin: true },
 ];
 
-/** Kullanıcının göreceği menü öğeleri. canBatch: hesap toplu değerlendirme listesinde. */
-export function navItemsFor(canBatch: boolean) {
-  return NAV_ITEMS.filter((item) => !item.restricted || canBatch);
+/** Kullanıcının göreceği menü öğeleri. canBatch: toplu değerlendirme; isAdmin: yönetim. */
+export function navItemsFor(canBatch: boolean, isAdmin = false) {
+  return NAV_ITEMS.filter((item) => (!item.restricted || canBatch) && (!item.admin || isAdmin));
 }
 
 /** Dil öneki çıkarılmış yola göre aktif menü öğesi (yoksa null). */
@@ -23,5 +27,6 @@ export function getActiveNav(path: string): NavKey | null {
   if (path === "/batches" || path.startsWith("/batches/")) return "batches";
   if (path === "/reports" || path.startsWith("/reports/")) return "reports";
   if (path === "/settings" || path.startsWith("/settings/")) return "settings";
+  if (path === "/admin" || path.startsWith("/admin/")) return "admin";
   return null;
 }

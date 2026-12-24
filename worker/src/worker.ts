@@ -20,12 +20,15 @@ export const STALE_ERROR = "Zaman aşımı: iş 15 dakikadan uzun sürdü";
 export async function depsForJob(job: JobRow, deps: ScanJobDeps): Promise<ScanJobDeps> {
   if (!deps.modelsForOwner) return deps;
   let owner: string | null = null;
+  let orgClaudeEnabled = false;
   try {
     owner = (await deps.store.loadJobOwner?.(job)) ?? null;
+    // Sahibin kurumu claude_enabled ise Claude (allowed_org)
+    if (owner) orgClaudeEnabled = (await deps.store.loadOwnerOrgClaude?.(owner)) ?? false;
   } catch (error) {
-    deps.log.error("iş sahibi okunamadı; legacy model", error, { job: job.id });
+    deps.log.error("iş sahibi / kurumu okunamadı; legacy model", error, { job: job.id });
   }
-  const selected = deps.modelsForOwner(owner);
+  const selected = deps.modelsForOwner(owner, { orgClaudeEnabled });
   deps.log.info("model sağlayıcı seçildi", {
     job: job.id,
     user: shortUserId(owner),

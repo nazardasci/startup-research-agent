@@ -1,6 +1,6 @@
 import { describeError, prescreenDocument, summarizeDocument, type DocumentSummaryResult, type Prescreen } from "@sra/agents";
 import { buildBatchDefinition } from "@/lib/batches/definition";
-import { authorizeBatchRequest, batchModel, ensureBatchRoom, loadOwnBatch, readDocumentForm } from "@/lib/batches/server";
+import { authorizeBatchRequest, batchModel, ensureBatchRoom, ensureOrgDocRoom, loadOwnBatch, readDocumentForm } from "@/lib/batches/server";
 import { encodeEvent, type BatchDocumentEvent } from "@/lib/batches/types";
 import { createBatchIdeaRecord } from "@/lib/batches/record";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,10 +35,13 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
   const auth = await authorizeBatchRequest(request);
   if (auth instanceof Response) return auth;
   const { id: batchId } = await ctx.params;
-  const batch = await loadOwnBatch(auth.supabase, batchId);
+  const batch = await loadOwnBatch(auth.supabase, batchId, auth.userId);
   if (batch instanceof Response) return batch;
   const full = await ensureBatchRoom(auth.supabase, batch.id);
   if (full) return full;
+  // Kurum üyesi: kurumun aylık toplu belge kotası (model çağrısından önce)
+  const docLimit = await ensureOrgDocRoom(auth.userId, auth.membership);
+  if (docLimit) return docLimit;
 
   const document = await readDocumentForm(request);
   if (document instanceof Response) return document;
@@ -49,8 +52,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
       const send = (event: BatchDocumentEvent) => controller.enqueue(encodeEvent(event));
       const started = Date.now();
       const timings: Record<string, unknown> = { kind, chars: text.length };
-      const summaryModel = batchModel("document_summary", "batch-summarize", { liteFirst: true, userId: auth.userId });
-      const prescreenModel = batchModel("prescreen", "batch-prescreen", { liteFirst: true, userId: auth.userId });
+      const summaryModel = await batchModel("document_summary", "batch-summarize", { liteFirst: true, userId: auth.userId });
+      const prescreenModel = await batchModel("prescreen", "batch-prescreen", { liteFirst: true, userId: auth.userId });
 
       const summaryTask = summarizeDocument({ text, locale }, { model: summaryModel.model }).then(
         (result) => {

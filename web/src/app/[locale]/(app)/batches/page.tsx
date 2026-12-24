@@ -9,10 +9,12 @@ import { Link } from "@/i18n/navigation";
 import { requireBatchUser } from "@/lib/batches/page";
 import { listOwnBatches, type BatchSummary } from "@/lib/batches/queries";
 import { createClient } from "@/lib/supabase/server";
+import { ownerNames } from "@/lib/orgs/names";
 import { cn } from "@/lib/utils";
 
-// Toplu değerlendirme: kullanıcının grupları (RLS) ve "Yeni değerlendirme".
-// Sadece izinli hesaplar (SRA_BATCH_USER_IDS); diğerlerine 404.
+// Toplu değerlendirme: kullanıcının grupları ve (kurum üyesiyse) kurumunun grupları (RLS),
+// "Yeni değerlendirme". Başkasının açtığı kurum grubunda açanın adı yazar. Sadece izinli
+// hesaplar (SRA_BATCH_USER_IDS) ve kurum üyeleri; diğerlerine 404.
 export default function BatchesPage() {
   return (
     <Suspense fallback={<Loading />}>
@@ -22,12 +24,14 @@ export default function BatchesPage() {
 }
 
 async function Batches() {
-  await requireBatchUser();
+  const user = await requireBatchUser();
   const t = await getTranslations("Batches");
   const format = await getFormatter();
   let batches: BatchSummary[] | null = null;
+  let owners = new Map<string, string>();
   try {
     batches = await listOwnBatches(await createClient());
+    owners = await ownerNames(batches.map((b) => b.owner_id).filter((id): id is string => Boolean(id) && id !== user.id));
   } catch {
     batches = null;
   }
@@ -55,6 +59,9 @@ async function Batches() {
                 <span className="font-medium text-foreground">{batch.name}</span>
                 <span className="text-sm text-muted-foreground">
                   {t("createdAt", { date: format.dateTime(new Date(batch.created_at), { dateStyle: "medium", timeStyle: "short" }) })}
+                  {batch.owner_id && batch.owner_id !== user.id && (
+                    <> · {t("openedBy", { name: owners.get(batch.owner_id) ?? t("unknownMember") })}</>
+                  )}
                 </span>
               </Link>
             </li>

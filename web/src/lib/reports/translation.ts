@@ -88,7 +88,7 @@ async function translate(
   const started = Date.now();
   const model = getTaskModel(
     "translation",
-    modelEnvForUser(options.userId, "translate"),
+    await modelEnvForUser(options.userId, "translate"),
     {
       onFallback: (e, from, to) =>
         console.warn(

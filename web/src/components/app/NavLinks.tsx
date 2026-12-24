@@ -1,6 +1,6 @@
 "use client";
 
-import { FileTextIcon, LayersIcon, NotebookPenIcon, SettingsIcon } from "lucide-react";
+import { FileTextIcon, LayersIcon, NotebookPenIcon, SettingsIcon, ShieldIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { getActiveNav, navItemsFor, type NavKey } from "@/lib/nav";
@@ -11,6 +11,7 @@ const ICONS: Record<NavKey, typeof FileTextIcon> = {
   batches: LayersIcon,
   reports: FileTextIcon,
   settings: SettingsIcon,
+  admin: ShieldIcon,
 };
 
 // Menüdeki tek bir öğenin görünümü (bağlantı ve çıkış düğmesi ortak kullanır)
@@ -18,12 +19,12 @@ export const navItemClass =
   "flex shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors";
 
 /** Menü bağlantıları; active verilen öğe vurgulanır. batches: izinli hesapta "Toplu değerlendirme" görünür. */
-export default function NavLinks({ active, batches = false }: { active: NavKey | null; batches?: boolean }) {
+export default function NavLinks({ active, batches = false, admin = false }: { active: NavKey | null; batches?: boolean; admin?: boolean }) {
   const t = useTranslations("Nav");
 
   return (
     <>
-      {navItemsFor(batches).map(({ key, href }) => {
+      {navItemsFor(batches, admin).map(({ key, href }) => {
         const Icon = ICONS[key];
         const isActive = key === active;
         return (
@@ -55,6 +56,6 @@ export default function NavLinks({ active, batches = false }: { active: NavKey |
  * Adrese bakıp aktif öğeyi vurgulayan sürüm.
  * Adres bilgisi okuduğu için <Suspense> içinde kullanılmalı (cacheComponents).
  */
-export function ActiveNavLinks({ batches = false }: { batches?: boolean }) {
-  return <NavLinks active={getActiveNav(usePathname())} batches={batches} />;
+export function ActiveNavLinks({ batches = false, admin = false }: { batches?: boolean; admin?: boolean }) {
+  return <NavLinks active={getActiveNav(usePathname())} batches={batches} admin={admin} />;
 }

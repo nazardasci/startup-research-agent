@@ -12,6 +12,7 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { revokeMyShare, saveProfile, signOutEverywhere } from "@/lib/account/actions";
 import type { AccountOverview, ShareLinkItem } from "@/lib/account/queries";
 import type { KindRemaining, QuotaView } from "@/lib/ideas/quota";
+import type { OrgRemaining } from "@/lib/orgs/org-quota";
 import { cn } from "@/lib/utils";
 
 // Ayarlar (web). Mobilde aynı bölümler aynı sırayla (mobile/src/app/(tabs)/settings.tsx):
@@ -23,12 +24,15 @@ const LOCALES: Locale[] = ["tr", "en"];
 export default function SettingsView({
   overview,
   quota,
+  org,
   shares,
   email,
 }: {
   overview: AccountOverview;
   /** null: kota okunamadı (bölüm yine toplamları gösterir) */
   quota: QuotaView | null;
+  /** Kurum üyesinde kurumun bu ay kalan hakları (kişisel günlük kotanın yerine geçer) */
+  org?: OrgRemaining | null;
   shares: ShareLinkItem[];
   email: string | null;
 }) {
@@ -36,7 +40,7 @@ export default function SettingsView({
     <div className="flex max-w-3xl flex-col gap-6">
       <ProfileSection name={overview.profile.name} email={email} createdAt={overview.profile.createdAt} />
       <PreferencesSection reportLanguage={overview.profile.reportLanguage} />
-      <UsageSection overview={overview} quota={quota} />
+      <UsageSection overview={overview} quota={org ? null : quota} org={org ?? null} />
       <SecuritySection />
       <SharesSection initial={shares} />
       <DataSection email={email} />
@@ -243,7 +247,7 @@ function PreferencesSection({ reportLanguage }: { reportLanguage: Locale }) {
 
 // ---------- Kullanım ----------
 
-function UsageSection({ overview, quota }: { overview: AccountOverview; quota: QuotaView | null }) {
+function UsageSection({ overview, quota, org }: { overview: AccountOverview; quota: QuotaView | null; org: OrgRemaining | null }) {
   const t = useTranslations("SettingsPage");
   const tq = useTranslations("Quota");
   const format = useFormatter();
@@ -252,6 +256,20 @@ function UsageSection({ overview, quota }: { overview: AccountOverview; quota: Q
   const value = "font-heading text-2xl font-semibold text-foreground tabular-nums";
   return (
     <Section id={`${ids}-usage`} title={t("usage.title")}>
+      {org && (
+        <p className="text-sm text-foreground">
+          {t("usage.org", {
+            org: org.orgName,
+            scan: org.scan.remaining,
+            deep: org.deep.remaining,
+            doc: org.doc.remaining,
+            budget: format.number(org.budget.remainingUsd, { style: "currency", currency: "USD" }),
+          })}{" "}
+          <span className="text-muted-foreground">
+            {t("usage.orgResets", { date: format.dateTime(new Date(org.resetsAt), { dateStyle: "medium" }) })}
+          </span>
+        </p>
+      )}
       {quota && (
         <p className="text-sm text-foreground">
           {quota.unlimited

@@ -5,7 +5,8 @@ import LocaleSwitcherSlot from "@/components/LocaleSwitcherSlot";
 import SignOutButton from "@/components/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth/user";
-import { isBatchUser } from "@/lib/batches/access";
+import { batchAccess } from "@/lib/batches/server";
+import { isAdminUser } from "@/lib/orgs/policy";
 import NavLinks, { ActiveNavLinks, navItemClass } from "./NavLinks";
 import SidebarUser from "./SidebarUser";
 
@@ -48,8 +49,12 @@ export default function AppSidebar() {
   );
 }
 
-/** Menü: oturumdaki hesap izinliyse (SRA_BATCH_USER_IDS) "Toplu değerlendirme" de görünür. */
+/**
+ * Menü: hesap izinliyse (SRA_BATCH_USER_IDS) ya da bir kurumun üyesiyse "Toplu değerlendirme";
+ * yöneticiyse (SRA_ADMIN_USER_IDS) "Yönetim" de görünür.
+ */
 async function SidebarNav() {
   const user = await getCurrentUser();
-  return <ActiveNavLinks batches={isBatchUser(user?.id, process.env)} />;
+  const access = await batchAccess(user?.id);
+  return <ActiveNavLinks batches={access.ok} admin={isAdminUser(user?.id, process.env)} />;
 }

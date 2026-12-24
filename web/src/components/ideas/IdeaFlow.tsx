@@ -42,14 +42,17 @@ export type FlowError =
   | "invalidDefinition"
   | "dailyLimit"
   | "globalLimit"
+  | "orgMonthlyLimit"
+  | "orgBudget"
   | "createFailed";
 
 type ErrorState = { code: FlowError; used?: number; limit?: number };
 type Tab = "write" | "upload";
 const TABS: readonly Tab[] = ["write", "upload"];
-const QUOTA_ERRORS: readonly FlowError[] = ["dailyLimit", "globalLimit"];
+const QUOTA_ERRORS: readonly FlowError[] = ["dailyLimit", "globalLimit", "orgMonthlyLimit", "orgBudget"];
 
-export default function IdeaFlow() {
+/** defaultRegion: kurum üyesinde kurumun pazar bölgesi (organizations.market_region) */
+export default function IdeaFlow({ defaultRegion = DEFAULT_FORM_REGION }: { defaultRegion?: MarketRegion }) {
   const t = useTranslations("IdeaFlow");
   const td = useTranslations("IdeaDocument");
   const router = useRouter();
@@ -57,7 +60,7 @@ export default function IdeaFlow() {
   const locale = useLocale();
   const [text, setText] = useState("");
   // Hedef pazar bölgesi (yazarak ve belgeden ortak); fikre yazılır, sonra değişmez
-  const [region, setRegion] = useState<MarketRegion>(DEFAULT_FORM_REGION);
+  const [region, setRegion] = useState<MarketRegion>(defaultRegion);
   const [tab, setTab] = useState<Tab>("write");
   // Tanım adımına giden metin: yazılan metin ya da onaylanan belge özetinden üretilen metin
   const [activeText, setActiveText] = useState("");

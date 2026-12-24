@@ -5,7 +5,12 @@ import { z } from "zod";
 import { redirect } from "@/i18n/navigation";
 import { localeOrDefault } from "@/lib/i18n/action-locale";
 import { createClient } from "@/lib/supabase/server";
-import { mapAuthError } from "@sra/shared";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { inviteErrorKey } from "@/lib/orgs/invite-errors";
+import { registerWithInvite } from "@/lib/orgs/invitations";
+import { isOpenSignup } from "@/lib/orgs/policy";
+import { clientKey, inviteLimiter } from "@/lib/orgs/rate-limit";
+import { mapAuthError, mapSignUpError } from "@sra/shared";
 import { signInSchema, signUpSchema } from "./schemas";
 
 // Bu fonksiyonlar sunucuda çalışır; formlar doğrudan bunları çağırır.
@@ -78,6 +83,10 @@ export async function signUp(
     return { fieldErrors: firstErrors(parsed.error), values };
   }
 
+  // Herkese açık kayıt KAPALIYSA (varsayılan; SRA_OPEN_SIGNUP=1 değil): sadece geçerli davet
+  // linkiyle (/invite/<token>). Mobil ve doğrudan Supabase kaydını veritabanı kapatır (signup_gate).
+  if (!isOpenSignup(process.env)) return signUpWithInvite(formData, parsed.data, locale, values);
+
   // Onay e-postasındaki bağlantı bu adrese döner
   const origin = (await headers()).get("origin");
   const emailRedirectTo = origin ? `${origin}/${locale}/auth/confirm` : undefined;
@@ -93,7 +102,10 @@ export async function signUp(
     },
   });
   if (error) {
-    return { error: mapAuthError(error.code), values };
+    const key = mapSignUpError(error);
+    // SRA_OPEN_SIGNUP=1 ama veritabanında app_settings.open_signup false: ikisi birlikte açılmalı
+    if (key === "signupClosed") console.error("[signup] SRA_OPEN_SIGNUP=1 ama app_settings.open_signup kapalı (docs/orgs.md)");
+    return { error: key, values };
   }
 
   // E-posta onayı kapalıysa oturum hemen açılır
@@ -103,6 +115,31 @@ export async function signUp(
 
   // Onay açıksa: kullanıcı e-postasındaki bağlantıya tıklamalı
   return { checkEmail: true, values: { email: parsed.data.email } };
+}
+
+/** Davetle kayıt: token + davetteki e-posta; hesap açılınca oturum açılır */
+async function signUpWithInvite(
+  formData: FormData,
+  data: { name: string; email: string; password: string },
+  locale: string,
+  values: AuthFormState["values"],
+): Promise<AuthFormState> {
+  const token = text(formData, "invite");
+  if (!token) return { error: "signupClosed", values };
+  if (!inviteLimiter(clientKey(await headers()))) return { error: "rateLimited", values };
+  let result: Awaited<ReturnType<typeof registerWithInvite>>;
+  try {
+    result = await registerWithInvite(createAdminClient(), { token, ...data, locale });
+  } catch (error) {
+    console.error("[invite] kayıt başarısız:", error instanceof Error ? error.message : String(error));
+    return { error: "unknown", values };
+  }
+  if (!result.ok) return { error: inviteErrorKey(result.error), values };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password });
+  if (error) return { error: mapAuthError(error.code), values };
+  redirect({ href: "/ideas", locale });
+  return {};
 }
 
 export async function signOut(formData: FormData): Promise<void> {

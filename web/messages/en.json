@@ -94,7 +94,8 @@
       "loginLink": "Log in",
       "checkEmailTitle": "Check your email",
       "checkEmail": "We sent a confirmation link to {email}. Click the link to activate your account.",
-      "description": "Create your account and start writing your first idea."
+      "description": "Create your account and start writing your first idea.",
+      "closed": "Sign-up is currently by invitation only. Use the invite link from your organization."
     },
     "confirmError": {
       "title": "Invalid link",
@@ -114,7 +115,12 @@
       "weakPassword": "Password is too weak. Choose a longer or more complex one.",
       "rateLimited": "Too many attempts. Please wait a moment and try again.",
       "unknown": "Something went wrong. Please try again.",
-      "samePassword": "The new password cannot be the same as the current one."
+      "samePassword": "The new password cannot be the same as the current one.",
+      "signupClosed": "Sign-up is by invitation only. Ask your administrator for an invite link.",
+      "inviteInvalid": "The invite link is invalid, expired or already used.",
+      "inviteEmailMismatch": "The email address must match the invitation.",
+      "inviteEmailExists": "An account with this email already exists. Log in and open the invite link again.",
+      "alreadyMember": "This account is already a member of an organization."
     }
   },
   "Nav": {
@@ -122,7 +128,8 @@
     "ideas": "Ideas",
     "reports": "Reports",
     "settings": "Settings",
-    "batches": "Batch evaluation"
+    "batches": "Batch evaluation",
+    "admin": "Admin"
   },
   "Dashboard": {
     "greeting": "Good day, {name}",
@@ -200,7 +207,9 @@
       "invalidDefinition": "Fill in all required fields; at least one keyword per language is needed.",
       "dailyLimit": "You've used all of today's scans ({used}/{limit}). They reset at 00:00 tomorrow (Turkey time).",
       "globalLimit": "The system is busy today. Please try again tomorrow.",
-      "createFailed": "Your idea couldn't be saved. Try again."
+      "createFailed": "Your idea couldn't be saved. Try again.",
+      "orgMonthlyLimit": "Your organization's scans for this month are used up ({used}/{limit}). They renew on the 1st.",
+      "orgBudget": "Your organization's budget for this month is used up; no new research can start. Contact your administrator."
     }
   },
   "IdeaDocument": {
@@ -400,7 +409,10 @@
         "improveFailed": "We couldn't build a new definition from this change. Try wording it differently.",
         "failed": "Your decision couldn't be saved. Try again.",
         "noChange": "This change did not alter the definition, so no round was used. Try a more specific change.",
-        "scanRunning": "A scan is already running for this version. Refresh the page."
+        "scanRunning": "A scan is already running for this version. Refresh the page.",
+        "orgMonthlyLimit": "Your organization's scans for this month are used up ({used}/{limit}). They renew on the 1st.",
+        "orgMonthlyDeepLimit": "Your organization's deep research runs for this month are used up ({used}/{limit}). They renew on the 1st.",
+        "orgBudget": "Your organization's budget for this month is used up; no new research can start. Contact your administrator."
       },
       "acceptedReadyTitle": "You accepted this idea.",
       "acceptedReadyBody": "The detailed report is ready; open it with the button above.",
@@ -730,7 +742,9 @@
       "resets": "Resets: {time}",
       "resetsNote": "Limits reset every day at midnight (Turkey time). Initial scans, improvements and re-scans use a scan; deep research uses a deep research. Failed jobs don't count.",
       "ideas": "Total ideas",
-      "reports": "Total reports"
+      "reports": "Total reports",
+      "org": "Organization: {org}. Left this month: {scan} scans, {deep} deep research runs, {doc} documents, {budget} budget.",
+      "orgResets": "Renews: {date}"
     },
     "security": {
       "title": "Security",
@@ -952,8 +966,12 @@
       "scanFailed": "The scan couldn't be started. Try again.",
       "acceptFailed": "The detailed report couldn't be started. Try again from the idea's page.",
       "globalLimit": "Today's total scan capacity for the whole system isn't enough for all the ideas you selected. Select fewer ideas or try again after 00:00 (Turkey time).",
-      "connectionLost": "The connection dropped before the result arrived. The document may have been saved; refresh the list to check, otherwise upload it again."
-    }
+      "connectionLost": "The connection dropped before the result arrived. The document may have been saved; refresh the list to check, otherwise upload it again.",
+      "orgLimit": "Your organization's scans for this month are not enough for all selected ideas. Select fewer ideas or try again after the 1st.",
+      "orgDocLimit": "Your organization's batch documents for this month are used up. They renew on the 1st."
+    },
+    "openedBy": "Opened by {name}",
+    "unknownMember": "an organization member"
   },
   "Plausibility": {
     "summary": "{count, plural, one {# figure should be checked} other {# figures should be checked}}",
@@ -1005,5 +1023,61 @@
     },
     "reportLine": "Target market: {region} · Currency: {currency}",
     "notesTitle": "Region note"
+  },
+  "Invite": {
+    "title": "Organization invite",
+    "invalid": "This invite link is invalid, expired or already used. Ask your administrator for a new one.",
+    "failed": "The invite could not be checked right now. Try again shortly.",
+    "rateLimited": "Too many attempts. Wait a little and try again.",
+    "signupIntro": "{org} invited you. Your account will be created with {email}.",
+    "existingAccount": "Already have an account with this email?",
+    "loginLink": "Log in",
+    "joinIntro": "Confirm to join {org}. You will see the organization's batch evaluations and use its monthly allowance.",
+    "join": "Join organization",
+    "joining": "Joining…",
+    "otherAccount": "This invite is for {email}. Log in with that address."
+  },
+  "Admin": {
+    "title": "Admin",
+    "description": "Organizations, quotas, members and invitations.",
+    "missingSchema": "The organization tables do not exist yet. Migration 20261224000002 must be applied.",
+    "createOrg": "New organization",
+    "noOrgs": "No organizations yet.",
+    "create": "Create",
+    "save": "Save",
+    "saved": "Saved.",
+    "error": "Could not complete the action. Try again.",
+    "fields": {
+      "name": "Name",
+      "market_region": "Market region",
+      "monthly_scan_quota": "Monthly scans",
+      "monthly_deep_quota": "Monthly deep research",
+      "monthly_doc_quota": "Monthly batch documents",
+      "monthly_budget_usd": "Monthly budget (USD)",
+      "claude_enabled": "Use Claude",
+      "email": "Email",
+      "role": "Role"
+    },
+    "usage": "This month: {scan}/{scanMax} scans, {deep}/{deepMax} deep, {doc}/{docMax} documents, {spent} / {budget} spent.",
+    "usageUnavailable": "This month's usage could not be read.",
+    "members": "Members",
+    "noMembers": "No members yet.",
+    "invitations": "Invitations",
+    "noInvitations": "No invitations yet.",
+    "invite": "Create invite link",
+    "linkReady": "Link ready (shown only now):",
+    "copy": "Copy",
+    "revoke": "Revoke",
+    "expires": "expires {date}",
+    "roles": {
+      "owner": "Owner",
+      "member": "Member"
+    },
+    "status": {
+      "pending": "pending",
+      "accepted": "used",
+      "revoked": "revoked",
+      "expired": "expired"
+    }
   }
 }

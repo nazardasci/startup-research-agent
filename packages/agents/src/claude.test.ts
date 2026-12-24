@@ -304,9 +304,26 @@ test("FAST adımı Claude hatasında kendi legacy zincirine düşer; FAST eforu 
 
 // ---------- İzinli hesaplar (SRA_CLAUDE_USER_IDS) ----------
 
+test("kurum: claude_enabled kurumun üyesi listede olmasa da Claude (allowed_org); kapalıysa legacy", () => {
+  const org = selectLlmForUser(OTHER_USER, baseClaudeEnv, { orgClaudeEnabled: true });
+  assert.deepEqual([org.provider, org.reason], ["anthropic", "allowed_org"]);
+  assert.equal(getTaskModel("full_report", org.env).modelId, "claude-sonnet-5-5");
+  // İzin listesi boşken de kurum izni yeter
+  const noList = selectLlmForUser(OTHER_USER, { ...baseClaudeEnv, SRA_CLAUDE_USER_IDS: "" }, { orgClaudeEnabled: true });
+  assert.equal(noList.reason, "allowed_org");
+  // Listedeki kullanıcı: kurumdan bağımsız allowed_user
+  assert.equal(selectLlmForUser(ALLOWED_USER, baseClaudeEnv, { orgClaudeEnabled: false }).reason, "allowed_user");
+  const off = selectLlmForUser(OTHER_USER, baseClaudeEnv, { orgClaudeEnabled: false });
+  assert.deepEqual([off.provider, off.reason], ["legacy", "not_allowed"]);
+  assert.equal(getTaskModel("full_report", off.env).modelId, DEFAULT_GEMINI_MODEL);
+  // Claude kapalıysa (legacy seçili) kurum izni bir şey değiştirmez; id yoksa no_user
+  assert.equal(selectLlmForUser(OTHER_USER, { ...baseClaudeEnv, SRA_LLM_PROVIDER: "legacy" }, { orgClaudeEnabled: true }).provider, "legacy");
+  assert.equal(selectLlmForUser(null, baseClaudeEnv, { orgClaudeEnabled: true }).reason, "no_user");
+});
+
 test("izin listesi: listedeki kullanıcı Claude, listede olmayan ve id'siz legacy", () => {
   const listed = selectLlmForUser(ALLOWED_USER, baseClaudeEnv);
-  assert.deepEqual([listed.provider, listed.reason], ["anthropic", "allowed"]);
+  assert.deepEqual([listed.provider, listed.reason], ["anthropic", "allowed_user"]);
   assert.equal(getTaskModel("prescreen", listed.env).modelId, "claude-haiku-5-5");
   assert.equal(getTaskModel("full_report", listed.env).modelId, "claude-sonnet-5-5");
   // Büyük harf / boşluk farkı önemsiz; birden fazla id
@@ -314,7 +331,7 @@ test("izin listesi: listedeki kullanıcı Claude, listede olmayan ve id'siz lega
   assert.equal(selectLlmForUser(OTHER_USER, many).provider, "anthropic");
 
   for (const [user, reason] of [
-    [OTHER_USER, "not_listed"],
+    [OTHER_USER, "not_allowed"],
     [null, "no_user"],
     ["", "no_user"],
   ] as const) {
@@ -328,7 +345,7 @@ test("izin listesi: listedeki kullanıcı Claude, listede olmayan ve id'siz lega
 test("izin listesi boş ya da yoksa Claude kimse için kullanılmaz", () => {
   for (const ids of [undefined, "", " , "]) {
     const s = selectLlmForUser(ALLOWED_USER, { ...baseClaudeEnv, SRA_CLAUDE_USER_IDS: ids });
-    assert.deepEqual([s.provider, s.reason], ["legacy", "no_allowlist"]);
+    assert.deepEqual([s.provider, s.reason], ["legacy", "not_allowed"]);
     assert.equal(getTaskModel("full_report", s.env).modelId, DEFAULT_GEMINI_MODEL);
   }
   // legacy seçili ya da anahtar yoksa da legacy

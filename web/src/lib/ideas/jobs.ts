@@ -5,15 +5,19 @@ import { startOfDayIso } from "@/lib/ideas/day";
 import { jobReportLanguage } from "@/lib/ideas/report-language";
 import {
   countUsage,
-  evaluateQuota,
+  evaluateJobQuota,
+  isBypassed,
   quotaConfigFromEnv,
   quotaStatus,
   type JobKind,
+  type OrgQuota,
   type QuotaDenied,
   type QuotaJob,
   type QuotaStatus,
   type QuotaUsage,
 } from "@/lib/ideas/quota";
+import { loadOrgUsage } from "@/lib/orgs/membership";
+import { membershipOf } from "@/lib/orgs/server";
 import { triggerWorker } from "@/lib/server/trigger-worker";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -79,6 +83,17 @@ async function loadUsage(admin: SupabaseClient, userId: string, now: Date): Prom
 export type JobQuotaOptions = { skipUserQuota?: boolean; jobCount?: number; triggerWorker?: boolean };
 
 /**
+ * Kullanıcı bir kurumun üyesiyse kurumun limitleri ve bu ayki kullanımı (kurum kotası
+ * kişisel günlük kotanın yerine geçer). Muaf kullanıcıda ya da kurumsuzsa null.
+ */
+async function orgQuotaFor(admin: SupabaseClient, userId: string, now: Date): Promise<OrgQuota | null> {
+  if (isBypassed(userId, quotaConfigFromEnv(process.env))) return null;
+  const membership = await membershipOf(userId);
+  if (!membership) return null;
+  return { limits: membership.org, usage: await loadOrgUsage(admin, membership.org.id, now) };
+}
+
+/**
  * Ön kontrol (model çağrısı, karar ve kayıtlardan ÖNCE): kullanıcı bugün `kind`
  * türünde yeni bir iş açabilir mi. Asıl kontrol insertJob içinde tekrarlanır.
  * Rapor dili: istekteki arayüz dili, yoksa profildeki varsayılan.
@@ -92,12 +107,14 @@ export async function checkDailyQuota(
   options: JobQuotaOptions = {},
 ): Promise<Quota> {
   try {
-    const [{ data: profile, error: profileError }, usage] = await Promise.all([
+    const admin = createAdminClient();
+    const [{ data: profile, error: profileError }, usage, org] = await Promise.all([
       supabase.from("profiles").select("report_language").eq("id", userId).single(),
-      loadUsage(createAdminClient(), userId, now),
+      loadUsage(admin, userId, now),
+      orgQuotaFor(admin, userId, now),
     ]);
     if (profileError || !profile) return { ok: false, error: "createFailed" };
-    const decision = evaluateQuota(kind, usage, userId, quotaConfigFromEnv(process.env), {
+    const decision = evaluateJobQuota(kind, usage, userId, quotaConfigFromEnv(process.env), org, {
       userLimits: !options.skipUserQuota,
       count: options.jobCount,
     });
@@ -111,8 +128,10 @@ export async function checkDailyQuota(
 
 /** Arayüz için kalan hak (web: fikir girişi ve Ayarlar; mobil: GET /api/quota). */
 export async function getQuotaStatus(userId: string, now = new Date()): Promise<QuotaStatus> {
-  const usage = await loadUsage(createAdminClient(), userId, now);
-  return quotaStatus(usage, userId, quotaConfigFromEnv(process.env));
+  const admin = createAdminClient();
+  // Kurum üyesi: sayılar kurumun aylık kotası (kişisel günlük kota uygulanmıyor)
+  const [usage, org] = await Promise.all([loadUsage(admin, userId, now), orgQuotaFor(admin, userId, now)]);
+  return quotaStatus(usage, userId, quotaConfigFromEnv(process.env), org);
 }
 
 export type NewJob = {
@@ -142,13 +161,15 @@ export async function insertJob(
   options: JobQuotaOptions = {},
 ): Promise<InsertJobResult> {
   let usage: QuotaUsage;
+  let org: OrgQuota | null;
   try {
-    usage = await loadUsage(admin, userId, new Date());
+    const now = new Date();
+    [usage, org] = await Promise.all([loadUsage(admin, userId, now), orgQuotaFor(admin, userId, now)]);
   } catch (error) {
     return { error: { message: error instanceof Error ? error.message : String(error) }, denied: null };
   }
   // Tek iş eklenir (jobCount burada yok: önceki eklemeler usage'da zaten sayılı)
-  const decision = evaluateQuota(job.type, usage, userId, quotaConfigFromEnv(process.env), {
+  const decision = evaluateJobQuota(job.type, usage, userId, quotaConfigFromEnv(process.env), org, {
     userLimits: !options.skipUserQuota,
   });
   if (!decision.ok) return { error: { message: `quota: ${decision.error}` }, denied: decision };

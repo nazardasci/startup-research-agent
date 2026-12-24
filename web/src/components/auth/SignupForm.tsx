@@ -14,7 +14,8 @@ import SubmitButton from "./SubmitButton";
 
 const initialState: AuthFormState = {};
 
-export default function SignupForm() {
+/** invite: davet linkiyle kayıt (token gizli alanda; e-posta davettekiyle sabit) */
+export default function SignupForm({ invite }: { invite?: { token: string; email: string } }) {
   const t = useTranslations("Auth");
   const locale = useLocale();
   const [state, formAction, pending] = useActionState(signUp, initialState);
@@ -44,6 +45,7 @@ export default function SignupForm() {
   return (
     <form action={formAction} noValidate>
       <input type="hidden" name="locale" value={locale} />
+      {invite && <input type="hidden" name="invite" value={invite.token} />}
 
       <fieldset disabled={pending} className="flex flex-col gap-6">
         {state.error && (
@@ -72,7 +74,8 @@ export default function SignupForm() {
             placeholder={t("fields.emailPlaceholder")}
             autoComplete="email"
             required
-            defaultValue={state.values?.email}
+            readOnly={Boolean(invite)}
+            defaultValue={invite?.email ?? state.values?.email}
             error={fieldError(state.fieldErrors?.email)}
           />
           <AuthField

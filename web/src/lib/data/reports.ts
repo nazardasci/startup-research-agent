@@ -1,6 +1,7 @@
 import "server-only";
 import { getLocale } from "next-intl/server";
 import { cachedTexts, type ReportLocale } from "@/lib/reports/localize";
+import { getCurrentUser } from "@/lib/auth/user";
 import { createClient } from "@/lib/supabase/server";
 
 export type ReportSummary = {
@@ -30,9 +31,13 @@ export async function getRecentReports(
   limit = 5,
 ): Promise<{ reports: ReportSummary[]; error: boolean }> {
   const supabase = await createClient();
+  const user = await getCurrentUser();
+  if (!user) return { reports: [], error: true };
+  // Sadece kendi raporları (kurum üyesi kurumun raporlarını da OKUYABİLİR; listede yok)
   const { data, error } = await supabase
     .from("reports")
-    .select("id, kind, score, created_at, translations, idea_versions ( idea_id, ideas ( title ) )")
+    .select("id, kind, score, created_at, translations, idea_versions!inner ( idea_id, ideas!inner ( title, user_id ) )")
+    .eq("idea_versions.ideas.user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(limit);
 
