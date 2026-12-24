@@ -1,4 +1,4 @@
-import type { AgentName, Criterion, IdeaDefinition } from "@sra/shared";
+import { regionProfile, type AgentName, type Criterion, type IdeaDefinition, type MarketRegion } from "@sra/shared";
 import { NOT_SPECIFIED } from "../define.ts";
 import { rubricGuide } from "../rubric.ts";
 
@@ -12,6 +12,11 @@ export type AgentSpec = {
   idPrefix: string;
   criterion: Criterion;
   includeDomains?: string[];
+  /**
+   * Kodun hostname kontrolü (alan adının kendisi ya da alt alanı). Yoksa includeDomains.
+   * US hibe ajanında ["gov"]: Tavily'ye verilen listeden geniş (eyalet .gov siteleri de geçer).
+   */
+  allowedHosts?: string[];
   /** Fikir tanımından arama sorguları (hızlı taramada 2 tane). */
   queries: (definition: IdeaDefinition) => string[];
   /** Modelin görevi (İngilizce prompt). */
@@ -224,9 +229,119 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
   },
 };
 
+// ---------- ABD (region US) ----------
+// Aynı kurallar ve tablo sütunları; sadece sorgular, görev metni, alan adları ve bölge adı değişir
+// (docs/regions.md). TR tanımları (AGENT_SPECS) değişmez.
+
+const US = regionProfile("US");
+const usMarketSources = US.market_sources.join(", ");
+
+export const US_AGENT_SPECS: Record<AgentName, AgentSpec> = {
+  market: {
+    ...AGENT_SPECS.market,
+    queries: (d) => [
+      query(en(d, 0, 2), "market size growth rate United States"),
+      query(en(d, 0, 2), d.target_customer, "U.S. Census Bureau BLS statistics"),
+    ],
+    task:
+      "Extract findings about the U.S. market: market size, growth rate, and the target audience (who they are, how many). " +
+      `Prefer official U.S. statistics (${usMarketSources}) and research reports, then wider data. ` +
+      "Amounts for this market are in USD: copy them as written. Prefer concrete figures with their year and region.",
+    scoreGuide: rubricGuide("market", "US"),
+    deep: {
+      queries: (d) => [
+        query("United States", en(d, 0, 2), "market size statistics Census Bureau"),
+        query(en(d, 0, 2), "market size growth rate CAGR United States"),
+        query(en(d, 0, 1), d.target_customer, "number of United States BLS BEA"),
+        query(en(d, 0, 1), "small business statistics SBA Office of Advocacy"),
+      ],
+      task:
+        "Extract detailed findings about the U.S. market: market size (value and year), growth rate, the target audience " +
+        `(who they are, how many) and demand signals. Prefer official U.S. statistics (${usMarketSources}) and research reports first, ` +
+        "then the global market. Amounts are in USD. Give each figure with its year and region exactly as in the source.",
+    },
+  },
+  competitors: {
+    ...AGENT_SPECS.competitors,
+    queries: (d) => [
+      query(en(d, 0, 2), "competitors alternatives pricing"),
+      query(en(d, 0, 2), "startups companies United States"),
+    ],
+    task:
+      AGENT_SPECS.competitors.task +
+      " Focus on competitors selling in the United States. For software products, review sites such as g2.com and capterra.com may be used.",
+    deep: {
+      ...AGENT_SPECS.competitors.deep,
+      queries: (d) => [
+        query(en(d, 0, 2), "competitors alternatives pricing"),
+        query(en(d, 0, 2), "alternatives reviews g2 capterra"),
+        query(en(d, 0, 2), "software pricing plans subscription"),
+        query(en(d, 0, 2), "startups companies United States"),
+      ],
+      task:
+        AGENT_SPECS.competitors.deep.task +
+        " Focus on competitors selling in the United States. For software products, review sites such as g2.com and capterra.com may be used.",
+    },
+  },
+  patents: {
+    ...AGENT_SPECS.patents,
+    queries: (d) => [query("US patent", en(d, 0, 3)), query("US", en(d, 2, 2) || en(d, 0, 1), "system method")],
+    task: AGENT_SPECS.patents.task + " Prefer U.S. patents (publication numbers starting with US); list other relevant patents after them.",
+    scoreGuide: rubricGuide("patent_risk", "US"),
+    deep: {
+      ...AGENT_SPECS.patents.deep,
+      queries: (d) => [
+        query("US patent", en(d, 0, 3)),
+        query("US", en(d, 2, 2) || en(d, 0, 1), "system method"),
+        query("US patent", en(d, 0, 2), d.technology, "platform"),
+        query("US", en(d, 1, 2) || en(d, 0, 2), "apparatus marketplace"),
+      ],
+      task:
+        AGENT_SPECS.patents.deep.task + " Prefer U.S. patents (publication numbers starting with US); list other relevant patents after them.",
+    },
+  },
+  grants: {
+    ...AGENT_SPECS.grants,
+    includeDomains: [...US.grant_sources.domains],
+    allowedHosts: [...US.grant_sources.host_suffixes],
+    queries: (d) => [
+      query(d.sector, "small business grant program"),
+      query(en(d, 0, 1), "SBIR STTR small business innovation research funding"),
+    ],
+    task:
+      "List public U.S. support programs (SBIR/STTR, SBA, NSF, NIH and state programs on .gov sites) that could fit this startup. " +
+      "Give the program name, its page and the application deadline exactly as written in the source (null if not stated). " +
+      "Add findings about eligibility and support amounts.",
+    scoreGuide: rubricGuide("funding", "US"),
+    deep: {
+      ...AGENT_SPECS.grants.deep,
+      queries: (d) => [
+        query(d.sector, "small business grant program"),
+        query(en(d, 0, 1), "SBIR STTR small business innovation research funding"),
+        query("SBIR STTR eligibility award amount phase I"),
+        query(d.sector, "state economic development small business grant"),
+      ],
+      task:
+        "List public U.S. support programs (SBIR/STTR, SBA, NSF, NIH and state programs on .gov sites) that could fit this startup. " +
+        "Give the program name, its page, the support amount and the application deadline exactly as written in the source " +
+        "(null if not stated). Add findings about eligibility, support amounts and application steps.",
+    },
+  },
+};
+
+/** Bölgenin ajan tanımı (TR: AGENT_SPECS, US: US_AGENT_SPECS) */
+export function agentSpec(agent: AgentName, region: MarketRegion = "TR"): AgentSpec {
+  return region === "US" ? US_AGENT_SPECS[agent] : AGENT_SPECS[agent];
+}
+
 /** Ajanın arama sorguları: boş ve tekrar edenler atılır. */
-export function agentQueries(agent: AgentName, definition: IdeaDefinition, mode: AgentModeName = "scan"): string[] {
-  const spec = AGENT_SPECS[agent];
+export function agentQueries(
+  agent: AgentName,
+  definition: IdeaDefinition,
+  mode: AgentModeName = "scan",
+  region: MarketRegion = "TR",
+): string[] {
+  const spec = agentSpec(agent, region);
   const queries = (mode === "deep" ? spec.deep.queries : spec.queries)(definition).filter(Boolean);
   const unique = [...new Set(queries)];
   // Hiç sorgu çıkmazsa başlıkla ara
@@ -237,7 +352,11 @@ export function agentQueries(agent: AgentName, definition: IdeaDefinition, mode:
 }
 
 /** Moda göre görev ve tablo sütunları */
-export function agentTask(agent: AgentName, mode: AgentModeName): { task: string; rowFields?: Record<string, string> } {
-  const spec = AGENT_SPECS[agent];
+export function agentTask(
+  agent: AgentName,
+  mode: AgentModeName,
+  region: MarketRegion = "TR",
+): { task: string; rowFields?: Record<string, string> } {
+  const spec = agentSpec(agent, region);
   return mode === "deep" ? { task: spec.deep.task, rowFields: spec.deep.rowFields } : { task: spec.task, rowFields: spec.rowFields };
 }

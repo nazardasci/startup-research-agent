@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MAX_BATCH_NAME_CHARS } from "@/lib/batches/access";
 import { authorizeBatchRequest, batchFail } from "@/lib/batches/server";
 import type { CreateBatchResponse } from "@/lib/batches/types";
+import { MarketRegionBodySchema, withRegionFallback } from "@/lib/market-region";
 
 // POST /api/batches: yeni değerlendirme grubu { name, criteria }. Sadece izinli
 // hesaplar (SRA_BATCH_USER_IDS; diğerleri 403). Kayıt kullanıcının oturumuyla
@@ -13,9 +14,12 @@ import type { CreateBatchResponse } from "@/lib/batches/types";
 // açıklaması: uzunluk ve karakter sınırı; kullanıcı metnidir). Gönderilmezse
 // varsayılan set (6 hazır kriter, hepsi "Orta"). Grup açıldıktan sonra değişmez.
 
+// market_region: grubun hedef pazar bölgesi (TR | US; gönderilmezse TR). Grup açıldıktan sonra
+// değişmez; gruba eklenen belgelerden açılan fikirler bunu alır.
 const BodySchema = z.object({
   name: z.string().trim().min(1).max(MAX_BATCH_NAME_CHARS),
   criteria: BatchCriteriaSetSchema.optional(),
+  market_region: MarketRegionBodySchema,
 });
 
 export async function POST(request: Request) {
@@ -25,11 +29,18 @@ export async function POST(request: Request) {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return batchFail("invalidInput");
 
-  const { data, error } = await auth.supabase
-    .from("evaluation_batches")
-    .insert({ name: parsed.data.name, criteria: parsed.data.criteria ?? DEFAULT_CRITERIA_SET })
-    .select("id")
-    .single();
+  const region = parsed.data.market_region ?? "TR";
+  const { data, error } = await withRegionFallback("batches", (withRegion) =>
+    auth.supabase
+      .from("evaluation_batches")
+      .insert({
+        name: parsed.data.name,
+        criteria: parsed.data.criteria ?? DEFAULT_CRITERIA_SET,
+        ...(withRegion ? { market_region: region } : {}),
+      })
+      .select("id")
+      .single(),
+  );
   if (error || !data) {
     // 42703 / PGRST204: criteria sütunu yok
     const missingColumn = error?.code === "42703" || error?.code === "PGRST204";

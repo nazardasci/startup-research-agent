@@ -593,6 +593,9 @@
         "angel_network": "Red de inversores ángel",
         "association": "Asociación sectorial",
         "public_body": "Ayuntamiento / organismo público",
+        "sbdc": "SBDC (centro de desarrollo de pequeñas empresas)",
+        "score": "SCORE (mentoría)",
+        "economic_development": "Agencia estatal de desarrollo económico",
         "other": "Otro"
       },
       "table": {
@@ -710,5 +713,15 @@
     "C": "Noticias",
     "D": "Otra",
     "label": "Tipo de fuente: {tier}"
+  },
+  "MarketRegion": {
+    "label": "Mercado objetivo",
+    "hint": "Las fuentes, los programas de ayudas y las instituciones se buscan para este mercado. No se puede cambiar después.",
+    "options": {
+      "US": "Estados Unidos",
+      "TR": "Turquía"
+    },
+    "reportLine": "Mercado objetivo: {region} · Moneda: {currency}",
+    "notesTitle": "Nota sobre la región"
   }
 }

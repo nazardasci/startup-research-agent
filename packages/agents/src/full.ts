@@ -1,3 +1,4 @@
+import type { MarketRegion } from "@sra/shared";
 import { z } from "zod";
 import {
   FullReportSchema,
@@ -19,6 +20,7 @@ import {
   type TableRow,
 } from "@sra/shared";
 import type { DefineLocale } from "./define.ts";
+import { regionNotes, regionPromptRule, reportRegion } from "./region.ts";
 import { DEADLINE_FIX_MESSAGES, DEADLINE_PROMPT_RULE, fixDeadlineSentence, grantDeadlines } from "./deadline-wording.ts";
 import { generateObjectInLanguage, languageInstruction } from "./language.ts";
 import { getModel, type AgentModel } from "./models.ts";
@@ -68,6 +70,8 @@ export type FullReportInput = {
   locale: DefineLocale;
   /** Tarama sonrası ön rapor (bağlam; sayıları kaynak sayılmaz) */
   preliminary?: PreliminaryReport | null;
+  /** Hedef pazar bölgesi (yoksa TR) */
+  region?: MarketRegion;
 };
 
 export type FullReportDeps = { model?: AgentModel; signal?: AbortSignal };
@@ -152,6 +156,17 @@ const ModelOutputSchema = z.object({
 });
 export type FullModelOutput = z.infer<typeof ModelOutputSchema>;
 
+/** Bölüm rehberi; pazar ve hibe satırları bölgeye göre (TR metni değişmedi) */
+const sectionGuide = (region: MarketRegion): Record<FullReportSectionId, string> =>
+  region === "US"
+    ? {
+        ...SECTION_GUIDE,
+        market: "2-3 paragraphs: market size, growth, target audience and demand. Data about the United States first, then global.",
+        grants:
+          "1-2 paragraphs on fitting U.S. programs (SBIR/STTR, SBA, NSF, NIH, state programs), support amounts, eligibility and deadlines (a table is shown separately).",
+      }
+    : SECTION_GUIDE;
+
 const SECTION_GUIDE: Record<FullReportSectionId, string> = {
   executive_summary: "4-6 sentences: the opportunity, the market, the competition, the IP risk, funding and the overall verdict.",
   market: "2-3 paragraphs: market size, growth, target audience and demand. Data about Türkiye first, then region and global.",
@@ -163,8 +178,9 @@ const SECTION_GUIDE: Record<FullReportSectionId, string> = {
   recommendations: "3-5 paragraphs, one concrete recommendation or next step per paragraph, in priority order.",
 };
 
-/** Ölçütler tek yerde (rubric.ts) */
-const CRITERION_GUIDE = Object.fromEntries(SCORE_CRITERIA.map((c) => [c, rubricGuide(c)])) as Record<Criterion, string>;
+/** Ölçütler tek yerde (rubric.ts); "Türkiye" ifadesi bölgeye göre */
+const criterionGuide = (region: MarketRegion) =>
+  Object.fromEntries(SCORE_CRITERIA.map((c) => [c, rubricGuide(c, region)])) as Record<Criterion, string>;
 
 // Rapor parça parça üretilir: her çağrının çıktısı küçük kalır (Groq yedeğinin
 // dakikalık token sınırı, uzun çıktının kesilmesi). Puanlar ikinci parçada.
@@ -179,7 +195,9 @@ const PartOutputSchema = z.object({
   sections: z.array(z.object({ id: z.string(), paragraphs: z.array(z.string()) })),
 });
 
-function systemPrompt(locale: DefineLocale, part: FullReportPart): string {
+function systemPrompt(locale: DefineLocale, part: FullReportPart, region: MarketRegion = "TR"): string {
+  const CRITERION_GUIDE = criterionGuide(region);
+  const SECTIONS = sectionGuide(region);
   const scoreLines = part.scores
     ? [
         "- scores: exactly one entry per criterion; value is an integer 1-5 (5 = best for the startup); rationale is 1-2 sentences; source_ids lists the supporting source ids:",
@@ -198,7 +216,7 @@ function systemPrompt(locale: DefineLocale, part: FullReportPart): string {
     "- Copy numbers exactly; do not convert currencies or units, do not round, do not add them up.",
     "- If the outputs say little about a topic, say so briefly instead of filling the gap.",
     "- sections: exactly these ids in this order, each with paragraphs (plain text, no markdown, no headings):",
-    ...part.sections.map((id) => `  - ${id}: ${SECTION_GUIDE[id]}`),
+    ...part.sections.map((id) => `  - ${id}: ${SECTIONS[id]}`),
     ...scoreLines,
     DEADLINE_PROMPT_RULE,
     SOURCE_TIER_PROMPT_RULE,
@@ -224,7 +242,7 @@ function userPrompt(input: FullReportInput, outputs: AgentOutput[]): string {
     : "";
   return (
     `<idea>\n${definitionText(input.definition)}\n</idea>\n\n${preliminary}<agent_outputs>\n` +
-    outputs.map(agentBlock).join("\n\n") +
+    outputs.map((o) => agentBlock(o, input.region)).join("\n\n") +
     `${missing}\n</agent_outputs>\n\nAnswer language: ${LANGUAGE[input.locale]}.`
   );
 }
@@ -361,7 +379,8 @@ export function interpretFullOutput(
   // Puanlar: model -> derin ajan -> ön rapor (kaynak adresiyle eşlenir) -> hata
   const byUrl = new Map(sources.map((s) => [s.url, s.id]));
   const scores: CriterionScore[] = [];
-  const capContext = { outputs, definition: input.definition };
+  const region = input.region ?? "TR";
+  const capContext = { outputs, definition: input.definition, region };
   for (const criterion of SCORE_CRITERIA) {
     // Kod hesaplı kriter: derin ajanın tablosundan (yoksa eski yol: model -> ön rapor)
     if (isCodeCriterion(criterion)) {
@@ -423,6 +442,8 @@ export function interpretFullOutput(
   if (tierFixed) errors.push(TIER_FIX_MESSAGES[input.locale](tierFixed));
   if (sourceCheck.flagged) errors.push(msg.flagged(sourceCheck.flagged));
 
+  // Bölge notu (kod yazar; ör. US + SBIR/STTR programı)
+  const notes = regionNotes(outputs, region, input.locale);
   const report = FullReportSchema.parse({
     language: input.locale,
     sections,
@@ -433,6 +454,8 @@ export function interpretFullOutput(
     sources,
     errors,
     scoring: currentScoring(),
+    region: reportRegion(region),
+    ...(notes.length ? { region_notes: notes } : {}),
   });
   return { report, score, errors };
 }
@@ -450,7 +473,7 @@ export async function runFullReportAgent(input: FullReportInput, deps: FullRepor
     const generated = await generateObjectInLanguage<FullModelOutput>({
       model,
       schema: part.scores ? ModelOutputSchema : PartOutputSchema,
-      instructions: systemPrompt(input.locale, part),
+      instructions: systemPrompt(input.locale, part, input.region),
       prompt,
       locale: input.locale,
       texts: (o) => fullTexts({ sections: o.sections, scores: o.scores ?? [] }),

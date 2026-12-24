@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MARKET_REGIONS } from "./region.ts";
 
 // Boş olmayan, baştaki/sondaki boşlukları kırpılmış metin
 const text = () => z.string().trim().min(1);
@@ -270,6 +271,16 @@ export const ReportCompetitorSchema = z.object({
   source_id: text(),
 });
 
+// ---------- Hedef pazar bölgesi ----------
+
+export const MarketRegionSchema = z.enum(MARKET_REGIONS);
+
+export const ReportRegionSchema = z.object({
+  code: MarketRegionSchema,
+  currency: z.enum(["TRY", "USD"]),
+});
+export type ReportRegion = z.infer<typeof ReportRegionSchema>;
+
 export const PreliminaryReportSchema = z
   .object({
     language: ReportLanguageSchema,
@@ -290,6 +301,10 @@ export const PreliminaryReportSchema = z
     plausibility: PlausibilitySchema.optional(),
     /** Puanlama sürümü ve ağırlıklar (eski raporlarda yok: sürüm 1) */
     scoring: ScoringSchema.optional(),
+    /** Hedef pazar bölgesi ve para birimi (yoksa eski rapor: TR / TRY) */
+    region: ReportRegionSchema.optional(),
+    /** Bölgeye özgü kısa notlar (kod yazar; ör. SBIR/STTR uygunluğu) */
+    region_notes: z.array(text()).max(5).optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));
@@ -419,6 +434,10 @@ export const InstitutionTypeSchema = z.enum([
   "angel_network",
   "association",
   "public_body",
+  // ABD (region US): Small Business Development Center, SCORE, eyalet ekonomik kalkınma ajansı
+  "sbdc",
+  "score",
+  "economic_development",
   "other",
 ]);
 
@@ -530,6 +549,10 @@ export const FullReportSchema = z
     plausibility: PlausibilitySchema.optional(),
     /** Puanlama sürümü ve ağırlıklar (eski raporlarda yok: sürüm 1) */
     scoring: ScoringSchema.optional(),
+    /** Hedef pazar bölgesi ve para birimi (yoksa eski rapor: TR / TRY) */
+    region: ReportRegionSchema.optional(),
+    /** Bölgeye özgü kısa notlar (kod yazar; ör. SBIR/STTR uygunluğu) */
+    region_notes: z.array(text()).max(5).optional(),
   })
   .superRefine((report, ctx) => {
     const ids = new Set(report.sources.map((s) => s.id));

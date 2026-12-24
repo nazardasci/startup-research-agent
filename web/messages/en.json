@@ -578,6 +578,9 @@
         "angel_network": "Angel investor network",
         "association": "Industry association",
         "public_body": "Municipality / public body",
+        "sbdc": "SBDC (Small Business Development Center)",
+        "score": "SCORE (mentoring)",
+        "economic_development": "State economic development agency",
         "other": "Other"
       },
       "table": {
@@ -990,5 +993,15 @@
     "C": "News",
     "D": "Other",
     "label": "Source tier: {tier}"
+  },
+  "MarketRegion": {
+    "label": "Target market",
+    "hint": "Sources, grant programs and institutions are searched for this market. It cannot be changed later.",
+    "options": {
+      "US": "United States",
+      "TR": "Türkiye"
+    },
+    "reportLine": "Target market: {region} · Currency: {currency}",
+    "notesTitle": "Region note"
   }
 }

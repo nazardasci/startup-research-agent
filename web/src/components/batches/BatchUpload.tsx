@@ -16,6 +16,8 @@ import { readEvents, type BatchError, type BatchErrorBody, type CreateBatchRespo
 import { DOCUMENT_ACCEPT } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
 import { CriteriaEditor, CriteriaSummary } from "./CriteriaEditor";
+import MarketRegionSelect, { DEFAULT_FORM_REGION } from "@/components/MarketRegionSelect";
+import type { MarketRegion } from "@sra/shared";
 
 // Toplu yükleme: grup adı + değerlendirme kriterleri (CriteriaEditor) + en fazla 10 belge.
 // Kriter seti grup açılırken gönderilir ve sonra değişmez; mevcut gruba belge
@@ -48,6 +50,8 @@ export default function BatchUpload({ existing }: { existing: Existing | null })
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [criteria, setCriteria] = useState<CriteriaDraft>(initialCriteriaDraft);
+  // Grubun hedef pazar bölgesi: grup açılırken gönderilir, sonra değişmez
+  const [region, setRegion] = useState<MarketRegion>(DEFAULT_FORM_REGION);
   const [items, setItems] = useState<Item[]>([]);
   const [batchId, setBatchId] = useState<string | null>(existing?.id ?? null);
   const [running, setRunning] = useState(false);
@@ -122,7 +126,7 @@ export default function BatchUpload({ existing }: { existing: Existing | null })
         const created = await postJson<CreateBatchResponse>("/api/batches", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name.trim(), criteria: criteriaCheck.ok ? criteriaCheck.set : undefined }),
+          body: JSON.stringify({ name: name.trim(), criteria: criteriaCheck.ok ? criteriaCheck.set : undefined, market_region: region }),
         });
         if (created.status === "error") return setFormError(t(`errors.${created.error}`, { max: MAX_BATCH_FILES }));
         id = created.id;
@@ -162,6 +166,10 @@ export default function BatchUpload({ existing }: { existing: Existing | null })
                 onChange={(event) => setName(event.target.value)}
               />
             </div>
+          )}
+
+          {!existing && (
+            <MarketRegionSelect id="batch-region" value={region} onChange={setRegion} disabled={running || Boolean(batchId)} />
           )}
 
           {existing ? (

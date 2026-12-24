@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isReportLanguage, type ReportLanguage } from "@sra/shared";
+import { isReportLanguage, marketRegionOf, type MarketRegion, type ReportLanguage } from "@sra/shared";
+import { log } from "./log.ts";
 import { SCORING_VERSION, type ScoreResult } from "@sra/agents";
 import {
   AgentOutputSchema,
@@ -38,7 +39,15 @@ export type AgentRunPatch = {
 
 export type JobFinish = { status: FinalJobStatus; error: string | null; spent_usd: number };
 
-export type JobContext = { definition: unknown; locale: string };
+/** region: fikrin hedef pazar bölgesi (ideas.market_region; sütun yoksa ya da eski kayıtta TR) */
+export type JobContext = { definition: unknown; locale: string; region?: MarketRegion };
+
+/** Hedef pazar bölgesi migration'ı (ideas.market_region, evaluation_batches.market_region) */
+export const MARKET_REGION_MIGRATION = "20261224000001";
+
+/** PostgREST / Postgres "sütun yok" hatası */
+export const isMissingColumn = (error: { code?: string } | null | undefined) =>
+  error?.code === "42703" || error?.code === "PGRST204";
 
 /** Ön rapor kaydı (reports, kind "preliminary"). Puanı kod hesaplar (score.ts). */
 export type PreliminaryReportRow = {
@@ -151,14 +160,18 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
     },
 
     async loadJobContext(job) {
-      const { data: version, error } = await db
-        .from("idea_versions")
-        .select("definition, ideas(user_id)")
-        .eq("id", job.idea_version_id)
-        .single();
+      const read = (columns: string) =>
+        db.from("idea_versions").select(columns).eq("id", job.idea_version_id).single();
+      let { data: version, error } = await read("definition, ideas(user_id, market_region)");
+      if (isMissingColumn(error)) {
+        // Migration uygulanmadan önce: bölge sütunu yok, TR varsayılır
+        log.warn(`ideas.market_region sütunu yok; TR varsayıldı (migration ${MARKET_REGION_MIGRATION} uygulanmalı)`, { job: job.id });
+        ({ data: version, error } = await read("definition, ideas(user_id)"));
+      }
       check(error, "idea_versions okunamadı");
       if (!version) throw new Error("idea_versions bulunamadı");
-      const idea = version.ideas as unknown as { user_id: string } | null;
+      const row = version as unknown as { definition: unknown; ideas: { user_id: string; market_region?: string | null } | null };
+      const idea = row.ideas;
       // İşte dil kayıtlıysa profili okumaya gerek yok
       let profileLanguage: string | null = null;
       if (!job.report_language && idea?.user_id) {
@@ -170,7 +183,11 @@ export function createSupabaseStore(db: SupabaseClient): JobStore {
         check(profileError, "profiles okunamadı");
         profileLanguage = profile?.report_language ?? null;
       }
-      return { definition: version.definition, locale: pickReportLanguage(job.report_language, profileLanguage) };
+      return {
+        definition: row.definition,
+        locale: pickReportLanguage(job.report_language, profileLanguage),
+        region: marketRegionOf(idea?.market_region),
+      };
     },
 
     async initAgentRuns(jobId, agents) {

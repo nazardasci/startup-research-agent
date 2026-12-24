@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { MarketRegion } from "@sra/shared";
+import { isMissingRegionColumn, missingRegionNote } from "../market-region.ts";
 
 // Toplu yüklemede bir belgenin kayıtları: ideas (batch_id, ön eleme, kaynak dahil
 // TEK insert) + idea_versions (versiyon 1). Model çağrılarından SONRA çalışır.
@@ -81,6 +83,8 @@ export type BatchIdeaRecord = {
   prescreen: unknown;
   fileName: string;
   definition: unknown;
+  /** Grubun hedef pazar bölgesi (yoksa yazılmaz: veritabanı varsayılanı TR) */
+  marketRegion?: MarketRegion;
 };
 
 export type RecordDeps = {
@@ -108,12 +112,14 @@ export async function createBatchIdeaRecord(admin: SupabaseClient, record: Batch
   const log = deps.log ?? defaultLog;
   const context = { batchId: record.batchId, ideaId };
   let ideaWritten = false;
+  // Bölge sütunu yoksa (migration uygulanmamış) bölgesiz yazılır: fikir TR sayılır
+  let withRegion = record.marketRegion !== undefined;
   let versionWritten = false;
   let last: DbFailure | null = null;
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (!ideaWritten) {
-      const failure = await run("idea", attempt, () =>
+      const insertIdea = () =>
         admin.from("ideas").insert({
           id: ideaId,
           user_id: record.userId,
@@ -122,8 +128,14 @@ export async function createBatchIdeaRecord(admin: SupabaseClient, record: Batch
           prescreen: record.prescreen,
           source: "document",
           source_file_name: record.fileName,
-        }),
-      );
+          ...(withRegion ? { market_region: record.marketRegion } : {}),
+        });
+      let failure = await run("idea", attempt, insertIdea);
+      if (failure && withRegion && isMissingRegionColumn(failure)) {
+        log(missingRegionNote("batches"), context);
+        withRegion = false;
+        failure = await run("idea", attempt, insertIdea);
+      }
       // Yeniden denemede 23505: ilk deneme aslında yazmış (yanıt kaybolmuştu)
       if (!failure || (attempt > 1 && failure.code === "23505")) ideaWritten = true;
       else last = failure;

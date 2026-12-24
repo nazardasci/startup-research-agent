@@ -6,6 +6,8 @@ import {
   type Criterion,
   type CriterionScore,
   type IdeaDefinition,
+  type MarketRegion,
+  regionProfile,
   type ReportLanguage,
   type TableRow,
 } from "@sra/shared";
@@ -94,8 +96,13 @@ export const RUBRIC: Record<Criterion, { by: "model" | "code" | "model_capped"; 
 };
 
 /** "5 = ...; 4 = ...; ...; 1 = ..." (prompt metni) */
-export function rubricGuide(criterion: Criterion): string {
-  return RUBRIC[criterion].levels.map((text, i) => `${5 - i} = ${text}`).filter((line) => !line.endsWith("(not used)")).join("; ");
+/** Ölçüt metni; "Türkiye" hedef pazar bölgesinin adıyla değişir (US: "the United States / the target region") */
+export function rubricGuide(criterion: Criterion, region: MarketRegion = "TR"): string {
+  const name = regionProfile(region).name_en;
+  return RUBRIC[criterion].levels
+    .map((text, i) => `${5 - i} = ${text.replace("Türkiye", name)}`)
+    .filter((line) => !line.endsWith("(not used)"))
+    .join("; ");
 }
 
 // ---------- Tablo etiketleri ----------
@@ -330,10 +337,13 @@ export function codeScore(
 // ---------- Üst sınırlar (model puanları) ----------
 
 /** Pazar bulgularından en az biri A/B sınıfı kaynağa dayanıyor mu */
-export function marketHasStrongSource(output: Pick<AgentOutput, "findings" | "sources"> | undefined): boolean {
+export function marketHasStrongSource(
+  output: Pick<AgentOutput, "findings" | "sources"> | undefined,
+  region: MarketRegion = "TR",
+): boolean {
   if (!output) return false;
   const urls = new Map(output.sources.map((s) => [s.id, s.url]));
-  return output.findings.some((f) => f.source_ids.some((id) => urls.has(id) && isStrongTier(sourceTier(urls.get(id)!))));
+  return output.findings.some((f) => f.source_ids.some((id) => urls.has(id) && isStrongTier(sourceTier(urls.get(id)!, region))));
 }
 
 /** Rakip tablosunda doğrudan (direct: true) rakip var mı */
@@ -351,13 +361,15 @@ export function teamKnown(definition: Pick<IdeaDefinition, "team_resources">): b
 export type CapContext = {
   outputs: readonly AgentOutput[];
   definition: Pick<IdeaDefinition, "team_resources">;
+  /** Kaynak sınıfı listesi bu bölgenin (yoksa TR) */
+  region?: MarketRegion;
 };
 
 export type CapReason = "market_no_strong_source" | "no_direct_competitor" | "team_unknown";
 
 /** Kriterin üst sınırı ve nedeni (yoksa null) */
 export function capFor(criterion: Criterion, ctx: CapContext): { max: number; reason: CapReason } | null {
-  if (criterion === "market" && !marketHasStrongSource(ctx.outputs.find((o) => o.agent === "market"))) {
+  if (criterion === "market" && !marketHasStrongSource(ctx.outputs.find((o) => o.agent === "market"), ctx.region)) {
     return { max: 3, reason: "market_no_strong_source" };
   }
   if (criterion === "differentiation" && !hasDirectCompetitor(ctx.outputs.find((o) => o.agent === "competitors"))) {
@@ -482,7 +494,7 @@ export const RUBRIC_MESSAGES: Record<ReportLanguage, Pick<Texts, "competitorsUnv
 ) as Record<ReportLanguage, Pick<Texts, "competitorsUnverified" | "codeFallback">>;
 
 /** Kaynak sınıfı harfi (A/B/C/D): sadece kodda; metne ve prompt'a yazılmaz */
-export const tierOf = (url: string) => sourceTier(url);
+export const tierOf = (url: string, region: MarketRegion = "TR") => sourceTier(url, region);
 
 /** Kaynak türünün okunur adı (rapor dili). Rapor metninde sınıf harfi ya da "tier" yazılmaz. */
 export const SOURCE_KIND_LABEL: Record<ReportLanguage, Record<"A" | "B" | "C" | "D", string>> = {
@@ -493,7 +505,7 @@ export const SOURCE_KIND_LABEL: Record<ReportLanguage, Record<"A" | "B" | "C" | 
 };
 
 /** Prompt'taki kaynak satırı etiketi: "[m1] (official source) Başlık" */
-export const sourceKindOf = (url: string) => SOURCE_KIND_LABEL.en[sourceTier(url)];
+export const sourceKindOf = (url: string, region: MarketRegion = "TR") => SOURCE_KIND_LABEL.en[sourceTier(url, region)];
 
 /** Tarama ajanı ve ana ajan prompt'larına eklenen kaynak türü kuralı */
 export const SOURCE_TIER_PROMPT_RULE =

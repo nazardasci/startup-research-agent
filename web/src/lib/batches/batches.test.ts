@@ -581,7 +581,10 @@ test("form taslağı: varsayılan 6 hazır kriter Orta; en fazla 4 özel, toplam
 test("grup açma rotası: kriter seti sunucuda zod ile doğrulanır; yoksa varsayılan set", () => {
   const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "route.ts"), "utf8");
   assert.match(source, /criteria: BatchCriteriaSetSchema\.optional\(\)/);
-  assert.match(source, /\.insert\(\{ name: parsed\.data\.name, criteria: parsed\.data\.criteria \?\? DEFAULT_CRITERIA_SET \}\)/);
+  assert.match(source, /criteria: parsed\.data\.criteria \?\? DEFAULT_CRITERIA_SET,/);
+  // Bölge: gövdeden (yoksa TR); sütun yoksa bölgesiz tekrar (withRegionFallback)
+  assert.match(source, /market_region: MarketRegionBodySchema/);
+  assert.match(source, /\.\.\.\(withRegion \? \{ market_region: region \} : \{\}\)/);
   // Kullanıcının oturumuyla (RLS), service role değil
   assert.doesNotMatch(source, /createAdminClient/);
 });

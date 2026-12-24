@@ -22,3 +22,4 @@ export * from "./strategy.ts";
 export * from "./lead.ts";
 export * from "./deadline-wording.ts";
 export * from "./rubric.ts";
+export * from "./region.ts";
