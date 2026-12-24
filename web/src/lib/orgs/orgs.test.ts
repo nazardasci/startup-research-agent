@@ -356,3 +356,40 @@ test("migration'lar: tırnaklı adlar 63 baytı aşmaz (Postgres keser; Türkçe
     }
   }
 });
+
+/** Migration'ları sırayla okur: public tablolar ve service_role'e açıkça verilen tablo izinleri */
+function serviceRoleGrants(files: string[]): Map<string, Set<string>> {
+  const grants = new Map<string, Set<string>>();
+  for (const file of files) {
+    const sql = file.replace(/--.*$/gm, "");
+    for (const [, table] of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/gi)) grants.set(table, new Set());
+    // Tablo izni: "on public.a, public.b to ..." ("on function ..." eşleşmez)
+    const grantRe = /\bgrant\s+([a-z,\s]+?)\s+on\s+(?:table\s+)?(public\.\w+(?:\s*,\s*public\.\w+)*)\s+to\s+([\w\s,]+);/gi;
+    for (const [, privileges, tables, roles] of sql.matchAll(grantRe)) {
+      if (!/\bservice_role\b/i.test(roles)) continue;
+      for (const [, table] of tables.matchAll(/public\.(\w+)/gi)) {
+        for (const privilege of privileges.toLowerCase().split(",")) grants.get(table)?.add(privilege.trim());
+      }
+    }
+  }
+  return grants;
+}
+
+test("migration'lar: public şemadaki her tablonun service_role için açık grant'i var", () => {
+  const dir = join(repoDir, "supabase", "migrations");
+  const names = readdirSync(dir).filter((name) => name.endsWith(".sql")).sort();
+  const read = (list: string[]) => list.map((name) => readFileSync(join(dir, name), "utf8"));
+  const missing = (grants: Map<string, Set<string>>) => [...grants].filter(([, p]) => !p.has("select")).map(([t]) => t).sort();
+
+  const grants = serviceRoleGrants(read(names));
+  assert.ok(grants.size >= 15, "tablolar bulunamadı");
+  assert.deepEqual(missing(grants), []);
+  for (const table of ["organizations", "organization_members", "invitations"]) {
+    assert.deepEqual([...grants.get(table)!].sort(), ["delete", "insert", "select", "update"]);
+  }
+  assert.deepEqual([...grants.get("app_settings")!].sort(), ["select", "update"]);
+
+  // Kontrol gerçek hatayı yakalıyor: düzeltme migration'ı olmadan 4 tablo eksik çıkar
+  const before = serviceRoleGrants(read(names.filter((name) => !name.startsWith("20261224000003"))));
+  assert.deepEqual(missing(before), ["app_settings", "invitations", "organization_members", "organizations"]);
+});
