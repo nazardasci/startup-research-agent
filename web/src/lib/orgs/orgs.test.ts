@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { evaluateJobQuota, evaluateQuota, quotaConfigFromEnv, quotaStatus, type OrgQuota } from "../ideas/quota.ts";
 import { isBatchOwner } from "../batches/access.ts";
@@ -326,4 +326,33 @@ test("migration: kurum tabloları, tek kurum, token özeti, servis rolü dışı
   assert.match(sql, /raise exception 'signup_closed/);
   // Kişisel veri olarak sadece e-posta (davette)
   assert.doesNotMatch(sql, /\b(phone|address|birth)/i);
+});
+
+test("migration: set_owner_org_id tabloya göre IF dallarıyla ayrılır (new.* alanları tek ifadede karışmaz)", () => {
+  const sql = readFileSync(join(repoDir, "supabase", "migrations", "20261224000002_organizations.sql"), "utf8");
+  const body = /create function public\.set_owner_org_id\(\)[\s\S]*?as \$\$([\s\S]*?)\$\$;/.exec(sql)?.[1].replace(/--.*$/gm, "");
+  assert.ok(body, "set_owner_org_id bulunamadı");
+  // İki dal: ideas -> user_id, diğeri (evaluation_batches) -> owner_id
+  assert.match(
+    body,
+    /if tg_table_name = 'ideas' then\s+owner := new\.user_id;\s+else\s+owner := new\.owner_id;\s+end if;/,
+  );
+  // plpgsql bir ifadedeki tüm new.* alanlarını çözer: iki tablonun sahip alanı aynı deyimde olamaz
+  for (const statement of body.split(";")) {
+    assert.ok(!(statement.includes("new.user_id") && statement.includes("new.owner_id")), statement.trim());
+  }
+  assert.doesNotMatch(body, /\bcase\b/i);
+  // Trigger sadece bu iki tabloda; üçüncü bir tablo eklenirse dallar gözden geçirilmeli
+  const tables = [...sql.matchAll(/before insert on public\.(\w+)\s+for each row execute function public\.set_owner_org_id\(\)/g)];
+  assert.deepEqual(tables.map((m) => m[1]).sort(), ["evaluation_batches", "ideas"]);
+});
+
+test("migration'lar: tırnaklı adlar 63 baytı aşmaz (Postgres keser; Türkçe harf 2 bayt)", () => {
+  const dir = join(repoDir, "supabase", "migrations");
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".sql"))) {
+    const sql = readFileSync(join(dir, file), "utf8").replace(/--.*$/gm, "");
+    for (const [, name] of sql.matchAll(/"([^"\n]+)"/g)) {
+      assert.ok(Buffer.byteLength(name, "utf8") <= 63, `${file}: "${name}" ${Buffer.byteLength(name, "utf8")} bayt`);
+    }
+  }
 });

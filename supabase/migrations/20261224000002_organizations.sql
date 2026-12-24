@@ -99,7 +99,9 @@ as $$
 declare
   owner uuid;
 begin
-  owner := case tg_table_name when 'ideas' then new.user_id else new.owner_id end;
+  -- IF şart: CASE ifadesi tek sorgu olarak hazırlanır, iki alan da çözülür ve tabloda olmayan alan
+  -- 'record "new" has no field' hatası verir
+  if tg_table_name = 'ideas' then owner := new.user_id; else owner := new.owner_id; end if;
   new.org_id := (select m.org_id from public.organization_members m where m.user_id = owner);
   return new;
 end;
@@ -168,7 +170,7 @@ create policy "evaluation_batches: kurum üyesi kurumun gruplarını görür"
   on public.evaluation_batches for select to authenticated
   using (org_id is not null and org_id = (select public.my_org_id()));
 
-create policy "idea_versions: kurum üyesi kurumun fikirlerinin versiyonlarını görür"
+create policy "idea_versions: kurum üyesi kurumun versiyonlarını görür"
   on public.idea_versions for select to authenticated
   using (exists (
     select 1 from public.ideas i
@@ -184,7 +186,7 @@ create policy "jobs: kurum üyesi kurumun işlerini görür"
     where v.id = jobs.idea_version_id and i.org_id is not null and i.org_id = (select public.my_org_id())
   ));
 
-create policy "agent_runs: kurum üyesi kurumun işlerinin ajanlarını görür"
+create policy "agent_runs: kurum üyesi kurumun ajanlarını görür"
   on public.agent_runs for select to authenticated
   using (exists (
     select 1
