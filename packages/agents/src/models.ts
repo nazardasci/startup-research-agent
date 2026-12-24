@@ -605,6 +605,7 @@ export function getModel(
 
 export type ModelTask =
   | "scan"
+  | "lead"
   | "define"
   | "plausibility"
   | "document_summary"
@@ -623,6 +624,8 @@ export type ModelTask =
  */
 export const MODEL_TASKS: Record<ModelTask, { claude: ModelRole; legacy: ModelRole }> = {
   scan: { claude: "fast", legacy: "fast" },
+  // Lead ajanı: tarama/derin ajanlarını sıralar ve odak verir (kısa araç döngüsü)
+  lead: { claude: "fast", legacy: "fast" },
   define: { claude: "fast", legacy: "fast" },
   plausibility: { claude: "fast", legacy: "fast" },
   document_summary: { claude: "fast", legacy: "main" },

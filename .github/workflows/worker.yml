@@ -90,6 +90,7 @@ jobs:
           # Ajan başına Groq modeli; silinirse tüm ajanlar GROQ_MODEL'e döner (geri dönüş)
           SRA_AGENT_MODELS: ${{ vars.SRA_AGENT_MODELS }}
           SRA_SCAN_CONCURRENCY: ${{ vars.SRA_SCAN_CONCURRENCY }}
+          SRA_LEAD_AGENT: ${{ vars.SRA_LEAD_AGENT }}
           SRA_LOG_QUERIES: ${{ vars.SRA_LOG_QUERIES }}
           MODEL_MAIN_PROVIDER: ${{ vars.MODEL_MAIN_PROVIDER }}
           MODEL_FAST_PROVIDER: ${{ vars.MODEL_FAST_PROVIDER }}
@@ -98,7 +99,7 @@ jobs:
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
         run: |
           # Boş değişken "tanımlı ama boş" olur (ör. SRA_AGENTIC_AGENTS="" hiç ajanı agentic yapmaz); kaldır
-          for name in SRA_AGENTIC_AGENTS SRA_AGENT_MODELS SRA_SCAN_CONCURRENCY SRA_LOG_QUERIES MODEL_MAIN_PROVIDER MODEL_FAST_PROVIDER GEMINI_MODEL GEMINI_LITE_MODEL GROQ_MODEL ANTHROPIC_API_KEY SRA_LLM_PROVIDER SRA_CLAUDE_MODEL_FAST SRA_CLAUDE_MODEL_MAIN SRA_CLAUDE_USER_IDS; do
+          for name in SRA_AGENTIC_AGENTS SRA_AGENT_MODELS SRA_SCAN_CONCURRENCY SRA_LEAD_AGENT SRA_LOG_QUERIES MODEL_MAIN_PROVIDER MODEL_FAST_PROVIDER GEMINI_MODEL GEMINI_LITE_MODEL GROQ_MODEL ANTHROPIC_API_KEY SRA_LLM_PROVIDER SRA_CLAUDE_MODEL_FAST SRA_CLAUDE_MODEL_MAIN SRA_CLAUDE_USER_IDS; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
           npm run worker

@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MockLanguageModelV4 } from "ai/test";
+import { estimateCostUsd } from "@sra/agents";
 import type {
   AgentModel,
   FullReportInput,
@@ -16,6 +18,7 @@ import type { Logger } from "./log.ts";
 import {
   DEFAULT_SCAN_CONCURRENCY,
   DEFAULT_SPLIT_SCAN_CONCURRENCY,
+  leadAgentFromEnv,
   poolByKey,
   runDeepJob,
   runScanJob,
@@ -690,4 +693,171 @@ test("rapor dili: işin dili (es/ru dahil) profilden önce gelir; geçersizse pr
   assert.equal(pickReportLanguage(null, "en"), "en");
   assert.equal(pickReportLanguage("de", "en"), "en");
   assert.equal(pickReportLanguage(undefined, null), "tr");
+});
+
+// ---------- Lead ajanı (SRA_LEAD_AGENT) ----------
+// Sahte lead modeli: n. çağrıda script[n] (araç çağrıları, "done" ya da "fail"); son adım tekrarlar. Ağ yok.
+
+type LeadCall = { agent: AgentName; focus?: string };
+type LeadStep = LeadCall[] | "done" | "fail";
+// ÖRNEK lead kullanımı (Haiku fiyatıyla): her model çağrısında bildirilir
+const LEAD_USAGE = { provider: "anthropic.messages", modelId: "claude-haiku-5-5", inputTokens: 10_000, outputTokens: 1_000 };
+
+function scriptedLeadModel(script: LeadStep[]) {
+  let created = 0;
+  let calls = 0;
+  const makeLeadModel: ScanJobDeps["makeLeadModel"] = (onUsage) => {
+    created++;
+    return new MockLanguageModelV4({
+      doGenerate: async () => {
+        const step = script[Math.min(calls, script.length - 1)];
+        calls++;
+        onUsage(LEAD_USAGE);
+        if (step === "fail") throw new Error("lead model hatası");
+        const usage = {
+          inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 1, text: 1, reasoning: undefined },
+        };
+        if (step === "done") {
+          return { content: [{ type: "text" as const, text: "done" }], finishReason: { unified: "stop" as const, raw: undefined }, usage, warnings: [] };
+        }
+        return {
+          content: step.map((c, i) => ({ type: "tool-call" as const, toolCallId: `c${calls}-${i}`, toolName: "research", input: JSON.stringify(c) })),
+          finishReason: { unified: "tool-calls" as const, raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    }) as unknown as AgentModel;
+  };
+  return { makeLeadModel, created: () => created, calls: () => calls };
+}
+
+const ALL_AT_ONCE: LeadStep[] = [
+  [{ agent: "market", focus: "Avrupa\u0000 ikinci el kitap pazarı" }, { agent: "competitors" }, { agent: "patents" }, { agent: "grants", focus: "KOSGEB" }],
+  "done",
+];
+
+/** Ajanları sayan sahte ajan; aldığı focus'u kaydeder */
+function countingAgent() {
+  const runs: { agent: AgentName; focus?: string }[] = [];
+  const impl: FakeAgent = async (input) => {
+    runs.push({ agent: input.agent, focus: input.focus });
+    await new Promise((r) => setTimeout(r, 2));
+    return { output: output(input.agent), errors: [] };
+  };
+  return { runs, impl };
+}
+
+test("SRA_LEAD_AGENT: sadece \"1\" açar", () => {
+  assert.equal(leadAgentFromEnv({ SRA_LEAD_AGENT: "1" }), true);
+  for (const value of [undefined, "", "0", "true", "yes", "2"]) assert.equal(leadAgentFromEnv({ SRA_LEAD_AGENT: value }), false, String(value));
+});
+
+test("lead kapalı: lead modeli hiç oluşturulmaz, davranış havuzla aynı (focus yok)", async () => {
+  const baseline = new FakeStore();
+  const a = countingAgent();
+  const plain = await runScanJob(job(), makeDeps(baseline, a.impl));
+
+  const store = new FakeStore();
+  const b = countingAgent();
+  const lead = scriptedLeadModel(ALL_AT_ONCE);
+  const finish = await runScanJob(job(), makeDeps(store, b.impl, { leadAgent: false, makeLeadModel: lead.makeLeadModel }));
+
+  assert.equal(lead.created(), 0);
+  assert.deepEqual(finish, plain);
+  assert.deepEqual(store.statuses(), baseline.statuses());
+  assert.deepEqual(b.runs, a.runs, "aynı sıra, focus yok");
+  assert.ok(b.runs.every((r) => r.focus === undefined));
+  assert.deepEqual(store.spent, baseline.spent);
+});
+
+for (const mode of ["scan", "deep"] as const) {
+  test(`${mode}: lead açık: 4 ajan bir kez çalışır, focus temizlenip runAgent'a ulaşır, iş done`, async () => {
+    const store = new FakeStore();
+    const a = countingAgent();
+    const lead = scriptedLeadModel(ALL_AT_ONCE);
+    const logs: { message: string; fields: Record<string, unknown> }[] = [];
+    const log: Logger = { info: (message, fields = {}) => void logs.push({ message, fields }), warn: () => {}, error: () => {} };
+    const deps = makeDeps(store, a.impl, {
+      log,
+      leadAgent: true,
+      makeLeadModel: lead.makeLeadModel,
+      scanConcurrency: 2,
+      runFull: async () => ({ report: { sections: [], sources: [], source_check: { flagged: 0 } } as unknown as FullReport, score: { score: 60, band: "medium", items: [] }, errors: [] }),
+    });
+    const finish = mode === "scan" ? await runScanJob(job(), deps) : await runDeepJob(job({ type: "deep" }), deps);
+
+    assert.equal(finish.status, "done", finish.error ?? "");
+    assert.equal(lead.created(), 1);
+    assert.deepEqual(a.runs.map((r) => r.agent).sort(), ["competitors", "grants", "market", "patents"]);
+    assert.equal(a.runs.find((r) => r.agent === "market")?.focus, "Avrupa ikinci el kitap pazarı");
+    assert.equal(a.runs.find((r) => r.agent === "grants")?.focus, "KOSGEB");
+    assert.equal(a.runs.find((r) => r.agent === "patents")?.focus, undefined);
+    assert.deepEqual(new Set(Object.values(store.statuses())), new Set(["waiting>running>done"]));
+    // Loglarda odak metni değil sadece uzunluğu; fikir metni yok
+    const text = JSON.stringify(logs);
+    assert.ok(logs.some((l) => l.message === "lead başladı") && logs.some((l) => l.message === "lead bitti"));
+    assert.ok(!text.includes("KOSGEB") && !text.includes("Avrupa") && !text.includes(definition.title));
+    assert.ok(logs.some((l) => l.message === "lead ajan başlattı" && l.fields.focus_chars === "KOSGEB".length));
+  });
+}
+
+test("lead hata verirse 4 ajan yine çalışır ve iş done", async () => {
+  const store = new FakeStore();
+  const a = countingAgent();
+  const lead = scriptedLeadModel(["fail"]);
+  const errors: unknown[] = [];
+  const log: Logger = { info: (m, f) => void (m === "lead bitti" && errors.push(f?.error)), warn: () => {}, error: () => {} };
+  const finish = await runScanJob(job(), makeDeps(store, a.impl, { log, leadAgent: true, makeLeadModel: lead.makeLeadModel }));
+
+  assert.equal(finish.status, "done", finish.error ?? "");
+  assert.deepEqual(a.runs.map((r) => r.agent).sort(), ["competitors", "grants", "market", "patents"]);
+  assert.ok(a.runs.every((r) => r.focus === undefined));
+  assert.match(String(errors[0]), /lead model hatası/);
+  assert.equal(store.reports.length, 1);
+});
+
+test("lead açık: bütçe dolunca yeni ajan başlatılmaz, iş partial", async () => {
+  const store = new FakeStore();
+  const started: AgentName[] = [];
+  const lead = scriptedLeadModel([[{ agent: "market" }], [{ agent: "competitors" }], [{ agent: "patents" }], [{ agent: "grants" }], "done"]);
+  const deps = makeDeps(
+    store,
+    async (input, d) => {
+      started.push(input.agent);
+      // Pahalı çağrı: 0.2 USD (bütçe 0.1)
+      d.onUsage({ provider: "google.generative-ai", modelId: "gemini", inputTokens: 0, outputTokens: 22_000 });
+      return { output: output(input.agent), errors: [] };
+    },
+    { leadAgent: true, makeLeadModel: lead.makeLeadModel, scanConcurrency: 1 },
+  );
+  const finish = await runScanJob(job(), deps);
+
+  assert.deepEqual(started, ["market"]);
+  assert.equal(store.statuses().market, "waiting>running>done");
+  for (const agent of ["competitors", "patents", "grants"] as const) assert.equal(store.statuses()[agent], "waiting>failed", agent);
+  assert.equal(finish.status, "partial");
+  assert.match(finish.error ?? "", /Bütçe/);
+  assert.equal(store.reports.length, 0);
+});
+
+test("lead açık: lead'in token maliyeti spent_usd'ye eklenir", async () => {
+  const run = async (leadAgent: boolean) => {
+    const store = new FakeStore();
+    const lead = scriptedLeadModel(ALL_AT_ONCE);
+    const finish = await runScanJob(
+      job({ budget_usd: 1 }),
+      makeDeps(store, countingAgent().impl, { leadAgent, makeLeadModel: lead.makeLeadModel }),
+    );
+    return { finish, store, calls: lead.calls() };
+  };
+  const off = await run(false);
+  const on = await run(true);
+  assert.equal(on.calls, 2, "araç çağrısı + done");
+  const leadCost = estimateCostUsd(0, [LEAD_USAGE, LEAD_USAGE]);
+  assert.ok(leadCost > 0);
+  assert.equal(on.finish.status, "done");
+  assert.ok(Math.abs(on.finish.spent_usd - (off.finish.spent_usd + leadCost)) < 1e-9, `${on.finish.spent_usd} vs ${off.finish.spent_usd} + ${leadCost}`);
+  assert.ok(Math.abs(on.store.spent.at(-1)! - on.finish.spent_usd) < 1e-9, "jobs.spent_usd'ye yazıldı");
 });

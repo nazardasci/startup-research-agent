@@ -1,14 +1,19 @@
 import type { ReportLanguage } from "@sra/shared";
 import {
   checkPlausibility,
+  cleanFocus,
   describeError,
   estimateCostUsd,
   PLAUSIBILITY_MODEL_TIMEOUT_MS,
+  runLeadAgent,
   type AgentModel,
   type FallbackListener,
   type FullReportDeps,
   type FullReportInput,
   type FullReportResult,
+  type LeadAgentResult,
+  type LeadInput,
+  type LeadResult,
   type PlanDeps,
   type PlanInput,
   type PlanResult,
@@ -64,6 +69,15 @@ import { pickReportLanguage, round4, type JobFinish, type JobRow, type JobStore,
 // modelle (makeCheckModel, getModel("fast")) gözden geçirilir. Tahmini maliyet
 // kalan bütçeyi aşacaksa model adımı atlanır ve loglanır. Kontrol puanı değiştirmez;
 // hata verirse rapor kontrolsüz yazılır (rapor hiçbir zaman bu yüzden kaybolmaz).
+//
+// Lead ajanı (SRA_LEAD_AGENT=1, tarama ve derin): ajanları havuz yerine ucuz bir
+// model (getTaskModel("lead"), işin sahibine göre) başlatır: sırayı, aynı anda
+// çalışanları (en fazla aynı eşzamanlılık) ve ajan başına kısa bir odak ipucunu
+// seçer. Her ajan yine aynı runAgent ile çalışır (zaman aşımı, yeniden deneme,
+// agent_runs, sources). Bütçe dolduysa yeni ajan başlatılmaz (failed, iş partial).
+// Lead'in token maliyeti harcamaya eklenir. Lead hata verirse ya da bir ajanı
+// atlarsa kalan ajanlar kodla çalıştırılır: iş lead yüzünden partial/failed olmaz.
+// Bayrak yoksa ya da "1" değilse eski havuz davranışı aynen.
 
 export const SCAN_AGENTS = AgentNameSchema.options;
 export const AGENT_TIMEOUT_MS = 180_000;
@@ -87,11 +101,16 @@ export function scanConcurrencyFromEnv(env: NodeJS.ProcessEnv, agentModels = fal
   return Math.min(n, SCAN_AGENTS.length);
 }
 
+/** SRA_LEAD_AGENT: sadece tam olarak "1" ise lead ajanı açılır */
+export function leadAgentFromEnv(env: NodeJS.ProcessEnv): boolean {
+  return env.SRA_LEAD_AGENT?.trim() === "1";
+}
+
 /** İşin sahibine göre seçilen model fabrikaları (Claude izin listesi) */
 export type OwnerModels = {
   provider: string;
   reason: string;
-  deps: Pick<ScanJobDeps, "makeModel" | "makeMainModel" | "makeCheckModel">;
+  deps: Pick<ScanJobDeps, "makeModel" | "makeMainModel" | "makeCheckModel" | "makeLeadModel">;
 };
 
 export type ScanJobDeps = {
@@ -118,6 +137,12 @@ export type ScanJobDeps = {
   makeMainModel: (onUsage: UsageListener, onFallback: FallbackListener, onRetry?: RetryListener) => AgentModel;
   /** Rakam makullük kontrolünün ucuz modeli (getModel("fast")); yoksa sadece kurallar çalışır */
   makeCheckModel?: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
+  /** true (SRA_LEAD_AGENT=1): ajanları lead ajanı başlatır. Yoksa havuz (eski davranış). */
+  leadAgent?: boolean;
+  /** Lead ajanının modeli (getTaskModel("lead")); yoksa lead açık olsa bile havuz kullanılır */
+  makeLeadModel?: (onUsage: UsageListener, onFallback: FallbackListener) => AgentModel;
+  /** Lead döngüsü (varsayılan runLeadAgent; testte değiştirilebilir) */
+  runLead?: (input: LeadInput) => Promise<LeadResult>;
   /** Derin araştırmanın ana ajanı (detaylı rapor) */
   runFull?: (input: FullReportInput, deps: FullReportDeps) => Promise<FullReportResult>;
   /** Detaylı rapora yol haritası ve iletişim bölümleri (ana ajandan sonra; yoksa atlanır) */
@@ -263,10 +288,13 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
 
   // Ajanların o ana kadarki maliyeti (bütçe kontrolü için ortak)
   const agentCosts = new Map<AgentName, () => number>();
-  const totalSpent = () => startingSpent + [...agentCosts.values()].reduce((sum, cost) => sum + cost(), 0);
+  // Lead ajanının token maliyeti (lead kapalıysa hep 0)
+  const leadUsage: UsageRecord[] = [];
+  const leadCost = () => estimateCostUsd(0, leadUsage);
+  const totalSpent = () => startingSpent + leadCost() + [...agentCosts.values()].reduce((sum, cost) => sum + cost(), 0);
   let budgetHit = false;
 
-  async function runAgent(agent: AgentName): Promise<AgentSummary> {
+  async function runAgent(agent: AgentName, focus?: string): Promise<AgentSummary> {
     const started = Date.now();
     let credits = 0;
     const usage: UsageRecord[] = [];
@@ -319,6 +347,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
               locale,
               mode,
               previous: scanContext?.outputs.find((o) => o.agent === agent) ?? null,
+              ...(focus ? { focus } : {}),
             },
             { model, search, signal, now: deps.now },
           ),
@@ -359,14 +388,20 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
   }
 
   const limit = mode === "deep" ? DEEP_CONCURRENCY : (deps.scanConcurrency ?? DEFAULT_SCAN_CONCURRENCY);
-  const settled = deps.modelKey
-    ? await poolByKey(SCAN_AGENTS, limit, deps.modelKey, runAgent)
-    : await pool(SCAN_AGENTS, limit, runAgent);
-  const summaries: AgentSummary[] = settled.map((r, i) => {
-    if (r.status === "fulfilled") return r.value;
-    log.error("ajan kaydı yazılamadı", r.reason, { job: job.id, agent: SCAN_AGENTS[i] });
-    return { agent: SCAN_AGENTS[i], status: "failed", output: null };
-  });
+  let summaries: AgentSummary[];
+  if (deps.leadAgent && deps.makeLeadModel) {
+    summaries = await runAgentsWithLead({ job, mode, definition, limit, deps, runAgent, totalSpent, budget, leadUsage, leadCost, onBudgetHit: () => (budgetHit = true) });
+  } else {
+    if (deps.leadAgent) log.warn("lead ajanı açık ama modeli tanımlı değil; ajanlar havuzla çalışıyor", { job: job.id });
+    const settled = deps.modelKey
+      ? await poolByKey(SCAN_AGENTS, limit, deps.modelKey, (agent) => runAgent(agent))
+      : await pool(SCAN_AGENTS, limit, (agent) => runAgent(agent));
+    summaries = settled.map((r, i) => {
+      if (r.status === "fulfilled") return r.value;
+      log.error("ajan kaydı yazılamadı", r.reason, { job: job.id, agent: SCAN_AGENTS[i] });
+      return { agent: SCAN_AGENTS[i], status: "failed", output: null };
+    });
+  }
 
   const agentsSpent = totalSpent();
   const failed = summaries.filter((s) => s.status === "failed" || !s.output).map((s) => s.agent);
@@ -416,6 +451,143 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
     return { status: "partial", error: `Başarısız ajanlar: ${failed.join(", ")}`, spent_usd: spent };
   }
   return { status: "done", error: null, spent_usd: spent };
+}
+
+/** Lead ajanının gördüğü fikir metni (loglanmaz) */
+function leadIdeaText(definition: IdeaDefinition): string {
+  const fields: [string, string | undefined][] = [
+    ["Title", definition.title],
+    ["Problem", definition.problem],
+    ["Target customer", definition.target_customer],
+    ["Solution", definition.solution],
+    ["Sector", definition.sector],
+    ["Geography", definition.geography],
+    ["Technology", definition.technology],
+  ];
+  return fields
+    .filter(([, value]) => typeof value === "string" && value.trim())
+    .map(([label, value]) => `${label}: ${value!.replace(/\s+/g, " ").trim().slice(0, 300)}`)
+    .join("\n");
+}
+
+/** Aynı anahtarlı (aynı modeldeki) görevler sırayla çalışır (poolByKey'in lead karşılığı) */
+function keyedLock() {
+  const tails = new Map<string, Promise<unknown>>();
+  return async function withKey<T>(key: string, task: () => Promise<T>): Promise<T> {
+    const previous = tails.get(key) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const tail = run.catch(() => undefined);
+    tails.set(key, tail);
+    try {
+      return await run;
+    } finally {
+      if (tails.get(key) === tail) tails.delete(key);
+    }
+  };
+}
+
+type LeadRunContext = {
+  job: JobRow;
+  mode: "scan" | "deep";
+  definition: IdeaDefinition;
+  limit: number;
+  deps: ScanJobDeps;
+  runAgent: (agent: AgentName, focus?: string) => Promise<AgentSummary>;
+  totalSpent: () => number;
+  budget: number;
+  leadUsage: UsageRecord[];
+  leadCost: () => number;
+  onBudgetHit: () => void;
+};
+
+/**
+ * Ajanları lead ajanıyla çalıştırır. Her ajan en fazla bir kez; lead hata verirse
+ * ya da beklenmedik biçimde durursa başlamamış ajanlar havuzla çalıştırılır.
+ */
+async function runAgentsWithLead(ctx: LeadRunContext): Promise<AgentSummary[]> {
+  const { job, deps } = ctx;
+  const { log } = deps;
+  const started = Date.now();
+  const results = new Map<AgentName, AgentSummary>();
+  const launched = new Set<AgentName>();
+  const withKey = keyedLock();
+  const skippedForBudget: AgentName[] = [];
+
+  async function runOne(agent: AgentName, focus?: string): Promise<AgentSummary> {
+    if (launched.has(agent)) return results.get(agent) ?? { agent, status: "failed", output: null };
+    launched.add(agent);
+    let summary: AgentSummary;
+    try {
+      if (ctx.totalSpent() >= ctx.budget) {
+        // Bütçe doldu: yeni ajan başlatılmaz (kural 4)
+        ctx.onBudgetHit();
+        skippedForBudget.push(agent);
+        log.warn("bütçe doldu, ajan başlatılmadı", { job: job.id, agent, spent: round4(ctx.totalSpent()), budget: ctx.budget });
+        await deps.store.updateAgentRun(job.id, agent, { status: "failed", output: null, cost_usd: 0, duration_s: 0 });
+        summary = { agent, status: "failed", output: null };
+      } else {
+        const task = () => ctx.runAgent(agent, focus);
+        summary = await (deps.modelKey ? withKey(deps.modelKey(agent), task) : task());
+      }
+    } catch (error) {
+      log.error("ajan kaydı yazılamadı", error, { job: job.id, agent });
+      summary = { agent, status: "failed", output: null };
+    }
+    results.set(agent, summary);
+    return summary;
+  }
+
+  const model = deps.makeLeadModel!(
+    (u) => ctx.leadUsage.push(u),
+    (error, primary, fallback) =>
+      log.warn("lead modeli yedeğe geçti", {
+        job: job.id,
+        from: `${primary.provider}/${primary.modelId}`,
+        to: `${fallback.provider}/${fallback.modelId}`,
+        error: describeError(error),
+      }),
+  );
+  log.info("lead başladı", { job: job.id, mode: ctx.mode, agents: SCAN_AGENTS.length, max_parallel: ctx.limit });
+
+  let lead: LeadResult | null = null;
+  let unexpected: unknown = null;
+  try {
+    lead = await (deps.runLead ?? runLeadAgent)({
+      model,
+      ideaText: leadIdeaText(ctx.definition),
+      agents: SCAN_AGENTS,
+      maxParallel: ctx.limit,
+      maxRunsPerAgent: 1,
+      now: deps.now,
+      runAgent: async (agent, focus): Promise<LeadAgentResult> => {
+        const summary = await runOne(agent, cleanFocus(focus));
+        return { status: summary.status === "waiting" || summary.status === "running" ? "failed" : summary.status, output: summary.output };
+      },
+      // Odak metni loglanmaz, sadece uzunluğu
+      onRun: (agent, focus) => log.info("lead ajan başlattı", { job: job.id, agent, focus_chars: cleanFocus(focus)?.length ?? 0 }),
+    });
+  } catch (error) {
+    unexpected = error;
+  }
+
+  // Lead beklenmedik biçimde durduysa başlamamış ajanlar havuzla çalışır
+  const missing = SCAN_AGENTS.filter((agent) => !launched.has(agent));
+  if (missing.length) await pool(missing, ctx.limit, (agent) => runOne(agent));
+
+  const loopError = unexpected ?? lead?.loopError ?? null;
+  log.info("lead bitti", {
+    job: job.id,
+    started: lead?.started ?? [],
+    leftover: lead ? lead.leftover : missing,
+    skipped_budget: skippedForBudget.length ? skippedForBudget : undefined,
+    cost_usd: round4(ctx.leadCost()),
+    models: modelsUsed(ctx.leadUsage),
+    duration_s: Math.round((Date.now() - started) / 100) / 10,
+    error: loopError ? describeError(loopError).message.slice(0, 200) : undefined,
+  });
+  await deps.store.updateSpent(job.id, ctx.totalSpent());
+
+  return SCAN_AGENTS.map((agent) => results.get(agent) ?? { agent, status: "failed", output: null });
 }
 
 // Ana ajan yedek zinciriyle çalışır (flash -> flash-lite -> Groq, her birinde

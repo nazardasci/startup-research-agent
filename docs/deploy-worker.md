@@ -37,7 +37,7 @@ Repo > **Settings > Secrets and variables > Actions > Secrets > New repository s
 | `ANTHROPIC_API_KEY` | Claude API (isteğe bağlı; yoksa Gemini/Groq kullanılır, bkz. `docs/claude-api.md`) |
 
 **İsteğe bağlı** ayarlar gizli değildir; aynı sayfada **Variables** sekmesine eklenir. Eklenmezse laptoptaki varsayılanlar geçerlidir:
-`SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`, `SRA_LLM_PROVIDER`,
+`SRA_AGENTIC_AGENTS`, `SRA_AGENT_MODELS`, `SRA_SCAN_CONCURRENCY`, `SRA_LEAD_AGENT`, `SRA_LOG_QUERIES`, `MODEL_MAIN_PROVIDER`, `MODEL_FAST_PROVIDER`, `GEMINI_MODEL`, `GEMINI_LITE_MODEL`, `GROQ_MODEL`, `SRA_LLM_PROVIDER`,
 `SRA_CLAUDE_MODEL_FAST`, `SRA_CLAUDE_MODEL_MAIN`, `SRA_CLAUDE_USER_IDS` (Claude'u kullanabilecek hesaplar; boşsa kimse).
 
 Workflow sadece `main` dalında çalışır (`if: github.ref == 'refs/heads/main'`).
@@ -94,3 +94,15 @@ market=openai/gpt-oss-120b,competitors=openai/gpt-oss-120b,patents=openai/gpt-os
 - Tempo: Groq'un `x-ratelimit-remaining-tokens` değeri 1500'ün altındaysa ajanın kendi modelinde bir sonraki istekten önce reset süresi kadar (en fazla 20 sn) beklenir.
 - Geçersiz değer (bilinmeyen ajan, biçim hatası) ya da `MODEL_FAST_PROVIDER=google` ise uyarı loglanır ve eşleme kullanılmaz.
 - **Geri dönüş:** Settings > Secrets and variables > Actions > Variables'tan `SRA_AGENT_MODELS`'i silin (laptopta: `worker/.env.local`'dan satırı kaldırın). Tüm ajanlar eskisi gibi `GROQ_MODEL` ile, en fazla 2 paralel çalışır; kod değişikliği gerekmez.
+
+## Lead ajanı (SRA_LEAD_AGENT)
+
+`SRA_LEAD_AGENT=1` iken tarama ve derin araştırmada 4 ajanı sabit havuz yerine bir lead ajanı başlatır (`packages/agents/src/lead.ts`): sırayı, aynı anda çalışanları ve ajan başına kısa bir odak ipucunu (en fazla 200 karakter) seçer.
+
+- Model: `getTaskModel("lead")`, FAST rol (Claude'da Haiku, legacy'de fast zinciri), işin sahibine göre (Claude izin listesi aynen). Token maliyeti işin harcamasına (`spent_usd`) eklenir.
+- Ajanlar aynı yoldan çalışır: zaman aşımı, yeniden deneme, `agent_runs` ve `sources` değişmez. Aynı anda en fazla `SRA_SCAN_CONCURRENCY` (derinde 2) ajan; `SRA_AGENT_MODELS` varsa aynı modeldeki ajanlar yine sırayla.
+- Bütçe dolduysa lead yeni ajan başlatamaz (ajan `failed`, iş `partial`).
+- Odak sadece ajanın arama/istem ipucudur; kaynak kuralları, doğrulama, puanlama ve ön rapor değişmez.
+- Lead hata verirse ya da bir ajanı atlarsa kalan ajanlar kodla çalışır; iş bu yüzden `partial`/`failed` olmaz.
+- Log: `lead başladı`, `lead ajan başlattı {agent, focus_chars}`, `lead bitti {started, leftover, cost_usd, error}`. Odak metni ve fikir metni loglanmaz.
+- **Geri dönüş:** Variables'tan `SRA_LEAD_AGENT`'ı silin ya da `1` dışında bir değer verin (laptopta: `worker/.env.local`'dan satırı kaldırın). Eski havuz davranışı aynen döner.

@@ -41,6 +41,7 @@ Claude hata verirse düşülen zincirdir.
 | Adım | Claude | Legacy |
 |---|---|---|
 | Tarama ajanları (`scan`), tanım çıkarma (`define`), makullük kontrolü (`plausibility`) | FAST (Haiku) | fast (Groq -> Flash-Lite) |
+| Lead ajanı (`lead`, sadece `SRA_LEAD_AGENT=1`): ajanları sıralar ve odak verir | FAST (Haiku) | fast (Groq -> Flash-Lite) |
 | Belge özeti (`document_summary`), ön eleme (`prescreen`, toplu dahil), çeviri (`translation`) | FAST (Haiku) | main (Gemini zinciri) |
 | Ön rapor (`preliminary`), detaylı rapor (`full_report`, `plan`, `strategy`) | MAIN (Sonnet) | main (Gemini zinciri) |
 
