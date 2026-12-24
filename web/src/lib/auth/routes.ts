@@ -3,8 +3,9 @@
 
 // Giriş yapmadan açılabilen sayfalar (dil öneki olmadan)
 const PUBLIC_PATHS = ["/", "/login", "/signup"];
-// /auth/... (e-posta onayı, hata sayfası) ve /share/<token> (salt okunur paylaşılan rapor) açık
-const PUBLIC_PREFIXES = ["/auth/", "/share/"];
+// /auth/... (e-posta onayı, hata sayfası), /share/<token> (salt okunur paylaşılan rapor) ve
+// /invite/<token> (kurum daveti: kayıt ya da giriş yapmış kullanıcının katılması) açık
+const PUBLIC_PREFIXES = ["/auth/", "/share/", "/invite/"];
 // Giriş yapmış kullanıcının görmesine gerek olmayan sayfalar
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
 

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   if (blocked) return Response.json(blocked satisfies DefineActionResult, { status: blocked.error === "defineFailed" ? 500 : 429 });
 
   try {
-    return Response.json((await runDefineStep(parsed.data, { model: getTaskModel("define", modelEnvForUser(userId, "define")) })) satisfies DefineActionResult);
+    return Response.json((await runDefineStep(parsed.data, { model: getTaskModel("define", await modelEnvForUser(userId, "define")) })) satisfies DefineActionResult);
   } catch (error) {
     // Anahtarlar ve kullanıcının metni loglanmaz (bkz. agents/src/errors.ts)
     console.error("POST /api/ideas/define failed:", JSON.stringify(describeError(error)));

@@ -27,7 +27,7 @@ export async function defineIdea(payload: DefineInputPayload): Promise<DefineAct
   if (blocked) return blocked;
 
   try {
-    return await runDefineStep(parsed.data, { model: getTaskModel("define", modelEnvForUser(user.id, "define")) });
+    return await runDefineStep(parsed.data, { model: getTaskModel("define", await modelEnvForUser(user.id, "define")) });
   } catch (error) {
     // Ayrıntı sunucu loguna: hata türü, HTTP kodu, model adı, kısaltılmış yanıt
     // gövdesi. Anahtarlar ve kullanıcının metni yazılmaz (bkz. agents/src/errors.ts).

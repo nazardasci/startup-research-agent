@@ -5,13 +5,17 @@ import { isMissingRegionColumn, missingRegionNote } from "../market-region.ts";
 import { BATCH_IDEA_COLUMNS, toBatchRow, type BatchIdeaRow, type BatchRow } from "./table.ts";
 
 // Toplu değerlendirme okumaları. HEPSİ kullanıcının oturumlu istemcisiyle
-// (RLS) yapılır: kullanıcı sadece kendi gruplarını (evaluation_batches.owner_id)
-// ve kendi fikirlerini (ideas.user_id) görür. Başkasının grubu "yok" sayılır.
+// (RLS) yapılır: kullanıcı kendi gruplarını (evaluation_batches.owner_id) ve kendi
+// fikirlerini (ideas.user_id) görür; kurum üyesi ayrıca kurumunun gruplarını ve
+// fikirlerini OKUR (org_id, migration 20261224000002). Yazma sadece sahibine: rotalar
+// owner_id'yi oturum kullanıcısıyla karşılaştırır (server.ts loadOwnBatch).
+// Başka kurumun / kullanıcının grubu "yok" sayılır.
 // Service role (admin) burada kullanılmaz; yazmalar rotalarda, sahiplik bu
 // okumalarla doğrulandıktan sonra yapılır.
 // Saf modül (server-only import etmez): testte sahte istemciyle denenir.
 
-export type BatchSummary = { id: string; name: string; created_at: string };
+/** owner_id: grubu açan (kurum grubu başkasınınsa listede adı gösterilir, yazma kapalı) */
+export type BatchSummary = { id: string; name: string; created_at: string; owner_id?: string };
 /**
  * Grubun kriter seti (evaluation_batches.criteria). null: kriter seçimi öncesi
  * açılmış eski grup (6 hazır kriter, eski formül). Açıldıktan sonra değişmez.
@@ -24,11 +28,11 @@ export type BatchDetail = BatchSummary & { criteria: BatchCriteriaSet | null; ma
  */
 export async function getOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchDetail | null> {
   const read = (columns: string) => supabase.from("evaluation_batches").select(columns).eq("id", batchId).maybeSingle();
-  let { data, error } = await read("id, name, created_at, criteria, market_region");
+  let { data, error } = await read("id, name, created_at, owner_id, criteria, market_region");
   if (isMissingRegionColumn(error)) {
     // Bölge sütunu yok (migration 20261224000001 uygulanmamış): grup TR sayılır
     console.warn(missingRegionNote("batches"));
-    ({ data, error } = await read("id, name, created_at, criteria"));
+    ({ data, error } = await read("id, name, created_at, owner_id, criteria"));
   }
   if (error) {
     // 42703 / PGRST204: sütun yok
@@ -41,16 +45,17 @@ export async function getOwnBatch(supabase: SupabaseClient, batchId: string): Pr
     id: row.id,
     name: row.name,
     created_at: row.created_at,
+    ...(row.owner_id ? { owner_id: row.owner_id } : {}),
     criteria: readCriteriaSet(row.criteria),
     market_region: marketRegionOf(row.market_region),
   };
 }
 
-/** Kullanıcının grupları, en yeni önce (RLS). */
+/** Kullanıcının grupları ve (kurum üyesiyse) kurumunun grupları, en yeni önce (RLS). */
 export async function listOwnBatches(supabase: SupabaseClient, limit = 50): Promise<BatchSummary[]> {
   const { data, error } = await supabase
     .from("evaluation_batches")
-    .select("id, name, created_at")
+    .select("id, name, created_at, owner_id")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(`evaluation_batches okunamadı: ${error.message}`);

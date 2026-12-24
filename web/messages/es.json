@@ -45,7 +45,8 @@
       "loginLink": "Inicia sesión",
       "checkEmailTitle": "Revisa tu correo",
       "checkEmail": "Enviamos un enlace de confirmación a {email}. Ábrelo para activar tu cuenta.",
-      "description": "Crea tu cuenta y escribe tu primera idea."
+      "description": "Crea tu cuenta y escribe tu primera idea.",
+      "closed": "Por ahora el registro es solo por invitación. Usa el enlace de invitación de tu organización."
     },
     "confirmError": {
       "title": "Enlace no válido",
@@ -65,7 +66,12 @@
       "weakPassword": "La contraseña es demasiado débil. Elige una más larga o más compleja.",
       "rateLimited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
       "unknown": "Algo salió mal. Vuelve a intentarlo.",
-      "samePassword": "La nueva contraseña no puede ser igual a la actual."
+      "samePassword": "La nueva contraseña no puede ser igual a la actual.",
+      "signupClosed": "El registro es solo por invitación. Pide un enlace de invitación a tu administrador.",
+      "inviteInvalid": "El enlace de invitación no es válido, caducó o ya se usó.",
+      "inviteEmailMismatch": "El correo debe coincidir con el de la invitación.",
+      "inviteEmailExists": "Ya existe una cuenta con este correo. Inicia sesión y vuelve a abrir el enlace.",
+      "alreadyMember": "Esta cuenta ya pertenece a una organización."
     }
   },
   "Dashboard": {
@@ -169,7 +175,9 @@
       "invalidDefinition": "Completa todos los campos obligatorios; hace falta al menos una palabra clave en cada idioma.",
       "dailyLimit": "Ya usaste todos los análisis de hoy ({used}/{limit}). Se renuevan mañana a las 00:00 (hora de Turquía).",
       "globalLimit": "Hoy el sistema está saturado. Vuelve a intentarlo mañana.",
-      "createFailed": "No pudimos guardar tu idea. Vuelve a intentarlo."
+      "createFailed": "No pudimos guardar tu idea. Vuelve a intentarlo.",
+      "orgMonthlyLimit": "Se agotaron los análisis de tu organización de este mes ({used}/{limit}). Se renuevan el día 1.",
+      "orgBudget": "Se agotó el presupuesto de tu organización de este mes; no se puede iniciar una nueva investigación. Avisa a tu administrador."
     }
   },
   "SettingsPage": {
@@ -209,7 +217,9 @@
       "resets": "Se renueva: {time}",
       "resetsNote": "Los límites se renuevan cada día a medianoche (hora de Turquía). El análisis inicial, las mejoras y los nuevos análisis gastan un análisis; la investigación a fondo gasta una investigación a fondo. Los trabajos fallidos no cuentan.",
       "ideas": "Ideas en total",
-      "reports": "Informes en total"
+      "reports": "Informes en total",
+      "org": "Organización: {org}. Quedan este mes: {scan} análisis, {deep} investigaciones profundas, {doc} documentos, {budget} de presupuesto.",
+      "orgResets": "Se renueva: {date}"
     },
     "security": {
       "title": "Seguridad",
@@ -415,7 +425,10 @@
         "improveFailed": "No pudimos crear una definición nueva con este cambio. Prueba a expresarlo de otra forma.",
         "failed": "No pudimos guardar tu decisión. Vuelve a intentarlo.",
         "noChange": "Este cambio no modificó la definición, así que no se gastó ninguna ronda. Prueba con un cambio más concreto.",
-        "scanRunning": "Ya hay un análisis en curso para esta versión. Actualiza la página."
+        "scanRunning": "Ya hay un análisis en curso para esta versión. Actualiza la página.",
+        "orgMonthlyLimit": "Se agotaron los análisis de tu organización de este mes ({used}/{limit}). Se renuevan el día 1.",
+        "orgMonthlyDeepLimit": "Se agotaron las investigaciones profundas de tu organización de este mes ({used}/{limit}). Se renuevan el día 1.",
+        "orgBudget": "Se agotó el presupuesto de tu organización de este mes; no se puede iniciar una nueva investigación. Avisa a tu administrador."
       },
       "acceptedReadyTitle": "Aceptaste esta idea.",
       "acceptedReadyBody": "El informe detallado está listo; ábrelo con el botón de arriba.",

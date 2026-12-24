@@ -12,6 +12,7 @@ import VersionHistory, { type VersionView } from "@/components/ideas/VersionHist
 import { improveRoundsLeft, type DecisionChoice } from "@/lib/ideas/decision";
 import { JOB_COLUMNS, mergeRuns, REPORT_COLUMNS, RUN_COLUMNS, toJob, toReport, toRun } from "@/lib/jobs/progress";
 import { cachedTexts, type ReportLocale } from "@/lib/reports/localize";
+import { requireUser } from "@/lib/auth/user";
 import { createClient } from "@/lib/supabase/server";
 
 // Fikir detayı: başlık, son versiyonun tarama işinin canlı ilerlemesi, ön rapor
@@ -52,11 +53,14 @@ async function IdeaDetail({ params }: { params: Promise<{ id: string }> }) {
   const format = await getFormatter();
   const supabase = await createClient();
 
-  // RLS: kullanıcı sadece kendi fikrini görür; başkasının fikri "bulunamadı" olur
+  // Sadece kendi fikri (user_id): kurum üyesi başkasının fikrini RLS ile okuyabilir ama bu sayfa
+  // karar ekranıdır; başkasının fikri "bulunamadı" olur (kurum grubundaki raporlar /reports'ta açılır)
+  const user = await requireUser();
   const { data, error } = await supabase
     .from("ideas")
     .select(`id, title, status, improve_rounds, created_at, idea_versions ( id, version_no, definition, created_at, jobs ( ${JOB_COLUMNS} ) )`)
     .eq("id", id)
+    .eq("user_id", user.id)
     .maybeSingle();
   if (error) throw new Error("Fikir yüklenemedi");
   if (!data) notFound();

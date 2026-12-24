@@ -5,15 +5,16 @@ import type { Quota } from "./jobs";
 // Tanım adımı yeni bir TARAMA'ya gider: "scan" kotası ve global sınır kontrol edilir.
 
 export type DefineQuotaError =
-  | { status: "error"; error: "dailyLimit"; used: number; limit: number }
-  | { status: "error"; error: "globalLimit" }
+  | { status: "error"; error: "dailyLimit" | "orgMonthlyLimit"; used: number; limit: number }
+  | { status: "error"; error: "globalLimit" | "orgBudget" }
   | { status: "error"; error: "defineFailed" };
 
 /** null: devam edilebilir */
 export function quotaFailure(quota: Quota): DefineQuotaError | null {
   if (quota.ok) return null;
   if (quota.error === "dailyLimit") return { status: "error", error: "dailyLimit", used: quota.used, limit: quota.limit };
-  if (quota.error === "globalLimit") return { status: "error", error: "globalLimit" };
+  if (quota.error === "orgMonthlyLimit") return { status: "error", error: "orgMonthlyLimit", used: quota.used, limit: quota.limit };
+  if (quota.error === "globalLimit" || quota.error === "orgBudget") return { status: "error", error: quota.error };
   // createFailed (veritabanı okunamadı) ya da beklenmedik dailyDeepLimit: model çağrılmaz
   return { status: "error", error: "defineFailed" };
 }

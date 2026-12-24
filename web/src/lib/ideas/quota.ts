@@ -1,5 +1,6 @@
 import { nextResetIso } from "../account/usage.ts";
 import { startOfDayIso } from "./day.ts";
+import { evaluateOrgQuota, type OrgDenied, type OrgLimits, type OrgUsage } from "../orgs/org-quota.ts";
 
 // Günlük kota kuralları (saf; test edilir). Amaç: Groq / Gemini / Tavily ücretsiz
 // katman kotası birkaç kullanıcıda bitmesin. Sunucuda iş açan tek yer
@@ -8,9 +9,12 @@ import { startOfDayIso } from "./day.ts";
 //
 //   SRA_DAILY_SCAN_LIMIT        kullanıcı başına ön tarama + iyileştirme/yeniden tarama (varsayılan 3)
 //   SRA_DAILY_DEEP_LIMIT        kullanıcı başına derin araştırma (varsayılan 1)
-//   SRA_GLOBAL_DAILY_JOB_LIMIT  tüm kullanıcıların toplam işi (varsayılan 30)
+//   SRA_GLOBAL_DAILY_JOBS       tüm kullanıcıların toplam işi (varsayılan 30; eski adı
+//                               SRA_GLOBAL_DAILY_JOB_LIMIT da okunur)
 //   SRA_QUOTA_BYPASS_USER_IDS   virgülle ayrılmış user id'ler: hiçbir sınıra takılmaz
 //
+// Kurum üyesi için kişisel günlük sınır yerine KURUM AYLIK kotası ve bütçesi uygulanır
+// (lib/orgs/org-quota.ts); global günlük sınır herkese uygulanır.
 // Gün Europe/Istanbul gece yarısında başlar. Başarısız (failed) işler sayılmaz:
 // kullanıcı bizim hatamız yüzünden hak kaybetmez.
 
@@ -40,7 +44,7 @@ export function quotaConfigFromEnv(env: Env): QuotaConfig {
   return {
     scanLimit: limitFrom(env.SRA_DAILY_SCAN_LIMIT, DEFAULT_DAILY_SCAN_LIMIT),
     deepLimit: limitFrom(env.SRA_DAILY_DEEP_LIMIT, DEFAULT_DAILY_DEEP_LIMIT),
-    globalLimit: limitFrom(env.SRA_GLOBAL_DAILY_JOB_LIMIT, DEFAULT_GLOBAL_DAILY_JOB_LIMIT),
+    globalLimit: limitFrom(env.SRA_GLOBAL_DAILY_JOBS ?? env.SRA_GLOBAL_DAILY_JOB_LIMIT, DEFAULT_GLOBAL_DAILY_JOB_LIMIT),
     bypassUserIds: new Set(
       (env.SRA_QUOTA_BYPASS_USER_IDS ?? "")
         .split(",")
@@ -71,7 +75,8 @@ export function countUsage(jobs: readonly QuotaJob[], userId: string, now: Date)
 
 export type QuotaDenied =
   | { error: "dailyLimit" | "dailyDeepLimit"; used: number; limit: number }
-  | { error: "globalLimit" };
+  | { error: "globalLimit" }
+  | OrgDenied;
 
 export type QuotaDecision = { ok: true } | ({ ok: false } & QuotaDenied);
 
@@ -105,6 +110,32 @@ export function evaluateQuota(
   return { ok: true };
 }
 
+/** Kurum üyesinin kotası: kurum limitleri ve bu ayki kullanım */
+export type OrgQuota = { limits: OrgLimits; usage: OrgUsage };
+
+/**
+ * Kurum varsa kişisel günlük sınır yerine kurum aylık kotası + bütçe, sonra global sınır;
+ * yoksa evaluateQuota (bugünkü kural aynen). Muaf kullanıcı hiçbir sınıra takılmaz.
+ * userLimits: false (toplu değerlendirme) sadece KİŞİSEL günlük sınırı atlar; kurum kotası
+ * ve global sınır yine uygulanır.
+ */
+export function evaluateJobQuota(
+  kind: JobKind,
+  usage: QuotaUsage,
+  userId: string,
+  config: QuotaConfig,
+  org: OrgQuota | null,
+  options: QuotaCheckOptions = {},
+): QuotaDecision {
+  if (!org) return evaluateQuota(kind, usage, userId, config, options);
+  if (isBypassed(userId, config)) return { ok: true };
+  const count = Math.max(1, options.count ?? 1);
+  const decision = evaluateOrgQuota(kind, org.usage, org.limits, count);
+  if (!decision.ok) return decision;
+  if (usage.global + count > config.globalLimit) return { ok: false, error: "globalLimit" };
+  return { ok: true };
+}
+
 export type KindRemaining = { used: number; limit: number; remaining: number };
 
 /** Arayüzde gösterilen kalan hak. unlimited: muaf kullanıcı (sayılar yine döner). */
@@ -116,9 +147,23 @@ export type QuotaStatus = {
   systemBusy: boolean;
 };
 
-export function quotaStatus(usage: QuotaUsage, userId: string, config: QuotaConfig): QuotaStatus {
+/**
+ * org verilirse (kurum üyesi) sayılar kurumun AYLIK kotasıdır; bütçe dolduysa kalan 0
+ * (yeni iş açılamaz). Arayüz (web QuotaSummary, mobil QuotaLine) aynı alanları okur.
+ */
+export function quotaStatus(usage: QuotaUsage, userId: string, config: QuotaConfig, org: OrgQuota | null = null): QuotaStatus {
   const unlimited = isBypassed(userId, config);
   const of = (used: number, limit: number): KindRemaining => ({ used, limit, remaining: Math.max(0, limit - used) });
+  if (org && !unlimited) {
+    const broke = org.usage.spentUsd >= org.limits.monthly_budget_usd;
+    const capped = (used: number, limit: number) => (broke ? { used, limit, remaining: 0 } : of(used, limit));
+    return {
+      scan: capped(org.usage.scan, org.limits.monthly_scan_quota),
+      deep: capped(org.usage.deep, org.limits.monthly_deep_quota),
+      unlimited: false,
+      systemBusy: usage.global >= config.globalLimit,
+    };
+  }
   return {
     scan: of(usage.scan, config.scanLimit),
     deep: of(usage.deep, config.deepLimit),
@@ -129,7 +174,7 @@ export function quotaStatus(usage: QuotaUsage, userId: string, config: QuotaConf
 
 /** HTTP yanıtı: kota reddi her zaman 429 ve { error, used?, limit? } (web ve mobil aynı biçimi okur). */
 export function quotaDeniedBody(denied: QuotaDenied): Record<string, unknown> {
-  return denied.error === "globalLimit" ? { error: "globalLimit" } : { error: denied.error, used: denied.used, limit: denied.limit };
+  return "used" in denied ? { error: denied.error, used: denied.used, limit: denied.limit } : { error: denied.error };
 }
 
 /** GET /api/quota yanıtı ve Ayarlar > Kullanım: kalan hak + yenilenme anı (yarın 00:00, Türkiye saati). */

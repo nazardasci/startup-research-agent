@@ -34,8 +34,8 @@ const agenticAgents = new Set(
 
 const { agentModels, ...modelDeps } = agentModelDeps(process.env, log);
 
-// İşin sahibine göre model fabrikaları: Claude sadece SRA_CLAUDE_USER_IDS'teki
-// hesaplar için (selectLlmForUser), diğerleri legacy zincir.
+// İşin sahibine göre model fabrikaları: Claude sadece SRA_CLAUDE_USER_IDS'teki hesaplar ve
+// claude_enabled kurumların üyeleri için (selectLlmForUser), diğerleri legacy zincir.
 function modelDepsFor(env: ModelEnv): OwnerModels["deps"] {
   return {
     makeModel: agentModelDeps(env as NodeJS.ProcessEnv, log).makeModel,
@@ -70,8 +70,8 @@ const deps: ScanJobDeps = {
   runStrategy: runStrategyAgent,
   // Varsayılan (sahip bilinmezse): legacy
   ...modelDepsFor(selectLlmForUser(null, process.env).env),
-  modelsForOwner: (ownerId) => {
-    const selected = selectLlmForUser(ownerId, process.env);
+  modelsForOwner: (ownerId, context) => {
+    const selected = selectLlmForUser(ownerId, process.env, context);
     return { provider: selected.provider, reason: selected.reason, deps: modelDepsFor(selected.env) };
   },
 };

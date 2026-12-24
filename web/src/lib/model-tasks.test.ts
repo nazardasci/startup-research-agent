@@ -27,7 +27,7 @@ test("web: belge özeti, toplu özet/ön eleme ve çeviri FAST adımlarını kul
   }
 });
 
-test("web: Claude izni oturum kullanıcısına göre (modelEnvForUser); process.env doğrudan modele verilmez", () => {
+test("web: Claude izni oturum kullanıcısına ve kurumuna göre (modelEnvForUser); process.env doğrudan modele verilmez", () => {
   const files = {
     document: src("app", "api", "ideas", "document", "route.ts"),
     batchServer: src("lib", "batches", "server.ts"),
@@ -39,19 +39,19 @@ test("web: Claude izni oturum kullanıcısına göre (modelEnvForUser); process.
     defineRoute: src("app", "api", "ideas", "define", "route.ts"),
     decision: src("app", "api", "ideas", "[id]", "decision", "route.ts"),
   };
-  assert.match(files.document, /modelEnvForUser\(userId, "document"\)/);
-  assert.match(files.batchServer, /modelEnvForUser\(options\.userId, label\)/);
+  assert.match(files.document, /await modelEnvForUser\(userId, "document"\)/);
+  assert.match(files.batchServer, /await modelEnvForUser\(options\.userId, label\)/);
   assert.equal(files.batchRoute.match(/userId: auth\.userId \}\)/g)?.length, 2);
-  assert.match(files.translation, /modelEnvForUser\(options\.userId, "translate"\)/);
+  assert.match(files.translation, /await modelEnvForUser\(options\.userId, "translate"\)/);
   assert.match(files.translateRoute, /ensureTranslation\(id, body\.data\.locale, \{ client: supabase, userId \}\)/);
   // Paylaşım linki (asAdmin): oturum yok -> legacy
   assert.match(files.pdf, /userId: options\.asAdmin \? null : ownerId/);
   for (const name of ["defineAction", "defineRoute", "decision"] as const) {
-    assert.match(files[name], /getTaskModel\("define", modelEnvForUser\(/, name);
+    assert.match(files[name], /getTaskModel\("define", await modelEnvForUser\(/, name);
     // Her runDefineStep çağrısı modeli açıkça alır
     assert.equal(
       files[name].match(/runDefineStep\(/g)?.length,
-      files[name].match(/getTaskModel\("define", modelEnvForUser\(/g)?.length,
+      files[name].match(/getTaskModel\("define", await modelEnvForUser\(/g)?.length,
       name,
     );
   }

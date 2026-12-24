@@ -21,10 +21,19 @@ import type { Locale } from "./translate";
 // web/src/lib/ideas/*.ts: React'siz saf yardımcılar). Okuma sırası web'deki
 // ideas/[id]/page.tsx ile aynı.
 
+/** Oturumdaki kullanıcının id'si (kurum üyesi kurumun fikirlerini de OKUYABİLİR; listeler sadece kendininkiler) */
+async function sessionUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 export async function fetchIdeas(limit = 50): Promise<IdeaListItem[]> {
+  const userId = await sessionUserId();
+  if (!userId) return [];
   const { data, error } = await supabase
     .from("ideas")
     .select("id, title, status, created_at, idea_versions ( version_no, jobs ( status, type, created_at ), reports ( kind ) )")
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
@@ -51,10 +60,14 @@ async function runsOf(jobId: string) {
 
 /** Fikrin tüm detayı (ilerleme, ön rapor, karar durumu, sürümler, karşılaştırma). Fikir yoksa null. */
 export async function fetchIdeaDetail(id: string, locale: Locale): Promise<IdeaDetail | null> {
+  const userId = await sessionUserId();
+  if (!userId) return null;
+  // Sadece kendi fikri (karar ekranı); kurum üyesinin başka fikirleri burada açılmaz
   const { data, error } = await supabase
     .from("ideas")
     .select(`id, title, status, improve_rounds, idea_versions ( id, version_no, definition, created_at, jobs ( ${JOB_COLUMNS} ) )`)
     .eq("id", id)
+    .eq("user_id", userId)
     .maybeSingle();
   // Geçersiz id (uuid değil): fikir yok
   if (error?.code === "22P02") return null;

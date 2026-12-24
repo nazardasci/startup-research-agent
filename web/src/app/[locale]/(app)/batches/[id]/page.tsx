@@ -8,7 +8,7 @@ import BatchTable from "@/components/batches/BatchTable";
 import Loading from "@/components/Loading";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { MAX_BATCH_FILES } from "@/lib/batches/access";
+import { isBatchOwner, MAX_BATCH_FILES } from "@/lib/batches/access";
 import { requireBatchUser } from "@/lib/batches/page";
 import { getBatchRows, getOwnBatch } from "@/lib/batches/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -26,7 +26,7 @@ export default function BatchPage({ params }: PageProps<"/[locale]/batches/[id]"
 }
 
 async function Batch({ params }: { params: Promise<{ id: string }> }) {
-  await requireBatchUser();
+  const user = await requireBatchUser();
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -35,6 +35,8 @@ async function Batch({ params }: { params: Promise<{ id: string }> }) {
   const batch = await getOwnBatch(supabase, id);
   if (!batch) notFound();
   const rows = await getBatchRows(supabase, batch.id);
+  // Kurum grubu başkasınınsa salt okunur (belge ekleme / tarama yok; rotalar da reddeder)
+  const owner = isBatchOwner(batch, user.id);
 
   return (
     <div data-wide>
@@ -44,14 +46,14 @@ async function Batch({ params }: { params: Promise<{ id: string }> }) {
           <ArrowLeftIcon aria-hidden="true" />
           {t("back")}
         </Link>
-        {rows.length < MAX_BATCH_FILES && (
+        {owner && rows.length < MAX_BATCH_FILES && (
           <Link href={`/batches/new?batch=${batch.id}`} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "bg-card")}>
             <PlusIcon aria-hidden="true" />
             {t("addMore")}
           </Link>
         )}
       </div>
-      {rows.length === 0 ? <p className="text-muted-foreground">{t("empty")}</p> : <BatchTable batchId={batch.id} rows={rows} criteria={batch.criteria} />}
+      {rows.length === 0 ? <p className="text-muted-foreground">{t("empty")}</p> : <BatchTable batchId={batch.id} rows={rows} criteria={batch.criteria} readOnly={!owner} />}
     </div>
   );
 }

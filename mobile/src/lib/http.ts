@@ -2,7 +2,16 @@
 // Hata kodları web ile aynı (IdeaFlow.errors.*, IdeaDetailPage.decision.errors.*);
 // sunucuya hiç ulaşılamazsa "unreachable".
 
-export type FlowError = "unauthorized" | "invalidInput" | "defineFailed" | "invalidDefinition" | "dailyLimit" | "globalLimit" | "createFailed";
+export type FlowError =
+  | "unauthorized"
+  | "invalidInput"
+  | "defineFailed"
+  | "invalidDefinition"
+  | "dailyLimit"
+  | "globalLimit"
+  | "orgMonthlyLimit"
+  | "orgBudget"
+  | "createFailed";
 
 /** unreachable: sunucuya hiç ulaşılamadı (yanlış IP, web kapalı, farklı ağ) */
 /** used / limit: günlük kota hatalarında (dailyLimit, dailyDeepLimit) mesajdaki "(3/3)" */
@@ -10,10 +19,20 @@ export type ApiFailure<E extends string = FlowError> = { code: E | "unauthorized
 
 export type ApiResult<T, E extends string = FlowError> = { ok: true; data: T } | ({ ok: false } & ApiFailure<E>);
 
-export const FLOW_ERRORS = ["unauthorized", "invalidInput", "defineFailed", "invalidDefinition", "dailyLimit", "globalLimit", "createFailed"] as const;
+export const FLOW_ERRORS = [
+  "unauthorized",
+  "invalidInput",
+  "defineFailed",
+  "invalidDefinition",
+  "dailyLimit",
+  "globalLimit",
+  "orgMonthlyLimit",
+  "orgBudget",
+  "createFailed",
+] as const;
 
 /** Günlük kota hataları: tekrar denemenin anlamı yok, yarın yenilenir */
-export const QUOTA_ERRORS: readonly string[] = ["dailyLimit", "dailyDeepLimit", "globalLimit"];
+export const QUOTA_ERRORS: readonly string[] = ["dailyLimit", "dailyDeepLimit", "globalLimit", "orgMonthlyLimit", "orgMonthlyDeepLimit", "orgBudget"];
 
 /** Çeviri parametreleri: eski sunucu sadece limit gönderirse used = limit */
 export function quotaParams(failure: { used?: number; limit?: number }) {

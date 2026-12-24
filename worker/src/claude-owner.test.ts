@@ -21,7 +21,7 @@ const env = (ids?: string): ModelEnv => ({
 
 const job = { id: "job-1", idea_version_id: "v1", type: "scan" } as JobRow;
 
-function setup(ids: string | undefined, owner: string | null | Error) {
+function setup(ids: string | undefined, owner: string | null | Error, orgClaude: boolean | Error = false) {
   const lines: { message: string; fields?: Record<string, unknown> }[] = [];
   const log: Logger = {
     info: (message, fields) => void lines.push({ message, fields }),
@@ -33,6 +33,10 @@ function setup(ids: string | undefined, owner: string | null | Error) {
       if (owner instanceof Error) throw owner;
       return owner;
     },
+    loadOwnerOrgClaude: async () => {
+      if (orgClaude instanceof Error) throw orgClaude;
+      return orgClaude;
+    },
   } as unknown as JobStore;
   const makeMain = (e: ModelEnv) => () => getModel("main", e) as AgentModel;
   const base = selectLlmForUser(null, env(ids)).env;
@@ -40,8 +44,8 @@ function setup(ids: string | undefined, owner: string | null | Error) {
     store,
     log,
     makeMainModel: makeMain(base),
-    modelsForOwner: (ownerId: string | null) => {
-      const s = selectLlmForUser(ownerId, env(ids));
+    modelsForOwner: (ownerId: string | null, context?: { orgClaudeEnabled?: boolean }) => {
+      const s = selectLlmForUser(ownerId, env(ids), context);
       return { provider: s.provider, reason: s.reason, deps: { makeMainModel: makeMain(s.env) } };
     },
   } as unknown as ScanJobDeps;
@@ -55,24 +59,35 @@ test("iş sahibi listedeyse Claude; log id'nin sadece ilk 8 karakteri", async ()
   const jobDeps = await depsForJob(job, deps);
   assert.equal(await mainModelId(jobDeps), "claude-sonnet-5-5");
   const line = lines.find((l) => l.message === "model sağlayıcı seçildi");
-  assert.deepEqual(line?.fields, { job: "job-1", user: "11111111", provider: "anthropic", reason: "allowed" });
+  assert.deepEqual(line?.fields, { job: "job-1", user: "11111111", provider: "anthropic", reason: "allowed_user" });
   assert.ok(!JSON.stringify(lines).includes(OWNER));
 });
 
 test("iş sahibi listede değilse legacy (Gemini zinciri)", async () => {
   const { deps, lines } = setup(OTHER, OWNER);
   assert.equal(await mainModelId(await depsForJob(job, deps)), "gemini-3.5-flash");
-  assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "not_listed");
+  assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "not_allowed");
 });
 
 test("liste boşsa kimse Claude kullanmaz; sahip okunamazsa legacy", async () => {
   for (const ids of [undefined, ""]) {
     const { deps, lines } = setup(ids, OWNER);
     assert.equal(await mainModelId(await depsForJob(job, deps)), "gemini-3.5-flash");
-    assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "no_allowlist");
+    assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "not_allowed");
   }
   const { deps, lines } = setup(OWNER, new Error("ağ hatası"));
   assert.equal(await mainModelId(await depsForJob(job, deps)), "gemini-3.5-flash");
-  assert.ok(lines.some((l) => l.message === "iş sahibi okunamadı; legacy model"));
+  assert.ok(lines.some((l) => l.message === "iş sahibi / kurumu okunamadı; legacy model"));
   assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "no_user");
+});
+
+test("kurum: sahibin kurumu claude_enabled ise Claude (allowed_org); kurum okunamazsa legacy", async () => {
+  const { deps, lines } = setup(OTHER, OWNER, true);
+  assert.equal(await mainModelId(await depsForJob(job, deps)), "claude-sonnet-5-5");
+  assert.equal(lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "allowed_org");
+  const off = setup(OTHER, OWNER, false);
+  assert.equal(await mainModelId(await depsForJob(job, off.deps)), "gemini-3.5-flash");
+  assert.equal(off.lines.find((l) => l.message === "model sağlayıcı seçildi")?.fields?.reason, "not_allowed");
+  const broken = setup(OTHER, OWNER, new Error("ağ hatası"));
+  assert.equal(await mainModelId(await depsForJob(job, broken.deps)), "gemini-3.5-flash");
 });

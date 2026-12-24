@@ -411,10 +411,13 @@ test("toplu tarama rotası global sınırı korur: skipUserQuota + jobCount, sı
   const source = readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "batches", "[id]", "scan", "route.ts"), "utf8");
   assert.match(source, /skipUserQuota: true,\s+jobCount: candidates\.length/);
   assert.match(source, /for \(const candidate of candidates\)/);
-  assert.match(source, /batchFail\("globalLimit"\)/);
+  // Kota reddi: global sınır -> globalLimit, kurum kotası / bütçesi -> orgLimit (429)
+  assert.match(source, /if \(error === "globalLimit"\) return "globalLimit";/);
+  assert.match(source, /if \(!quota\.ok\) return batchFail\(batchQuotaError\(quota\.error\)\);/);
   assert.doesNotMatch(source, /skipQuota/);
   const server = readFileSync(join(import.meta.dirname, "server.ts"), "utf8");
   assert.match(server, /globalLimit: 429/);
+  assert.match(server, /orgLimit: 429/);
 });
 
 // ---------- Belge isteği: tek istek, paralel çağrılar, durum akışı ----------

@@ -9,12 +9,18 @@ export type FindingCounts = Partial<Record<AgentName, number | null>>;
 
 // RLS sayesinde sadece kullanıcının kendi raporları gelir. Hata olursa fırlatır
 // (ekran bunu kullanıcıya söyler, boş liste gibi davranmaz).
-const LIST_COLUMNS = "id, kind, score, created_at, translations, idea_versions ( idea_id, ideas ( title ) )";
+const OWN_LIST_COLUMNS =
+  "id, kind, score, created_at, translations, idea_versions!inner ( idea_id, ideas!inner ( title, user_id ) )";
 
 export async function fetchReports(locale: Locale, limit = 50): Promise<ReportSummary[]> {
+  // Sadece kendi raporları (kurum üyesi kurumun raporlarını da OKUYABİLİR; listede yok)
+  const { data: session } = await supabase.auth.getSession();
+  const userId = session.session?.user.id;
+  if (!userId) return [];
   const { data, error } = await supabase
     .from("reports")
-    .select(LIST_COLUMNS)
+    .select(OWN_LIST_COLUMNS)
+    .eq("idea_versions.ideas.user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;

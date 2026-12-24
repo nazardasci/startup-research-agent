@@ -45,6 +45,9 @@ export type DecisionError =
   | "dailyLimit"
   | "dailyDeepLimit"
   | "globalLimit"
+  | "orgMonthlyLimit"
+  | "orgMonthlyDeepLimit"
+  | "orgBudget"
   | "improveFailed"
   | "noChange"
   | "scanRunning"
@@ -151,6 +154,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !z.uuid().safeParse(ideaId).success) return fail("invalidInput", 400);
   const body = parsed.data;
+  // Karar sadece fikrin sahibine: kurum üyesi başkasının fikrini RLS ile OKUYABİLİR ama karar veremez
+  const { data: owned } = await supabase.from("ideas").select("id").eq("id", ideaId).eq("user_id", userId).maybeSingle();
+  if (!owned) return fail("notFound", 404);
   // Toplu değerlendirme: izinli hesabın gruptaki fikrinde günlük kota yok (lib/batches/server.ts)
   const quotaOptions = await batchQuotaOptions(supabase, userId, ideaId);
   if (body.choice === "retry") return retryScan(supabase, ideaId, userId, body.locale, quotaOptions);
@@ -234,7 +240,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ideas/[id]/
         locale: body.locale,
         // Son tur: soru sorulmaz, doğrudan tanım döner
         round: MAX_ROUNDS,
-      }, { model: getTaskModel("define", modelEnvForUser(userId, "define")) });
+      }, { model: getTaskModel("define", await modelEnvForUser(userId, "define")) });
       if (result.status !== "definition") return fail("improveFailed", 422);
       definition = result.definition;
       // Tanım aynı kaldıysa tur ve tarama hakkı boşa gitmesin

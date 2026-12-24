@@ -153,15 +153,26 @@ export function claudeUserIds(env: ModelEnv = process.env): Set<string> {
 /** Loglarda kullanıcı id'sinin sadece ilk 8 karakteri */
 export const shortUserId = (userId: string | null | undefined): string => (userId ? userId.trim().slice(0, 8) : "-");
 
-export type LlmSelectionReason = "allowed" | "not_listed" | "no_allowlist" | "no_user" | "legacy_selected" | "no_key";
+/**
+ * allowed_user: SRA_CLAUDE_USER_IDS listesinde; allowed_org: kurumu claude_enabled;
+ * not_allowed: ikisi de değil (id yoksa no_user); legacy_selected / no_key: Claude kapalı.
+ */
+export type LlmSelectionReason = "allowed_user" | "allowed_org" | "not_allowed" | "no_user" | "legacy_selected" | "no_key";
 export type LlmSelection = { provider: LlmProvider; reason: LlmSelectionReason; env: ModelEnv };
+
+/** Kullanıcının kurumu Claude'a izinli mi (organizations.claude_enabled; kurumsuzsa false) */
+export type LlmUserContext = { orgClaudeEnabled?: boolean };
 
 /**
  * Kullanıcının sağlayıcısı: SRA_LLM_PROVIDER=anthropic, anahtar var ve kullanıcı
- * SRA_CLAUDE_USER_IDS listesindeyse Claude; aksi halde legacy. Dönen env
- * getModel / getTaskModel'e verilir (izin işareti sadece izinliyse içinde).
+ * SRA_CLAUDE_USER_IDS listesindeyse YA DA kurumu claude_enabled ise Claude; aksi halde
+ * legacy. Dönen env getModel / getTaskModel'e verilir (izin işareti sadece izinliyse içinde).
  */
-export function selectLlmForUser(userId: string | null | undefined, env: ModelEnv = process.env): LlmSelection {
+export function selectLlmForUser(
+  userId: string | null | undefined,
+  env: ModelEnv = process.env,
+  context: LlmUserContext = {},
+): LlmSelection {
   const { [CLAUDE_USER_APPROVED_ENV]: _ignored, ...base } = env;
   const legacy = (reason: LlmSelectionReason): LlmSelection => ({ provider: "legacy", reason, env: base });
   const setting = base.SRA_LLM_PROVIDER?.trim().toLowerCase();
@@ -170,11 +181,15 @@ export function selectLlmForUser(userId: string | null | undefined, env: ModelEn
     resolveLlmProvider(base); // bir kez uyarır
     return legacy("no_key");
   }
-  const allowed = claudeUserIds(base);
-  if (allowed.size === 0) return legacy("no_allowlist");
   if (!userId?.trim()) return legacy("no_user");
-  if (!allowed.has(userId.trim().toLowerCase())) return legacy("not_listed");
-  return { provider: "anthropic", reason: "allowed", env: { ...base, [CLAUDE_USER_APPROVED_ENV]: "1" } };
+  const approved = (reason: LlmSelectionReason): LlmSelection => ({
+    provider: "anthropic",
+    reason,
+    env: { ...base, [CLAUDE_USER_APPROVED_ENV]: "1" },
+  });
+  if (claudeUserIds(base).has(userId.trim().toLowerCase())) return approved("allowed_user");
+  if (context.orgClaudeEnabled === true) return approved("allowed_org");
+  return legacy("not_allowed");
 }
 
 /** Rolün Claude model adı (SRA_CLAUDE_MODEL_FAST / SRA_CLAUDE_MODEL_MAIN ya da varsayılan) */

@@ -8,6 +8,7 @@ import { fetchAccountOverview, fetchShareLinks } from "@/lib/account/queries";
 import { getQuotaStatus } from "@/lib/ideas/jobs";
 import { quotaView, type QuotaView } from "@/lib/ideas/quota";
 import { requireUser } from "@/lib/auth/user";
+import { membershipOf, orgQuotaView } from "@/lib/orgs/server";
 import { createClient } from "@/lib/supabase/server";
 
 // Ayarlar: profil, tercihler, kullanım, güvenlik, paylaşım linkleri, veri.
@@ -28,12 +29,13 @@ async function Settings() {
   const user = await requireUser();
   const locale = (await getLocale()) === "en" ? "en" : "tr";
   const supabase = await createClient();
-  const [overview, shares, quota] = await Promise.all([
+  const [overview, shares, quota, org] = await Promise.all([
     fetchAccountOverview(supabase, user.id),
     fetchShareLinks(supabase, locale),
     loadQuota(user.id),
+    membershipOf(user.id).then((membership) => orgQuotaView(membership)),
   ]);
-  return <SettingsView overview={overview} quota={quota} shares={shares} email={user.email} />;
+  return <SettingsView overview={overview} quota={quota} org={org} shares={shares} email={user.email} />;
 }
 
 /** Kalan günlük hak (sunucu env'indeki limitlerle); okunamazsa bölüm sadece toplamları gösterir */

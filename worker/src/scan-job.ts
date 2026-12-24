@@ -120,7 +120,7 @@ export type ScanJobDeps = {
    * İşin sahibine göre model fabrikaları (SRA_CLAUDE_USER_IDS). Verilmezse
    * makeModel/makeMainModel/makeCheckModel aynen kullanılır.
    */
-  modelsForOwner?: (ownerId: string | null) => OwnerModels;
+  modelsForOwner?: (ownerId: string | null, context?: { orgClaudeEnabled?: boolean }) => OwnerModels;
   store: JobStore;
   log: Logger;
   runAgent: (input: ScanAgentInput, deps: ScanAgentDeps) => Promise<ScanAgentResult>;

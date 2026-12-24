@@ -51,7 +51,19 @@ export function mapAuthError(code: string | undefined): string {
     case "over_email_send_rate_limit":
     case "over_request_rate_limit":
       return "rateLimited";
+    case "signup_disabled":
+      return "signupClosed";
     default:
       return "unknown";
   }
+}
+
+/**
+ * Kayıt hatası: kayıt kapalıyken (davetsiz) veritabanı trigger'ı (signup_gate) kaydı reddeder;
+ * Supabase Auth bunu "Database error saving new user" (unexpected_failure) olarak döner.
+ * Davetle kayıt web'deki /invite/<token> sayfasından yapılır.
+ */
+export function mapSignUpError(error: { code?: string; message?: string } | null | undefined): string {
+  if (/database error saving new user/i.test(error?.message ?? "")) return "signupClosed";
+  return mapAuthError(error?.code);
 }

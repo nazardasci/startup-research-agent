@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View, type TextInputInstance } from "react-native";
 import { router } from "expo-router";
-import { mapAuthError, signUpSchema } from "@sra/shared";
+import { mapSignUpError, signUpSchema } from "@sra/shared";
 import AuthScreen, { firstErrors } from "@/components/AuthScreen";
 import { Body, Button, Field, Notice } from "@/components/ui";
 import { env } from "@/lib/env";
@@ -41,7 +41,8 @@ export default function Signup() {
           data: { name: parsed.data.name, locale },
         },
       });
-      if (authError) setError(mapAuthError(authError.code));
+      // Kayıt kapalıysa (davetsiz) veritabanı reddeder: "signupClosed" (davet linki web'de açılır)
+      if (authError) setError(mapSignUpError(authError));
       // E-posta onayı kapalıysa oturum hemen açılır
       else if (data.session) router.replace("/reports");
       else setCheckEmail(parsed.data.email);

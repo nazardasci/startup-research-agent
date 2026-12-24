@@ -46,6 +46,14 @@ export function batchGate(userId: string | null | undefined, env: Env): BatchGat
   return { ok: true };
 }
 
+/**
+ * Yazma (belge ekleme, tarama) sadece grubun sahibine. owner_id okunamadıysa (eski istemci
+ * verisi) RLS zaten sadece kendi grubunu döndürüyordu: sahip sayılır.
+ */
+export function isBatchOwner(batch: { owner_id?: string }, userId: string): boolean {
+  return batch.owner_id === undefined || batch.owner_id === userId;
+}
+
 /** Gruba bir belge daha eklenebilir mi (sunucu her dosyada kontrol eder). */
 export function batchHasRoom(currentCount: number): boolean {
   return currentCount < MAX_BATCH_FILES;

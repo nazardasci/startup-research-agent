@@ -5,7 +5,8 @@ import type { BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import PageHeader from "@/components/app/PageHeader";
 import BatchUpload from "@/components/batches/BatchUpload";
 import Loading from "@/components/Loading";
-import { MAX_BATCH_FILES } from "@/lib/batches/access";
+import { isBatchOwner, MAX_BATCH_FILES } from "@/lib/batches/access";
+import { membershipOf } from "@/lib/orgs/server";
 import { requireBatchUser } from "@/lib/batches/page";
 import { countBatchIdeas, getOwnBatch } from "@/lib/batches/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,7 @@ export default function NewBatchPage({ searchParams }: PageProps<"/[locale]/batc
 }
 
 async function NewBatch({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireBatchUser();
+  const user = await requireBatchUser();
   const t = await getTranslations("Batches.new");
   const raw = (await searchParams).batch;
   const batchId = typeof raw === "string" && z.uuid().safeParse(raw).success ? raw : null;
@@ -31,7 +32,8 @@ async function NewBatch({ searchParams }: { searchParams: Promise<Record<string,
   if (batchId) {
     const supabase = await createClient();
     const batch = await getOwnBatch(supabase, batchId).catch(() => null);
-    if (batch) {
+    // Sadece kendi grubuna belge eklenir (kurum grubu başkasınınsa yeni grup formu)
+    if (batch && isBatchOwner(batch, user.id)) {
       existing = { id: batch.id, name: batch.name, count: await countBatchIdeas(supabase, batch.id).catch(() => 0), criteria: batch.criteria };
     }
   }
@@ -39,7 +41,7 @@ async function NewBatch({ searchParams }: { searchParams: Promise<Record<string,
   return (
     <>
       <PageHeader title={existing?.name ?? t("title")} description={t("description", { max: MAX_BATCH_FILES })} />
-      <BatchUpload existing={existing} />
+      <BatchUpload existing={existing} defaultRegion={(await membershipOf(user.id))?.org.market_region} />
     </>
   );
 }
