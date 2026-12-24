@@ -345,10 +345,51 @@ export function agentQueries(
   const queries = (mode === "deep" ? spec.deep.queries : spec.queries)(definition).filter(Boolean);
   const unique = [...new Set(queries)];
   // Hiç sorgu çıkmazsa başlıkla ara
-  return (unique.length ? unique : [definition.title]).slice(
+  const base = (unique.length ? unique : [definition.title]).slice(
     0,
     mode === "deep" ? DEEP_SEARCHES_PER_AGENT : SCAN_SEARCHES_PER_AGENT,
   );
+  // Rakip ajanı: fikrin özel tanımına ek olarak genel KATEGORİ sorgusu (en fazla +1 arama)
+  const category = agent === "competitors" ? competitorCategoryQuery(definition, region) : "";
+  return category && !base.includes(category) ? [...base, category] : base;
+}
+
+/** Rakip kategori sorgusunun en fazla ek arama sayısı (Tavily kredisi) */
+export const COMPETITOR_CATEGORY_EXTRA_SEARCHES = 1;
+
+const SOFTWARE_WORDS = /(?<!\p{L})(?:app|apps|software|saas|platform|application|tool|uygulama\p{L}*|yazılım\p{L}*|platform\p{L}*)(?!\p{L})/iu;
+const KIND_SUFFIX = /(?<!\p{L})(?:companies|company|firms?|software|apps?|platforms?|firmaları|firması|şirketleri)$/iu;
+const COUNTRY_ONLY = /^(?:us|u\.s\.a?\.?|usa|united states(?: of america)?|america|abd|amerika(?: birleşik devletleri)?|türkiye|turkey|global|worldwide|dünya geneli)$/iu;
+
+/** Kategori ifadesi (basit kural): ilk anahtar kelime; yoksa sektör */
+export function competitorCategory(definition: IdeaDefinition, lang: "en" | "tr"): string {
+  const keyword = known((lang === "en" ? definition.keywords_en : definition.keywords_tr)[0]);
+  return (keyword || known(definition.sector)).replace(/\s+/g, " ").trim();
+}
+
+/** Bölgede kategoriye ait yer: "Texas" (eyalet / şehir); sadece ülke yazılmışsa boş */
+function placeOf(definition: IdeaDefinition): string {
+  const first = known(definition.geography).split(/[,;/]/)[0]?.trim() ?? "";
+  return first && !COUNTRY_ONLY.test(first) ? first : "";
+}
+
+/**
+ * Genel kategori sorgusu, bölgeye göre:
+ *   US: "<kategori> companies|software in the US" ya da "... in <eyalet/şehir>"
+ *   TR: "<kategori> firmaları Türkiye"
+ * Kategori ifadesi zaten "software / companies / firmaları" ile bitiyorsa tekrar eklenmez.
+ */
+export function competitorCategoryQuery(definition: IdeaDefinition, region: MarketRegion = "TR"): string {
+  const lang = region === "US" ? "en" : "tr";
+  const category = competitorCategory(definition, lang);
+  if (!category) return "";
+  const hasKind = KIND_SUFFIX.test(category);
+  if (region === "US") {
+    const software = SOFTWARE_WORDS.test(`${definition.solution} ${definition.keywords_en.join(" ")}`);
+    const place = placeOf(definition);
+    return query(category, hasKind ? "" : software ? "software" : "companies", place ? `in ${place}` : "in the US");
+  }
+  return query(category, hasKind ? "" : "firmaları", "Türkiye");
 }
 
 /** Moda göre görev ve tablo sütunları */

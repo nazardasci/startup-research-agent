@@ -12,6 +12,7 @@ import {
   type TableRow,
 } from "@sra/shared";
 import { NOT_SPECIFIED } from "./define.ts";
+import { STALE_FUNDING_NOTE } from "./stale-grants.ts";
 
 // Puanlama ölçütleri ve kod kuralları (docs/scoring.md, sürüm 2). Ölçüt metinleri
 // SADECE burada: tarama ajanlarının scoreGuide'ı (scan/specs.ts), ana ajanın
@@ -38,7 +39,7 @@ export const RUBRIC: Record<Criterion, { by: "model" | "code" | "model_capped"; 
     levels: [
       "official sources or research reports give the target market's size, annual growth above 10% and evidence of demand from the target customer",
       "official sources or research reports show a growing market (5-10% a year), or the demand evidence is indirect",
-      "the numbers come only from news or other sources, or the market is flat",
+      "the numbers come only from news or non-official sources (company sites, blogs, press releases), or the market is flat",
       "only global or indirect data, nothing for Türkiye / the target region",
       "a shrinking market or no evidence of demand",
     ],
@@ -303,7 +304,10 @@ export function fundingValue(counts: { reliable: number; fitting: number; loose:
 
 /** Etiketi olmayan program "general" sayılır (hibe ajanı sadece resmî alan adlarında arar) */
 export function fundingScore(output: ScoredOutput, locale: ReportLanguage): CodeScore {
-  const rows = (output.table ?? []).filter((r) => typeof r.program === "string" && r.program.trim());
+  const named = (output.table ?? []).filter((r) => typeof r.program === "string" && r.program.trim());
+  // Eski duyurular (stale: true, kod işaretler) sayılmaz
+  const rows = named.filter((r) => r.stale !== true);
+  const staleCount = named.length - rows.length;
   const fitOf = (r: TableRow): GrantFit => parseEnum(r.fit, GRANT_FITS) ?? "general";
   const reliableRow = (r: TableRow) => fitOf(r) !== "loose" && (r.deadline_verified === true || r.rolling === true);
   const reliable = rows.filter(reliableRow);
@@ -315,10 +319,10 @@ export function fundingScore(output: ScoredOutput, locale: ReportLanguage): Code
   return {
     criterion: "funding",
     value,
-    rationale: TEXT[locale].funding(counts, value),
+    rationale: TEXT[locale].funding(counts, value) + (staleCount ? STALE_FUNDING_NOTE[locale](staleCount) : ""),
     source_ids: sourcesFor(decisive, [], output),
-    labeled: rows.some((r) => parseEnum(r.fit, GRANT_FITS) !== null),
-    detail: counts,
+    labeled: named.some((r) => parseEnum(r.fit, GRANT_FITS) !== null),
+    detail: { ...counts, stale: staleCount },
   };
 }
 
@@ -421,7 +425,7 @@ const TEXT: Record<ReportLanguage, Texts> = {
         ? `Uygun program bulunamadı → ${v}/5.`
         : `${c.reliable} güvenilir uygun program (tarihi doğrulanmış ya da yıl boyu açık), ${c.fitting} uygun, ${c.loose} uzaktan uygun program → ${v}/5.`,
     cap: (max, reason) =>
-      `üst sınır ${max}: ${{ market_no_strong_source: "pazar bulgularında resmî/araştırma kaynağı yok", no_direct_competitor: "doğrudan rakip bulunmadı", team_unknown: "ekip bilgisi belirtilmedi" }[reason]}`,
+      `üst sınır ${max}: ${{ market_no_strong_source: "pazar bulgularında resmî/araştırma kaynağı yok; yalnızca haber ve şirket sitesi, blog, basın bülteni gibi resmî olmayan kaynaklar var", no_direct_competitor: "doğrudan rakip bulunmadı", team_unknown: "ekip bilgisi belirtilmedi" }[reason]}`,
     competitorsUnverified: "Rakip bulunamadı; rekabet puanı doğrulanmalı.",
     codeFallback: (c) => `"${c}" puanı ajan sonucu olmadığı için kodla hesaplanamadı; modelin önerisi kullanıldı.`,
   },
@@ -439,7 +443,7 @@ const TEXT: Record<ReportLanguage, Texts> = {
         ? `No fitting program found → ${v}/5.`
         : `${c.reliable} reliable fitting program(s) (verified deadline or rolling), ${c.fitting} fitting, ${c.loose} loosely fitting → ${v}/5.`,
     cap: (max, reason) =>
-      `capped at ${max}: ${{ market_no_strong_source: "no official/research source in the market findings", no_direct_competitor: "no direct competitor found", team_unknown: "team not specified" }[reason]}`,
+      `capped at ${max}: ${{ market_no_strong_source: "no official/research source in the market findings; only news and non-official sources such as company sites, blogs and press releases", no_direct_competitor: "no direct competitor found", team_unknown: "team not specified" }[reason]}`,
     competitorsUnverified: "No competitor was found; the competition score should be verified.",
     codeFallback: (c) => `The "${c}" score could not be computed by code (no agent result); the model's suggestion was used.`,
   },
@@ -457,7 +461,7 @@ const TEXT: Record<ReportLanguage, Texts> = {
         ? `No se encontró ningún programa adecuado → ${v}/5.`
         : `${c.reliable} programa(s) adecuado(s) fiable(s) (fecha verificada o convocatoria permanente), ${c.fitting} adecuado(s), ${c.loose} poco adecuado(s) → ${v}/5.`,
     cap: (max, reason) =>
-      `máximo ${max}: ${{ market_no_strong_source: "sin fuente oficial o de investigación en el mercado", no_direct_competitor: "no se encontraron competidores directos", team_unknown: "equipo no especificado" }[reason]}`,
+      `máximo ${max}: ${{ market_no_strong_source: "sin fuente oficial o de investigación en el mercado; solo noticias y fuentes no oficiales como sitios de empresas, blogs y notas de prensa", no_direct_competitor: "no se encontraron competidores directos", team_unknown: "equipo no especificado" }[reason]}`,
     competitorsUnverified: "No se encontraron competidores; la puntuación de competencia debe verificarse.",
     codeFallback: (c) => `La puntuación "${c}" no pudo calcularse por código (sin resultado del agente); se usó la del modelo.`,
   },
@@ -475,7 +479,7 @@ const TEXT: Record<ReportLanguage, Texts> = {
         ? `Подходящие программы не найдены → ${v}/5.`
         : `Надёжных подходящих программ (срок подтверждён или приём круглый год): ${c.reliable}, подходящих: ${c.fitting}, отдалённо подходящих: ${c.loose} → ${v}/5.`,
     cap: (max, reason) =>
-      `не выше ${max}: ${{ market_no_strong_source: "нет официальных или исследовательских источников о рынке", no_direct_competitor: "прямые конкуренты не найдены", team_unknown: "команда не указана" }[reason]}`,
+      `не выше ${max}: ${{ market_no_strong_source: "нет официальных или исследовательских источников о рынке; только новости и неофициальные источники, например сайты компаний, блоги и пресс-релизы", no_direct_competitor: "прямые конкуренты не найдены", team_unknown: "команда не указана" }[reason]}`,
     competitorsUnverified: "Конкуренты не найдены; оценку конкуренции нужно проверить.",
     codeFallback: (c) => `Оценку «${c}» не удалось рассчитать кодом (нет результата агента); использована оценка модели.`,
   },
@@ -498,10 +502,10 @@ export const tierOf = (url: string, region: MarketRegion = "TR") => sourceTier(u
 
 /** Kaynak türünün okunur adı (rapor dili). Rapor metninde sınıf harfi ya da "tier" yazılmaz. */
 export const SOURCE_KIND_LABEL: Record<ReportLanguage, Record<"A" | "B" | "C" | "D", string>> = {
-  tr: { A: "resmî kaynak", B: "araştırma raporu", C: "haber", D: "diğer kaynak" },
-  en: { A: "official source", B: "research report", C: "news", D: "other source" },
-  es: { A: "fuente oficial", B: "informe de investigación", C: "noticia", D: "otra fuente" },
-  ru: { A: "официальный источник", B: "исследовательский отчёт", C: "новости", D: "другой источник" },
+  tr: { A: "resmî kaynak", B: "araştırma raporu", C: "haber", D: "resmî olmayan kaynak" },
+  en: { A: "official source", B: "research report", C: "news", D: "non-official source" },
+  es: { A: "fuente oficial", B: "informe de investigación", C: "noticia", D: "fuente no oficial" },
+  ru: { A: "официальный источник", B: "исследовательский отчёт", C: "новости", D: "неофициальный источник" },
 };
 
 /** Prompt'taki kaynak satırı etiketi: "[m1] (official source) Başlık" */
@@ -509,15 +513,16 @@ export const sourceKindOf = (url: string, region: MarketRegion = "TR") => SOURCE
 
 /** Tarama ajanı ve ana ajan prompt'larına eklenen kaynak türü kuralı */
 export const SOURCE_TIER_PROMPT_RULE =
-  "- Each source is marked as an official source, a research report, news or another source. When an official source or a research report and a news or other source give numbers on the same topic, use the official/research number first and give the other one second. " +
-  'In your text never write "tier", "kademe" or source letters such as "A/B/C/D"; say official source, research report, news or other source in the answer language (Turkish: resmî kaynak, araştırma raporu, haber, diğer kaynak).';
+  "- Each source is marked as an official source, a research report, news or a non-official source. When an official source or a research report and a news or non-official source give numbers on the same topic, use the official/research number first and give the other one second. " +
+  'In your text never write "tier", "kademe" or source letters such as "A/B/C/D"; say official source, research report, news or non-official source in the answer language (Turkish: resmî kaynak, araştırma raporu, haber, resmî olmayan kaynak). ' +
+  'Never write the vague words "other sources" / "diğer kaynaklar" for a source type: write "non-official sources (company sites, blogs, press releases)" (Turkish: "resmî olmayan kaynaklar (şirket siteleri, bloglar, basın bültenleri)"); for news write "news" (Turkish: "haber").';
 
 /** Kaynak adından önce gelen sıfat biçimi: "resmî kaynaklardan", "official and research sources" */
 const SOURCE_KIND_ADJ: Record<ReportLanguage, Record<"A" | "B" | "C" | "D", string>> = {
-  tr: { A: "resmî", B: "araştırma", C: "haber", D: "diğer" },
-  en: { A: "official", B: "research", C: "news", D: "other" },
-  es: { A: "oficiales", B: "de investigación", C: "de noticias", D: "otras" },
-  ru: { A: "официальные", B: "исследовательские", C: "новостные", D: "другие" },
+  tr: { A: "resmî", B: "araştırma", C: "haber", D: "resmî olmayan" },
+  en: { A: "official", B: "research", C: "news", D: "non-official" },
+  es: { A: "oficiales", B: "de investigación", C: "de noticias", D: "no oficiales" },
+  ru: { A: "официальные", B: "исследовательские", C: "новостные", D: "неофициальные" },
 };
 
 /** Türün kendisini söyleyen sözcükler (tekrarı önlemek için) */
@@ -567,6 +572,66 @@ export function fixTierTerms(text: string, locale: ReportLanguage): { text: stri
       return sentenceStart ? words.charAt(0).toLocaleUpperCase(locale) + words.slice(1) : words;
     });
   }
+  out = fixOtherSources(out, locale);
   out = out.replace(/\(\s*\)/g, "").replace(/ {2,}/g, " ");
   return { text: out, changed: out !== text };
+}
+
+/** D sınıfının açıklaması (ilk geçtiği yerde parantez içinde) */
+const NON_OFFICIAL_EXAMPLES: Record<ReportLanguage, string> = {
+  tr: "şirket siteleri, bloglar, basın bültenleri",
+  en: "company sites, blogs, press releases",
+  es: "sitios de empresas, blogs, notas de prensa",
+  ru: "сайты компаний, блоги, пресс-релизы",
+};
+
+// Belirsiz "other sources" / "diğer kaynaklar": kaynak türü anlamında açık ifadeyle değiştirilir.
+// Önünde belirleyici ya da sayı varsa ("the other sources", "iki diğer kaynak": belirli kaynaklar) dokunulmaz.
+type OtherSourceRule = {
+  vague: RegExp;
+  determiner: RegExp;
+  replace: (word: string, noun: string) => string;
+  plain: RegExp;
+  /** Metin D sınıfını zaten açıklıyor (örnekler geçiyor) */
+  explained: RegExp;
+};
+const OTHER_SOURCE_RULES: Partial<Record<ReportLanguage, OtherSourceRule>> = {
+  en: {
+    vague: /(?<![\p{L}\p{N}])(other|another)\s+(sources?)(?![\p{L}\p{N}])/giu,
+    determiner: /(?:^|[^\p{L}])(?:the|these|those|two|three|four|five|several|many|some|few|\d+)\s+$/iu,
+    replace: (word, noun) => {
+      const a = /^another$/i.test(word);
+      const text = `${a ? "a " : ""}non-official ${noun}`;
+      return /^\p{Lu}/u.test(word) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    },
+    plain: /(?<![\p{L}\p{N}])non-official\s+sources?(?![\p{L}\p{N}])/iu,
+    explained: /company sites?/i,
+  },
+  tr: {
+    vague: /(?<![\p{L}\p{N}])(diğer)\s+(kaynak\p{L}*)/giu,
+    determiner: /(?:^|[^\p{L}])(?:bu|şu|o|iki|üç|dört|beş|birkaç|bazı|çeşitli|\d+)\s+$/iu,
+    replace: (word, noun) => `${/^\p{Lu}/u.test(word) ? "R" : "r"}esmî olmayan ${noun}`,
+    plain: /(?<![\p{L}\p{N}])resmî olmayan\s+kaynak\p{L}*/iu,
+    explained: /şirket site/iu,
+  },
+};
+
+/**
+ * "other sources" -> "non-official sources (company sites, blogs, press releases)";
+ * "diğer kaynaklar" -> "resmî olmayan kaynaklar (şirket siteleri, bloglar, basın bültenleri)".
+ * Açıklama metinde bir kez, "resmî olmayan kaynak" ifadesinin ilk geçtiği yerde (zaten varsa eklenmez).
+ */
+export function fixOtherSources(text: string, locale: ReportLanguage): string {
+  const rule = OTHER_SOURCE_RULES[locale];
+  if (!rule) return text;
+  const out = text.replace(rule.vague, (match: string, word: string, noun: string, offset: number, whole: string) =>
+    rule.determiner.test(whole.slice(0, offset)) ? match : rule.replace(word, noun),
+  );
+  if (rule.explained.test(out)) return out;
+  // Zaten parantez içindeyse ("(resmî olmayan kaynak)") iç içe parantez yerine iki nokta
+  return out.replace(rule.plain, (match: string, offset: number, whole: string) =>
+    whole[offset - 1] === "(" && whole[offset + match.length] === ")"
+      ? `${match}: ${NON_OFFICIAL_EXAMPLES[locale]}`
+      : `${match} (${NON_OFFICIAL_EXAMPLES[locale]})`,
+  );
 }

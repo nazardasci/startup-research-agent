@@ -18,6 +18,7 @@ import {
 import type { DefineLocale } from "./define.ts";
 import { regionNotes, regionPromptRule, reportRegion } from "./region.ts";
 import { DEADLINE_FIX_MESSAGES, DEADLINE_PROMPT_RULE, fixDeadlineSentence, grantDeadlines } from "./deadline-wording.ts";
+import { STALE_PROMPT_RULE } from "./stale-grants.ts";
 import { generateObjectInLanguage, languageInstruction } from "./language.ts";
 import { getModel, type AgentModel } from "./models.ts";
 import { claimNumbersInText, normalizeText } from "./scan/grounding.ts";
@@ -166,6 +167,7 @@ function systemPrompt(locale: DefineLocale, region: MarketRegion = "TR"): string
     '- recommendation: "reject" (fundamental problems), "improve" (promising but needs changes) or "accept" (worth a deep research). recommendation_rationale: 1-2 sentences.',
     "- pivots: 2-3 short, concrete changes to the idea (one sentence each) that address the weaknesses found.",
     DEADLINE_PROMPT_RULE,
+    STALE_PROMPT_RULE,
     SOURCE_TIER_PROMPT_RULE,
     ...(region === "TR" ? [] : [regionPromptRule(region)]),
     languageInstruction(locale),

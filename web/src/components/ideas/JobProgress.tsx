@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   CircleAlertIcon,
@@ -39,7 +39,9 @@ import {
   mergeJob,
   mergeRuns,
   runSeconds,
+  shouldRefreshPage,
   sourceLinks,
+  staleGrantPrograms,
   splitDuration,
   summaryLines,
   toJob,
@@ -119,6 +121,17 @@ export default function JobProgress({
 
   const jobId = job.id;
   const terminal = isTerminal(job.status);
+
+  // İş bu ekran açıkken bitince (tarama ya da derin) sayfanın sunucu verisi bir kez yenilenir:
+  // başlıktaki sürüm geçmişi / özet satırı (puan, bant) da güncellensin. refreshed ref'i ve
+  // açılıştaki durum tekrar yenilemeyi önler (yeni props bu bileşenin durumunu sıfırlamaz).
+  const statusAtMount = useRef(initialJob.status);
+  const refreshed = useRef(false);
+  useEffect(() => {
+    if (!shouldRefreshPage(statusAtMount.current, job.status, refreshed.current)) return;
+    refreshed.current = true;
+    router.refresh();
+  }, [job.status, router]);
 
   useEffect(() => {
     if (terminal) return;
@@ -401,6 +414,7 @@ function AgentCard({
   const output = run?.output ?? null;
   const finished = status === "done" || status === "partial";
   const lines = output ? summaryLines(output).map((line) => texts[line] ?? line) : [];
+  const stale = output ? staleGrantPrograms(output) : [];
   const links = output ? sourceLinks(output) : [];
   const headingId = `agent-${agent}`;
 
@@ -440,6 +454,12 @@ function AgentCard({
             ))}
           </ul>
         </div>
+      )}
+
+      {finished && stale.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t("staleGrants")}: {stale.join(", ")}
+        </p>
       )}
 
       {finished && links.length > 0 && (

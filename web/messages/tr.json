@@ -322,7 +322,8 @@
       "openFullReport": "Detaylı raporu aç",
       "fullReportPending": "Ajanlar bitti; ana ajan detaylı raporu yazıyor…",
       "fullReportMissing": "Bu araştırma için detaylı rapor üretilemedi.",
-      "jobFailedDeep": "Derin araştırma tamamlanamadı."
+      "jobFailedDeep": "Derin araştırma tamamlanamadı.",
+      "staleGrants": "Eski duyuru, güncelliği doğrulanmadı"
     },
     "report": {
       "title": "Ön rapor",
@@ -518,6 +519,7 @@
     "verifyDate": "Tarih teyit edilmeli",
     "noCompetitors": "Kaynaklarda rakip bulunamadı.",
     "noGrants": "Kaynaklarda uygun bir program bulunamadı.",
+    "staleGrants": "Eski duyuru, güncelliği doğrulanmadı",
     "noPatents": "Kaynaklarda ilgili patent bulunamadı.",
     "criterion": {
       "market": "Pazar",
@@ -991,7 +993,7 @@
     "A": "Resmî",
     "B": "Araştırma",
     "C": "Haber",
-    "D": "Diğer",
+    "D": "Şirket/diğer",
     "label": "Kaynak sınıfı: {tier}"
   },
   "MarketRegion": {

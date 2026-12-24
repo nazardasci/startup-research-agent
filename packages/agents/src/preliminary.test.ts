@@ -186,7 +186,7 @@ test("runPreliminaryAgent modeli çağırır ve çıktıyı yorumlar", async () 
   // Kod hesaplı kriterler modelden istenmez; kaynak sınıfları prompt'ta
   assert.match(prompt, /competition, patent_risk and funding are computed by code/);
   // Kaynak türü okunur adla verilir; sınıf harfi ve "tier" prompt'ta yok
-  assert.match(prompt, /\(other source\)/);
+  assert.match(prompt, /\(non-official source\)/);
   assert.doesNotMatch(prompt, /\(tier [A-D]\)/);
   assert.match(prompt, /English/);
   await assert.rejects(runPreliminaryAgent(input({ outputs: [] }), { model }), /ajan çıktısı yok/);

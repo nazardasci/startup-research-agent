@@ -13,7 +13,7 @@ Sınıfı kod belirler, model belirlemez. Sınıf kaynağın adresinden (hostnam
 | A | Resmî / Official | `*.gov.tr` (ör. `tuik.gov.tr`, `tcmb.gov.tr`, `tubitak.gov.tr`, `kosgeb.gov.tr`), `europa.eu/eurostat` (Eurostat sayfaları), `worldbank.org`, `oecd.org`, `patents.google.com` |
 | B | Araştırma / Research | `dergipark.org.tr`, `tez.yok.gov.tr`, `*.edu.tr`, `*.edu`, `imarcgroup.com`, `statista.com`, `mordorintelligence.com`, `grandviewresearch.com`, `marketsandmarkets.com`, `fortunebusinessinsights.com` |
 | C | Haber / News | `aa.com.tr`, `dunya.com`, `bloomberght.com`, `hurriyet.com.tr`, `milliyet.com.tr`, `sozcu.com.tr`, `ntv.com.tr`, `reuters.com`, `bloomberg.com` |
-| D | Diğer / Other | Listede olmayan her şey |
+| D | Resmî olmayan (şirket siteleri, bloglar, basın bültenleri) / Non-official | Listede olmayan her şey |
 
 Not: `tez.yok.gov.tr` bir `*.gov.tr` adresi olmasına rağmen tez arşivi olduğu için B sayılır. Daha özel kural önce gelir.
 
@@ -21,9 +21,9 @@ Kullanım:
 
 | Nerede | Ne yapılır |
 |---|---|
-| Tarama ajanları ve ana ajan | Kaynak listesinde her kaynağın türü okunur adla yazılır ("official source", "research report", "news", "other source"). Kural: aynı konuda A/B kaynaklı bir rakam varsa o kullanılır; C/D rakamı ikinci sırada verilir. |
-| Rapor metni | Sınıf harfi ve iç terim ("kademe A", "tier B") **yazılmaz**; "resmî kaynak", "araştırma raporu", "haber", "diğer kaynak" (en: official source, research report, news, other source) denir. Prompt kuralı + kodla son düzeltme (`fixTierTerms`): tarama bulguları, tablo açıklamaları, model gerekçeleri, ön rapor ve detaylı rapor metinleri. Düzeltme yapıldıysa `errors`'a not düşülür. |
-| Web raporu ve PDF | Her kaynağın yanında küçük bir sınıf etiketi (Resmî / Araştırma / Haber / Diğer). |
+| Tarama ajanları ve ana ajan | Kaynak listesinde her kaynağın türü okunur adla yazılır ("official source", "research report", "news", "non-official source"). Kural: aynı konuda A/B kaynaklı bir rakam varsa o kullanılır; C/D rakamı ikinci sırada verilir. |
+| Rapor metni | Sınıf harfi ve iç terim ("kademe A", "tier B") **yazılmaz**; "resmî kaynak", "araştırma raporu", "haber", "resmî olmayan kaynak" (en: official source, research report, news, non-official source) denir. Belirsiz "diğer kaynaklar" / "other sources" yazılmaz: D sınıfı için "resmî olmayan kaynaklar (şirket siteleri, bloglar, basın bültenleri)" (en: "non-official sources (company sites, blogs, press releases)"), C için "haber" / "news"; açıklama metinde bir kez, ilk geçtiği yerde. Önünde belirleyici olan ifadeler ("the other sources", "iki diğer kaynak": belirli kaynaklar) değişmez. Kod hesaplı gerekçeler (pazar üst sınırı notu) aynı ifadeyi kullanır. Prompt kuralı + kodla son düzeltme (`fixTierTerms`, `fixOtherSources`): tarama bulguları, tablo açıklamaları, model gerekçeleri, ön rapor ve detaylı rapor metinleri. Düzeltme yapıldıysa `errors`'a not düşülür. |
+| Web raporu ve PDF | Her kaynağın yanında küçük bir sınıf etiketi (Resmî / Araştırma / Haber / Şirket/diğer; en: Official / Research / News / Company/other). |
 | Pazar üst sınırı | Pazar bulgularında A/B kaynak yoksa pazar puanı en fazla 3. |
 
 ## B) Kriter ölçütleri
@@ -45,8 +45,39 @@ Kullanım:
 | Rekabet | Rakip ajanı her rakip satırına `direct: true/false` yazar (aynı çözüm ve aynı hedef müşteri). n = `direct: true` satır sayısı. Pazar ve rakip ajanları, hedef pazarda AYNI hizmeti veren sağlayıcıların sayısını veren bulguya ("200+ hizmet firması", "yaklaşık 20 firma") `provider_count: true` etiketi koyar. Hangi ajanın bulgusunda olursa olsun n = max(doğrudan rakip sayısı, provider_count). Etiket sadece bulguda sağlayıcı sayısı varsa kalır; sayı kaynak metninde geçmelidir (mevcut grounding kuralı). Etiketsiz bulgu sayılmaz. Gerekçe hangisinin kullanıldığını yazar (ör. "2 doğrudan rakip; pazar bulgusunda kaynakta 200 sağlayıcı geçiyor. Sağlayıcı sayısı kullanıldı → 1/5"). |
 | Farklılaşma | Doğrudan (`direct: true`) rakip bulunmadıysa puan en fazla 4. |
 | Patent riski | Patent ajanı her patente `relation: same / similar / loose` ve tek cümlelik `relation_reason` yazar. **`same`** SADECE patent fikrin sunduğu çözümün kendisini kapsıyorsa (hizmetin yöntemi/iş modeli ya da ürünün ana işlevi). Hazır bir cihazı kullanan bir hizmet için cihazın donanım/tasarım patentleri en fazla **`similar`**; sadece aynı alandaki genel teknoloji **`loose`**. Belirsizse düşük ilişki seçilir. Prompt'ta 3 örnek var (ör. drone ilaçlama HİZMETİ için "Drone for agriculture" donanım patenti = `similar`). Kod: gerekçesi olmayan ya da gerekçesi kaynakta olmayan sayı içeren (boşaltılan) `same` satırı `similar` sayılır. Raporda "bu hukuki bir serbest kullanım (FTO) analizi değildir" notu yer alır. |
-| Fon | Hibe ajanı her programa `fit: direct / general / loose` yazar. Resmî kaynak başvuruların yıl boyu açık olduğunu söylüyorsa `rolling: true` olur; bu ifade kaynak metninde geçmelidir, yoksa kod `rolling`'i siler. **Güvenilir uygun program** = `fit` ≠ `loose` VE (`deadline_verified: true` VEYA `rolling: true`). |
+| Fon | Hibe ajanı her programa `fit: direct / general / loose` yazar. Resmî kaynak başvuruların yıl boyu açık olduğunu söylüyorsa `rolling: true` olur; bu ifade kaynak metninde geçmelidir, yoksa kod `rolling`'i siler. **Güvenilir uygun program** = `fit` ≠ `loose` VE (`deadline_verified: true` VEYA `rolling: true`). **Eski duyuru** (`stale: true`, aşağıda) hiçbir sayıma girmez; gerekçe kaç tanesinin sayılmadığını yazar. |
 | Uygulanabilirlik | Fikir tanımında ekip ("Ekip ve kaynaklar") boşsa ya da "Belirtilmedi" ise puan en fazla 4. |
+
+### Eski / süresi dolmuş hibe programları (`stale`)
+
+Kod (`packages/agents/src/stale-grants.ts`) her hibe satırını tarar; model `stale` yazsa da kod belirler.
+Son başvuru tarihi doğrulanmamışsa (`deadline_verified: false`) program **stale** sayılır, eğer:
+
+- **Duyurunun yılı şimdiki yıldan 2'den fazla eski** (2026'da 2023 ve öncesi; 2024 değil). Yıl şuralardan okunur:
+  NIH duyuru numarası (`PA-12-196`, `PAR-25-123`, `RFA-AI-19-001`: iki haneli yıl), NSF duyuru numarası
+  (`NSF 26-510`), program adında ya da kaynak başlığında dört haneli yıl ("2019 Yılı Çağrısı", "FY2019").
+  Birden fazla yıl varsa en yenisi alınır ("2019-2026" → 2026). Kaynak özetindeki serbest yıllar ("2005'te
+  kuruldu") sayılmaz; duyuru numaraları adreste ve özette de aranır.
+- ya da **kaynak metni** duyurunun bittiğini söylüyor: "expired", "archived", "status: closed", "applications
+  closed", "no longer accepting"; "süresi doldu", "sona erdi", "başvurular kapandı", "arşiv".
+
+Örnekler: `PA-12-196` → stale; `NSF 26-510` → değil; "TÜBİTAK 1512 2026 Yılı 2. Dönem" → değil.
+TR ve US için aynı kural.
+
+Stale program: fon puanına girmez (rolling olsa da), "açık" yazılamaz (prompt kuralı + mevcut tarih düzeltmesi).
+**Raporda listeden çıkarılır ve ayrı kısa bir satırda gösterilir** ("Eski duyuru, güncelliği doğrulanmadı: …",
+kaynaklı): detaylı raporda `stale_grants` (tablonun altında; web ve PDF), taramada hibe ajanı kartında. Tamamen
+silmek yerine bu yol seçildi: kullanıcı programı yine görür ve kendisi kontrol edebilir, ama puan ve öneriler
+ona dayanmaz. Mobil uygulama `stale_grants` satırını henüz göstermez (programlar yine tabloda yer almaz).
+
+### Rakip araması: kategori sorgusu
+
+Rakip ajanı fikrin özel tanımına ek olarak bir **genel kategori sorgusu** yapar (taramada 2 → 3, derinde 4 → 5
+arama; en fazla +1 Tavily araması). Kategori ifadesi basit kuralla tanımdan çıkar: ilk anahtar kelime (yoksa
+sektör). Yazılım ürünü ise "software", değilse "companies" eklenir; bölgeye göre yer:
+US "mobile EV charging service companies in Texas" (tanımda eyalet/şehir varsa) ya da "... in the US",
+TR "mobil elektrikli araç şarj hizmeti firmaları Türkiye". `direct` etiketi, `provider_count` ve grounding
+kuralları aynıdır.
 
 - Kodun hesapladığı kriterlerde (rekabet, patent riski, fon) modelin önerisi yok sayılır. Gerekçe metnini kod yazar (ör. "7 doğrudan rakip bulundu → 2/5"). Kaynak id'leri karara giren satırların kaynaklarıdır.
 - Üst sınır uygulandıysa gerekçeye kısa bir not eklenir (ör. "üst sınır 3: A/B kaynak yok").

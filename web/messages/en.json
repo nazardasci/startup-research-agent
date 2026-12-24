@@ -322,7 +322,8 @@
       "openFullReport": "Open the detailed report",
       "fullReportPending": "The agents are done; the lead agent is writing the detailed report…",
       "fullReportMissing": "No detailed report could be produced for this research.",
-      "jobFailedDeep": "The deep research couldn't be completed."
+      "jobFailedDeep": "The deep research couldn't be completed.",
+      "staleGrants": "Old announcement, not verified as current"
     },
     "report": {
       "title": "Preliminary report",
@@ -518,6 +519,7 @@
     "verifyDate": "Date needs checking",
     "noCompetitors": "No competitors were found in the sources.",
     "noGrants": "No fitting program was found in the sources.",
+    "staleGrants": "Old announcement, not verified as current",
     "noPatents": "No related patents were found in the sources.",
     "criterion": {
       "market": "Market",
@@ -991,7 +993,7 @@
     "A": "Official",
     "B": "Research",
     "C": "News",
-    "D": "Other",
+    "D": "Company/other",
     "label": "Source tier: {tier}"
   },
   "MarketRegion": {

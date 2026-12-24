@@ -471,6 +471,33 @@ function PatentTable({ report }: { report: FullReport }) {
 }
 
 function GrantTable({ report, marks }: { report: FullReport; marks: Marks }) {
+  return (
+    <>
+      <GrantRows report={report} marks={marks} />
+      <StaleGrants report={report} />
+    </>
+  );
+}
+
+/** Eski duyurular (kod işaretler): tablo dışında tek kısa satır, puana girmez */
+function StaleGrants({ report }: { report: FullReport }) {
+  const t = useTranslations("ReportPage");
+  if (!report.stale_grants?.length) return null;
+  return (
+    <p className="mt-3 text-sm text-muted-foreground">
+      <span className="font-medium text-foreground">{t("staleGrants")}:</span>{" "}
+      {report.stale_grants.map((g, i) => (
+        <span key={g.program}>
+          {i > 0 && ", "}
+          <NameLink url={g.url}>{g.program}</NameLink>
+          <Citations ids={[g.source_id]} />
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function GrantRows({ report, marks }: { report: FullReport; marks: Marks }) {
   const t = useTranslations("ReportPage");
   if (!report.grants.length) return <p className="text-sm text-muted-foreground">{t("noGrants")}</p>;
   return (
