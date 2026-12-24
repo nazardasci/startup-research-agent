@@ -3,7 +3,9 @@ import { SourceSchema, type Source } from "@sra/shared";
 
 // Web araması: Tavily'yi çağırır, sonuçları bizim Source şemamıza çevirir.
 // CLAUDE.md kural 1 ve 5: her bulgu bir kaynağa bağlanır; şemaya uymayan
-// (ör. http(s) olmayan adresli) sonuçlar uydurularak düzeltilmez, atlanır.
+// (ör. http(s) olmayan, kullanıcı adı/parola içeren ya da hostname'i boş
+// adresli; bkz. isSafeSourceUrl) sonuçlar uydurularak düzeltilmez, atlanır.
+// Alan adı kısıtı (includeDomains) ayrıca tarama ajanında kodla kontrol edilir.
 
 export type SearchWebOptions = {
   /** Sadece bu alan adlarında ara (ör. ["tuik.gov.tr"]). */

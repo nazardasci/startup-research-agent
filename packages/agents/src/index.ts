@@ -20,3 +20,4 @@ export * from "./translate.ts";
 export * from "./plan.ts";
 export * from "./strategy.ts";
 export * from "./lead.ts";
+export * from "./deadline-wording.ts";

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   AgentOutputSchema,
+  isSafeSourceUrl,
+  urlInDomains,
   type AgentName,
   type AgentOutput,
   type Confidence,
@@ -91,6 +93,7 @@ const MESSAGES = {
   tr: {
     searchFailed: (q: string) => `Arama başarısız: "${q}"`,
     noSources: "Aramalarda kaynak bulunamadı.",
+    droppedDomain: (n: number) => `İzinli alan adı dışındaki ya da güvensiz adresli ${n} kaynak atıldı.`,
     droppedNoSource: (n: number) => `${n} bulgu kaynaksız olduğu için atıldı.`,
     droppedUnverified: (n: number) => `${n} bulgu, içindeki sayı kaynakta bulunamadığı için atıldı.`,
     droppedRows: (n: number) => `${n} tablo satırı geçersiz kaynak nedeniyle atıldı.`,
@@ -104,6 +107,7 @@ const MESSAGES = {
   en: {
     searchFailed: (q: string) => `Search failed: "${q}"`,
     noSources: "No sources were found.",
+    droppedDomain: (n: number) => `${n} source(s) outside the allowed domains or with an unsafe address were dropped.`,
     droppedNoSource: (n: number) => `${n} finding(s) dropped for having no source.`,
     droppedUnverified: (n: number) => `${n} finding(s) dropped because their numbers were not in the source.`,
     droppedRows: (n: number) => `${n} table row(s) dropped for an invalid source.`,
@@ -117,6 +121,7 @@ const MESSAGES = {
   es: {
     searchFailed: (q: string) => `La búsqueda falló: "${q}"`,
     noSources: "No se encontraron fuentes.",
+    droppedDomain: (n: number) => `Se descartaron ${n} fuente(s) fuera de los dominios permitidos o con una dirección no segura.`,
     droppedNoSource: (n: number) => `Se descartaron ${n} hallazgo(s) por no tener fuente.`,
     droppedUnverified: (n: number) => `Se descartaron ${n} hallazgo(s) porque sus cifras no estaban en la fuente.`,
     droppedRows: (n: number) => `Se descartaron ${n} fila(s) de la tabla por tener una fuente no válida.`,
@@ -130,6 +135,7 @@ const MESSAGES = {
   ru: {
     searchFailed: (q: string) => `Поиск не удался: «${q}»`,
     noSources: "Источники не найдены.",
+    droppedDomain: (n: number) => `Отброшено источников вне разрешённых доменов или с небезопасным адресом: ${n}.`,
     droppedNoSource: (n: number) => `Отброшено выводов без источника: ${n}.`,
     droppedUnverified: (n: number) => `Отброшено выводов, чьих чисел нет в источнике: ${n}.`,
     droppedRows: (n: number) => `Отброшено строк таблицы с некорректным источником: ${n}.`,
@@ -325,6 +331,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
   let badRows = 0;
   let cleared = 0;
   const rowKey = ROW_KEY[ctx.agent];
+  const domains = AGENT_SPECS[ctx.agent].includeDomains;
   for (const raw of rowKey ? output.rows : []) {
     const sourceId = raw.source_id?.trim();
     const source = sourceId ? byId.get(sourceId) : undefined;
@@ -344,7 +351,14 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       }
     };
     // Adres: kaynak listesinde ya da kaynak metninde geçmeli
-    keep("url", (url) => isHttpUrl(url) && (sourceUrls.has(url) || text.includes(url)));
+    keep(
+      "url",
+      (url) =>
+        isHttpUrl(url) &&
+        isSafeSourceUrl(url) &&
+        (!domains || urlInDomains(url, domains)) &&
+        (sourceUrls.has(url) || text.includes(url)),
+    );
     if (ctx.agent === "patents" || ctx.agent === "grants") row.url ??= source.url;
     if (ctx.agent === "competitors") {
       keep("price", (price) => (/\d/.test(price) ? claimNumbersInText(price, text) : textInText(price, text)));
@@ -468,10 +482,20 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   }
   const errors = failed.map((f) => msg.searchFailed(f.query));
 
+  // Alan adı kısıtlı ajanlar (patent, hibe): Tavily'nin includeDomains'ine ek olarak kod da
+  // hostname'i kontrol eder; izinli alan adı ya da alt alanı olmayan, güvensiz adresli kaynak atılır.
+  let droppedDomain = 0;
+  const allowed = (s: Source) => {
+    const ok = isSafeSourceUrl(s.url) && (!spec.includeDomains || urlInDomains(s.url, spec.includeDomains));
+    if (!ok) droppedDomain++;
+    return ok;
+  };
+
   // İki aramanın sonuçları birleşir, aynı adres tek kaynak olur, id'ler yeniden verilir
   const seen = new Set<string>();
   const sources: Source[] = [];
   for (const s of agenticSources) {
+    if (seen.has(s.url) || !allowed(s)) continue;
     seen.add(s.url);
     sources.push(s);
   }
@@ -479,6 +503,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
     if (r.status !== "fulfilled") continue;
     for (const s of r.value) {
       if (seen.has(s.url)) continue;
+      if (!allowed(s)) continue;
       seen.add(s.url);
       sources.push({ ...s, id: `${spec.idPrefix}${sources.length + 1}` });
     }
@@ -488,6 +513,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   if (mode === "deep" && input.previous) {
     const idMap = new Map<string, string>();
     for (const s of input.previous.sources) {
+      if (!allowed(s)) continue;
       const existing = sources.find((x) => x.url === s.url);
       if (existing) idMap.set(s.id, existing.id);
       else {
@@ -501,6 +527,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
       if (ids.length) previous.push({ ...f, source_ids: ids });
     }
   }
+  if (droppedDomain) errors.push(msg.droppedDomain(droppedDomain));
   if (sources.length === 0) return { output: null, errors: [...errors, msg.noSources] };
 
   // Çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir
