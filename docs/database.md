@@ -12,7 +12,7 @@ Bu yüzden Supabase, bu migration'ların uygulandığını **kaydetmedi**. İler
 onları tekrar çalıştırmaya kalkar ve "already exists" hatası verir. CLI ile ilk işlemden önce:
 
 ```bash
-npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261117000001 20261117000002 20261203000001 20261203000002 20261210000001 20261216000001
+npx supabase migration repair --remote --status applied 20261112000001 20261112000002 20261112000003 20261112000004 20261115000001 20261115000002 20261117000001 20261117000002 20261203000001 20261203000002 20261210000001 20261216000001 20261224000001
 ```
 
 Yeni bir migration eklerken: `supabase/migrations/` altına yeni bir dosya yaz (zaman damgası daha büyük olsun),
@@ -60,6 +60,25 @@ sayfaları ve API'leri hata verir (log: "migration 20261210000001 uygulanmalı")
 
 Uygulanmadan önce: grup sayfaları ve API'leri hata verir (`criteria` sütunu okunamaz; log: "migration
 20261216000001 uygulanmalı"). **Web'i deploy etmeden önce uygulanmalı.** Uyguladıktan sonra `repair` listesine ekle.
+
+`20261224000001_market_region.sql` (additive; SQL Editor ile uygulandı: 2026-12-24): **hedef pazar bölgesi** (`TR` \| `US`;
+profiller ve davranış: `docs/regions.md`).
+- `ideas.market_region` ve `evaluation_batches.market_region`: `text not null default 'TR'`,
+  `check (market_region in ('TR', 'US'))`. Mevcut satırlar varsayılanla `TR` olur (eski kayıtlar TR sayılır).
+- **Değişmez**: `before update of market_region` trigger'ları (`public.market_region_immutable()`) fikrin ve
+  grubun bölgesini açıldıktan sonra değiştirmeye izin vermez (service role dahil; hata kodu 23514).
+- **İzin**: `authenticated` insert'te `market_region` yazabilir (fikir ve grup açarken); update izni yok,
+  RLS politikaları değişmedi. Gruba eklenen belgelerden açılan fikirleri sunucu (service role) yazar ve
+  grubun bölgesini verir.
+- Web: `/api/ideas` ve `/api/batches` gövdedeki `market_region`'ı yazar (gönderilmezse `TR`; mobil göndermez).
+  Worker işin bağlamını okurken `ideas.market_region`'ı alır ve ajanlara verir.
+
+Uygulanmadan önce **her şey TR ile çalışmaya devam eder**: web yazmayı bölge sütunu olmadan tekrarlar, worker
+ve grup okuması `TR` varsayar; log: "market_region sütunu yok; TR varsayıldı (migration 20261224000001
+uygulanmalı)". Formda ABD seçilse bile fikir TR olarak kaydedilir. (Canlıda uygulandı; `repair` listesinde.)
+
+Mobil uygulama şimdilik değişmedi: bölge göndermez, açtığı fikirler `TR`. Raporlarda bölge satırı yoktur
+(bölge kaydı olmayan rapor TR / TRY sayılır).
 
 ## Roller ve anahtarlar
 

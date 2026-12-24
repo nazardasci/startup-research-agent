@@ -137,7 +137,7 @@ async function reportOnly(jobId: string): Promise<{ job: JobRow; ideaId: string;
   // Rapor başarısız olunca yazılan ajan kaynakları (m1, c1...) kaynakçayla (s1...) değişecek
   await db.from("sources").delete().eq("job_id", job.id);
   const full = await runFullStep(
-    { job, definition, locale, outputs, missing, preliminary: scan.preliminary, budget, spent: spentBefore },
+    { job, definition, locale, region: context.region, outputs, missing, preliminary: scan.preliminary, budget, spent: spentBefore },
     deps,
   );
   const spent = spentBefore + full.cost_usd;
@@ -169,7 +169,8 @@ async function planOnly(reportId: string, save: boolean) {
   if (error || !row?.job_id) throw new Error(`Detaylı rapor bulunamadı: ${reportId}`);
   const job = row.jobs as unknown as JobRow;
   const report = FullReportSchema.parse(row.content);
-  const definition = IdeaDefinitionSchema.parse((await store.loadJobContext(job)).definition);
+  const planContext = await store.loadJobContext(job);
+  const definition = IdeaDefinitionSchema.parse(planContext.definition);
   const { outputs } = await loadAgentOutputs(db, job.id);
   const started = Date.now();
   const usage: string[] = [];
@@ -182,7 +183,7 @@ async function planOnly(reportId: string, save: boolean) {
     (e, m, attempt, delayMs) => log.warn("plan modeli yeniden deneniyor", { model: m.modelId, attempt, wait_s: delayMs / 1000 }),
   );
   const result = await runPlanAgent(
-    { definition, outputs, report, locale: report.language },
+    { definition, outputs, report, locale: report.language, region: planContext.region },
     {
       model,
       search: (q, o) => {

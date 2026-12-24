@@ -3,6 +3,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon } from "lucide-react";
 import CriterionBar from "@/components/CriterionBar";
 import SourceTierBadge from "@/components/reports/SourceTierBadge";
+import RegionLine from "@/components/reports/RegionLine";
+import type { MarketRegion } from "@sra/shared";
 import ScoreRing from "@/components/ScoreRing";
 import { PlausibilityMark, PlausibilitySummary } from "@/components/reports/Plausibility";
 import { linksForIds, type ReportSnapshot, type SourceLink } from "@/lib/jobs/progress";
@@ -32,6 +34,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
       <h2 id="report-title" className="font-heading text-xl font-semibold text-foreground">
         {t("title")}
       </h2>
+      <RegionLine region={content.region} notes={content.region_notes} />
       <PlausibilitySummary plausibility={content.plausibility} />
       <div className="grid gap-6 border-b border-border pb-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-8">
         <ScoreRing score={report.score} />
@@ -90,7 +93,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
           <ul className="flex flex-wrap gap-2">
             {content.competitors.map((c) => (
               <li key={c.name}>
-                <ExternalLink link={{ url: c.url, title: c.name, host: c.name }} />
+                <ExternalLink link={{ url: c.url, title: c.name, host: c.name }} region={content.region?.code} />
               </li>
             ))}
           </ul>
@@ -119,7 +122,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
                   <ul className="flex flex-wrap gap-1.5" aria-label={t("sources")}>
                     {links.map((link) => (
                       <li key={link.url}>
-                        <ExternalLink link={link} small />
+                        <ExternalLink link={link} small region={content.region?.code} />
                       </li>
                     ))}
                   </ul>
@@ -137,7 +140,7 @@ export default function PreliminaryReportCard({ report, children }: { report: Re
   );
 }
 
-function ExternalLink({ link, small = false }: { link: SourceLink; small?: boolean }) {
+function ExternalLink({ link, small = false, region }: { link: SourceLink; small?: boolean; region?: MarketRegion }) {
   const t = useTranslations("IdeaDetailPage.report");
   return (
     <a
@@ -152,7 +155,7 @@ function ExternalLink({ link, small = false }: { link: SourceLink; small?: boole
       }
     >
       <span className="truncate">{link.host}</span>
-      <SourceTierBadge url={link.url} />
+      <SourceTierBadge url={link.url} region={region} />
       <ExternalLinkIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t("opensInNewTab")}</span>
     </a>

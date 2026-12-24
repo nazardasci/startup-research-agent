@@ -81,6 +81,7 @@ const step = await runPreliminaryStep(
     job,
     definition,
     locale,
+    region: context.region,
     outputs,
     missing,
     budget: Number(job.budget_usd),

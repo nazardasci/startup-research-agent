@@ -578,6 +578,9 @@
         "angel_network": "Melek yatırımcı ağı",
         "association": "Sektör derneği",
         "public_body": "Belediye / kamu",
+        "sbdc": "SBDC (Küçük İşletme Geliştirme Merkezi)",
+        "score": "SCORE (mentorluk)",
+        "economic_development": "Eyalet ekonomik kalkınma ajansı",
         "other": "Diğer"
       },
       "table": {
@@ -990,5 +993,15 @@
     "C": "Haber",
     "D": "Diğer",
     "label": "Kaynak sınıfı: {tier}"
+  },
+  "MarketRegion": {
+    "label": "Hedef pazar",
+    "hint": "Kaynaklar, hibe programları ve kurumlar bu pazara göre aranır. Sonradan değiştirilemez.",
+    "options": {
+      "US": "ABD",
+      "TR": "Türkiye"
+    },
+    "reportLine": "Hedef pazar: {region} · Para birimi: {currency}",
+    "notesTitle": "Bölge notu"
   }
 }

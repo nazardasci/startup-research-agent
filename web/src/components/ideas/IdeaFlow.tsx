@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { IdeaDefinition } from "@sra/shared";
+import type { IdeaDefinition, MarketRegion } from "@sra/shared";
 import type { AskableField, DefineAnswer, DefineQuestion } from "@sra/agents";
 import { summaryToIdeaText, type DocumentSummary } from "@sra/agents/document-summary";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -18,6 +18,7 @@ import DefinitionCard from "./DefinitionCard";
 import DocumentSummaryCard from "./DocumentSummaryCard";
 import DocumentUpload, { type DocumentOutcome } from "./DocumentUpload";
 import QuotaSummary from "./QuotaSummary";
+import MarketRegionSelect, { DEFAULT_FORM_REGION } from "@/components/MarketRegionSelect";
 
 // Ana paneldeki fikir akışı. İki giriş sekmesi:
 //   "Yazarak anlat": metin -> (sunucuda runDefineStep) -> sorular | tanım kartı | ret gerekçesi
@@ -55,6 +56,8 @@ export default function IdeaFlow() {
   // Server Action locale'i kendisi okuyamaz; sayfanın dilini parametre olarak gönderiyoruz
   const locale = useLocale();
   const [text, setText] = useState("");
+  // Hedef pazar bölgesi (yazarak ve belgeden ortak); fikre yazılır, sonra değişmez
+  const [region, setRegion] = useState<MarketRegion>(DEFAULT_FORM_REGION);
   const [tab, setTab] = useState<Tab>("write");
   // Tanım adımına giden metin: yazılan metin ya da onaylanan belge özetinden üretilen metin
   const [activeText, setActiveText] = useState("");
@@ -168,6 +171,7 @@ export default function IdeaFlow() {
           // Rapor dili: profildeki varsayılan rapor dili (Ayarlar > Tercihler)
           body: JSON.stringify({
             definition,
+            market_region: region,
             ...(sourceFile ? { source: { kind: "document", file_name: sourceFile } } : {}),
           }),
         });
@@ -224,6 +228,7 @@ export default function IdeaFlow() {
   if (phase.kind === "definition") {
     return (
       <div className="flex flex-col gap-4">
+        <MarketRegionSelect value={region} onChange={setRegion} disabled={pending} />
         <DefinitionCard
           definition={phase.definition}
           missing={phase.missing}
@@ -245,6 +250,8 @@ export default function IdeaFlow() {
           <AlertDescription>{phase.reason}</AlertDescription>
         </Alert>
       )}
+
+      <MarketRegionSelect value={region} onChange={setRegion} disabled={pending} />
 
       <div role="tablist" aria-label={td("tabs.label")} className="inline-flex w-fit gap-1 rounded-lg border border-border bg-card p-1">
         {TABS.map((key) => (

@@ -14,6 +14,7 @@ import {
 } from "@react-pdf/renderer";
 import { createFormatter, createTranslator } from "next-intl";
 import { computeScore, reportWeights } from "@sra/agents/score";
+import { regionOf } from "@/lib/market-region";
 import {
   LeanCanvasBoxIdSchema,
   sourceTier,
@@ -124,8 +125,9 @@ function translators(locale: Locale) {
   const score = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Score" });
   const plausibility = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Plausibility" });
   const tier = createTranslator({ locale, messages: MESSAGES[locale], namespace: "SourceTier" });
+  const region = createTranslator({ locale, messages: MESSAGES[locale], namespace: "MarketRegion" });
   const format = createFormatter({ locale, timeZone: "Europe/Istanbul" });
-  return { t, score, plausibility, tier, format };
+  return { t, score, plausibility, tier, region, format };
 }
 type T = ReturnType<typeof translators>;
 
@@ -721,6 +723,7 @@ function CoverList({ title, items, marker }: { title: string; items: ReportSente
 function Cover({ report, tr }: { report: FullReportRecord; tr: T }) {
   const { t, score, format } = tr;
   const { verdict, risks, findings } = reportHighlights(report.content);
+  const reportRegion = regionOf(report.content.region);
   const color = BAND[report.band];
   return (
     <View>
@@ -728,6 +731,13 @@ function Cover({ report, tr }: { report: FullReportRecord; tr: T }) {
       <Text style={s.coverKind}>{t("pdfDoc.cover")}</Text>
       <Text style={s.coverTitle}>{pdfText(report.ideaTitle)}</Text>
       <Text style={s.coverMeta}>{t("pdfDoc.date", { date: format.dateTime(new Date(report.createdAt), { dateStyle: "long" }) })}</Text>
+      {/* Hedef pazar bölgesi ve para birimi (eski rapor: TR / TRY); bölge notları */}
+      <Text style={s.coverMeta}>
+        {tr.region("reportLine", { region: tr.region(`options.${reportRegion.code}`), currency: reportRegion.currency })}
+      </Text>
+      {(report.content.region_notes ?? []).map((note, i) => (
+        <Text key={i} style={s.coverMeta}>{`${tr.region("notesTitle")}: ${pdfText(note)}`}</Text>
+      ))}
       <View style={s.coverScore}>
         <View style={{ alignItems: "center", gap: 4 }}>
           <ScoreRing score={report.score} color={color} />
@@ -906,7 +916,7 @@ function ReportDocument({
                 <Text>
                   <Text style={{ fontWeight: 700 }}>{hostOf(source.url)}</Text>
                   {/* Kaynak sınıfı (kod belirler, adresten: docs/scoring.md) */}
-                  <Text style={{ color: MUTED, fontSize: 7.5 }}>{`  ·  ${tr.tier(sourceTier(source.url))}`}</Text>
+                  <Text style={{ color: MUTED, fontSize: 7.5 }}>{`  ·  ${tr.tier(sourceTier(source.url, content.region?.code))}`}</Text>
                   <Text style={{ color: FAINT, fontSize: 7.5 }}>
                     {`  ·  ${t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}`}
                   </Text>

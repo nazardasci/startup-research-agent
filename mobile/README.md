@@ -89,6 +89,11 @@ Expo Go sadece kendi içindeki yerel (native) modülleri çalıştırır. Yerel 
   `npx eas-cli@latest update --channel preview --environment preview --message "kısa açıklama"`
 - Runtime sürümü `version`'dan gelir (şu an 1.1.0). Yerel modül eklendiğinde veya `version` artırıldığında yeni APK gerekir; eski APK'lar yeni sürümün güncellemelerini almaz.
 
+## Hedef pazar bölgesi
+
+Mobil uygulama şimdilik bölge seçimi sunmaz ve `market_region` göndermez: açtığı fikirler `TR` (Türkiye)
+sayılır. Web'deki ABD / Türkiye seçimi için bkz. [`docs/regions.md`](../docs/regions.md).
+
 ## Dil ve ilk açılış
 
 - Diller: Türkçe, English, Español, Русский. İlk açılışta dil seçimi (telefonun dili desteklenen dillerden biriyse önceden seçili), sonra 3 ekranlık tanıtım (bir kez; Ayarlar → "Tanıtımı tekrar izle"), sonra giriş.

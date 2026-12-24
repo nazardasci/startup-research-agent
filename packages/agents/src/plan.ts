@@ -1,3 +1,4 @@
+import { regionProfile, type MarketRegion } from "@sra/shared";
 import { z } from "zod";
 import {
   FullReportSchema,
@@ -58,6 +59,8 @@ export type PlanInput = {
   /** Ana ajanın detaylı raporu */
   report: FullReport;
   locale: DefineLocale;
+  /** Hedef pazar bölgesi (yoksa TR): iletişim kurum türleri ve aramaları */
+  region?: MarketRegion;
 };
 
 export type PlanDeps = { model?: AgentModel; search?: SearchFn; signal?: AbortSignal };
@@ -286,8 +289,9 @@ export function interpretRoadmap(
 
 // ---------- İletişim ----------
 
-/** Kurum aramaları (Türkiye'ye ve fikrin sektörüne göre) */
-export function contactQueries(definition: IdeaDefinition): string[] {
+/** Kurum aramaları (hedef pazar bölgesine ve fikrin sektörüne göre) */
+export function contactQueries(definition: IdeaDefinition, region: MarketRegion = "TR"): string[] {
+  if (region === "US") return usContactQueries(definition);
   const keyword = definition.keywords_tr[0] ?? definition.sector;
   const geography = /türkiye|turkey/i.test(definition.geography) ? definition.geography : `${definition.geography} Türkiye`;
   return [
@@ -297,6 +301,20 @@ export function contactQueries(definition: IdeaDefinition): string[] {
     `melek yatırımcı ağı Türkiye ${keyword}`,
     `${keyword} derneği Türkiye`,
     `${keyword} ${geography} belediye kamu destek girişimci`,
+  ].map((q) => oneLine(q, 160));
+}
+
+/** ABD: SBDC, SCORE, üniversite TTO / kuluçka, melek ağı, sektör derneği, eyalet ekonomik kalkınma ajansı */
+function usContactQueries(definition: IdeaDefinition): string[] {
+  const keyword = definition.keywords_en[0] ?? definition.sector;
+  const geography = /united states|usa|\bus\b|america/i.test(definition.geography) ? definition.geography : "United States";
+  return [
+    `Small Business Development Center SBDC ${keyword} ${geography}`,
+    `SCORE mentors small business ${keyword}`,
+    `university technology transfer office incubator ${keyword} startup`,
+    `angel investor network ${keyword} ${geography}`,
+    `${keyword} industry association United States`,
+    `state economic development agency small business ${geography}`,
   ].map((q) => oneLine(q, 160));
 }
 
@@ -313,16 +331,26 @@ const ContactsOutputSchema = z.object({
 });
 export type ContactsModelOutput = z.infer<typeof ContactsOutputSchema>;
 
-function contactsInstructions(locale: DefineLocale): string {
+function contactsInstructions(locale: DefineLocale, region: MarketRegion = "TR"): string {
+  const profile = regionProfile(region);
+  const kinds = profile.contact_types.map((c) => c.label_en).join(", ");
+  const institutionsRule =
+    region === "TR"
+      ? `- institutions: 5-8 institutions from the search results that fit the idea's sector and Türkiye: technology parks (technopark), technology transfer offices (tto), incubators (incubator), the KOSGEB provincial office (kosgeb), angel investor networks (angel_network), sector associations (association), municipalities or public bodies (public_body), or other. type is one of: ${InstitutionTypeSchema.options.join(", ")}.`
+      : `- institutions: 5-8 institutions from the search results that fit the idea's sector and ${profile.name_en}: ${kinds}, or other. type is one of: ${InstitutionTypeSchema.options.join(", ")}.`;
+  const keywordsRule =
+    region === "TR"
+      ? "  - search_keywords: 2-5 words to search people with this role on LinkedIn, in the language people in Türkiye would use in their job title (usually Turkish)."
+      : `  - search_keywords: 2-5 words to search people with this role on LinkedIn, as people in ${profile.name_en} would write their job title (English).`;
   return [
     "You help a founder decide whom to contact for a startup idea. Use ONLY the search results given for institutions.",
     "",
     "Rules:",
-    `- institutions: 5-8 institutions from the search results that fit the idea's sector and Türkiye: technology parks (technopark), technology transfer offices (tto), incubators (incubator), the KOSGEB provincial office (kosgeb), angel investor networks (angel_network), sector associations (association), municipalities or public bodies (public_body), or other. type is one of: ${InstitutionTypeSchema.options.join(", ")}.`,
+    institutionsRule,
     "  - Only use a result that is the institution's OWN official website (not news, blogs, directories or social media). source_id is the id of that result.",
     "  - why: 1-2 sentences on why it matters for this idea, ending with the source id, e.g. [s21]. phase: when to contact them (mvp, pilot or growth).",
     "- roles: 6-10 target roles for the first 10 customer and expert interviews (e.g. \"independent café owner\", \"food bank association manager\"). NEVER write names of real people, companies' employees or profiles. why: one short sentence. phase: mvp, pilot or growth.",
-    "  - search_keywords: 2-5 words to search people with this role on LinkedIn, in the language people in Türkiye would use in their job title (usually Turkish).",
+    keywordsRule,
     "- interview_questions: exactly 5 open questions for these interviews, about the problem and current behaviour (not leading, not about the product).",
     "- first_message: a short first message (60-110 words) to request a 15-20 minute interview. Mark the parts the founder must personalize in square brackets, e.g. [Name], [your startup], [why them]. Do not use source ids in it.",
     "- No personal data, no e-mail addresses, no phone numbers. Plain text, no markdown.",
@@ -495,7 +523,7 @@ export async function runPlanAgent(input: PlanInput, deps: PlanDeps = {}): Promi
     if (!deps.search) throw new Error("Arama yok");
     const search = deps.search;
     const settled = await Promise.allSettled(
-      contactQueries(input.definition).map((q) => {
+      contactQueries(input.definition, input.region).map((q) => {
         searches++;
         return search(q, { maxResults: CONTACT_SEARCH_RESULTS, idPrefix: "c" });
       }),
@@ -506,7 +534,7 @@ export async function runPlanAgent(input: PlanInput, deps: PlanDeps = {}): Promi
     const generated = await generateObjectInLanguage<ContactsModelOutput>({
       model,
       schema: ContactsOutputSchema,
-      instructions: contactsInstructions(input.locale),
+      instructions: contactsInstructions(input.locale, input.region),
       prompt: contactsPrompt(input, results),
       locale: input.locale,
       texts: contactsTexts,

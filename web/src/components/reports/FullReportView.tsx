@@ -3,6 +3,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon, SearchXIcon, TriangleAlertIcon } from "lucide-react";
 import { computeScore, reportWeights } from "@sra/agents/score";
 import SourceTierBadge from "@/components/reports/SourceTierBadge";
+import RegionLine from "@/components/reports/RegionLine";
 import type {
   Contacts,
   FullReport,
@@ -151,6 +152,7 @@ function ReportHero({
           >
             {report.ideaTitle || t("title")}
           </h1>
+          <RegionLine region={content.region} notes={content.region_notes} />
           {note}
         </div>
         <div role="group" aria-label={t("hero.toolbar")} className="flex flex-wrap items-start gap-2 print:hidden">
@@ -304,7 +306,7 @@ function Bibliography({ report }: { report: FullReport }) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
                 {hostOf(source.url)}
-                <SourceTierBadge url={source.url} />
+                <SourceTierBadge url={source.url} region={report.region?.code} />
               </span>
               <a
                 href={source.url}

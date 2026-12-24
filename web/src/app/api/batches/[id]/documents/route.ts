@@ -94,6 +94,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/batches/[id
           prescreen: { ...prescreen, missing_fields: missing },
           fileName,
           definition,
+          marketRegion: batch.market_region,
         });
         timings.recordAttempts = saved.ok ? saved.attempts : saved.failure.attempt;
         if (!saved.ok) return send({ type: "done", status: "error", error: "createFailed" });

@@ -17,6 +17,8 @@ import { AGENTIC_MAX_SEARCHES, gatherSourcesAgentically } from "./agentic.ts";
 import { getModel, type AgentModel } from "../models.ts";
 import { searchWeb, type SearchWebOptions } from "../search.ts";
 import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./grounding.ts";
+import type { MarketRegion } from "@sra/shared";
+import { regionPromptRule } from "../region.ts";
 import {
   applyCap,
   codeScore,
@@ -37,7 +39,7 @@ import {
   agentTask,
   DEEP_MAX_RESULTS,
   SCAN_MAX_RESULTS,
-  AGENT_SPECS,
+  agentSpec,
   type AgentModeName,
   type AgentSpec,
 } from "./specs.ts";
@@ -65,6 +67,8 @@ export type ScanAgentInput = {
    * cleanFocus ile temizlenir (en fazla FOCUS_MAX_CHARS, kontrol karakterleri yok).
    */
   focus?: string;
+  /** Hedef pazar bölgesi (yoksa TR): sorgular, alan adları ve kaynak sınıfları bölgeye göre */
+  region?: MarketRegion;
 };
 
 export const FOCUS_MAX_CHARS = 200;
@@ -214,8 +218,8 @@ export type ScanModelOutput = {
 
 const LANGUAGE: Record<DefineLocale, string> = { tr: "Turkish", en: "English", es: "Spanish", ru: "Russian" };
 
-function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName, focus?: string): string {
-  const { task, rowFields } = agentTask(spec.agent, mode);
+function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName, focus?: string, region: MarketRegion = "TR"): string {
+  const { task, rowFields } = agentTask(spec.agent, mode, region);
   const rows = rowFields
     ? `one row per item with these fields: ${Object.entries(rowFields)
         .map(([name, description]) => `${name} (${description})`)
@@ -240,6 +244,7 @@ function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName
       ? `- Do not return a score: code computes the "${spec.criterion}" score from your table (${spec.scoreGuide}). Fill the table labels carefully.`
       : `- score: rate the "${spec.criterion}" criterion with an integer from 1 to 5 (${spec.scoreGuide}), explain it in rationale and cite the sources it is based on.`,
     SOURCE_TIER_PROMPT_RULE,
+    ...(region === "TR" ? [] : [regionPromptRule(region)]),
     ...(PROVIDER_COUNT_AGENTS.includes(spec.agent) ? [PROVIDER_COUNT_RULE] : []),
     '- confidence: "high", "medium" or "low": how well the sources support the findings.',
     `- rows: ${rows}.`,
@@ -273,13 +278,14 @@ function userPrompt(
   mode: AgentModeName,
   previous: Finding[],
   focus?: string,
+  region: MarketRegion = "TR",
 ): string {
   const chars = mode === "deep" ? DEEP_SNIPPET_CHARS_FOR_MODEL : SNIPPET_CHARS_FOR_MODEL;
   const idea = DEFINITION_LABELS.filter(([key]) => typeof definition[key] === "string")
     .map(([key, label]) => `${label}: ${oneLine(definition[key] as string, 300)}`)
     .join("\n");
   const list = sources
-    .map((s) => `[${s.id}] (${sourceKindOf(s.url)}) ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
+    .map((s) => `[${s.id}] (${sourceKindOf(s.url, region)}) ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
     .join("\n\n");
   const prior = previous.length
     ? `\n\n<previous_findings>\n${previous.map((f) => `- ${oneLine(f.claim, 200)} [${f.source_ids.join(", ")}]`).join("\n")}\n</previous_findings>`
@@ -322,6 +328,8 @@ export type InterpretContext = {
   errors?: string[];
   now?: Date;
   mode?: AgentModeName;
+  /** Hedef pazar bölgesi (yoksa TR) */
+  region?: MarketRegion;
 };
 
 /** Modelin çıktısını kod kurallarıyla AgentOutput'a çevirir (testte ayrıca denenir). */
@@ -335,7 +343,8 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
     return fixed.text;
   };
   const mode = ctx.mode ?? "scan";
-  const rowFields = agentTask(ctx.agent, mode).rowFields;
+  const region = ctx.region ?? "TR";
+  const rowFields = agentTask(ctx.agent, mode, region).rowFields;
   const errors = [...(ctx.errors ?? [])];
   let degraded = errors.length > 0;
   const byId = new Map(ctx.sources.map((s) => [s.id, s]));
@@ -382,7 +391,8 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
   let badRows = 0;
   let cleared = 0;
   const rowKey = ROW_KEY[ctx.agent];
-  const domains = AGENT_SPECS[ctx.agent].includeDomains;
+  const ctxSpec = agentSpec(ctx.agent, region);
+  const domains = ctxSpec.allowedHosts ?? ctxSpec.includeDomains;
   for (const raw of rowKey ? output.rows : []) {
     const sourceId = raw.source_id?.trim();
     const source = sourceId ? byId.get(sourceId) : undefined;
@@ -441,7 +451,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
 
   // Puan (docs/scoring.md): rekabet, patent ve fonu KOD hesaplar (tablo etiketlerinden);
   // pazarı model önerir, kod üst sınır uygular. Kaynaksız puan olmaz.
-  const criterion = AGENT_SPECS[ctx.agent].criterion;
+  const criterion = ctxSpec.criterion;
   if (isCodeCriterion(criterion)) {
     if (ctx.sources.length === 0) return { output: null, errors: [...errors, msg.noScore] };
     const computed = codeScore(criterion, { findings, table, sources: ctx.sources }, ctx.locale);
@@ -477,7 +487,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
   // Ekip kuralı burada yok (sadece ana ajanda); tanım yerine ekip bilinir sayılır
   const capped = applyCap(
     { criterion, value, rationale },
-    { outputs: [{ agent: ctx.agent, findings, sources: ctx.sources } as AgentOutput], definition: { team_resources: "-" } },
+    { outputs: [{ agent: ctx.agent, findings, sources: ctx.sources } as AgentOutput], definition: { team_resources: "-" }, region },
     ctx.locale,
   ).score;
   return finishOutput(ctx, {
@@ -522,7 +532,7 @@ function finishOutput(ctx: InterpretContext, input: FinishInput): ScanAgentResul
     status: degraded ? "partial" : "ok",
     findings,
     ...(table.length ? { table } : {}),
-    score: { criterion: AGENT_SPECS[ctx.agent].criterion, value, rationale, source_ids: scoreIds },
+    score: { criterion: agentSpec(ctx.agent, ctx.region).criterion, value, rationale, source_ids: scoreIds },
     sources: ctx.sources.filter((s) => cited.has(s.id)),
     confidence,
     cost_usd: 0, // worker gerçek tahmini yazar
@@ -543,11 +553,12 @@ function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 
 /** Bir tarama ajanını çalıştırır. Aramaların hepsi ya da model çağrısı başarısızsa hata fırlatır. */
 export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = {}): Promise<ScanAgentResult> {
-  const spec = AGENT_SPECS[input.agent];
+  const region = input.region ?? "TR";
+  const spec = agentSpec(input.agent, region);
   const msg = MESSAGES[input.locale];
   const search = deps.search ?? searchWeb;
   const mode = input.mode ?? "scan";
-  const queries = agentQueries(input.agent, input.definition, mode);
+  const queries = agentQueries(input.agent, input.definition, mode, region);
   const maxResults = mode === "deep" ? DEEP_MAX_RESULTS : SCAN_MAX_RESULTS;
   const focus = cleanFocus(input.focus);
 
@@ -591,9 +602,11 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
 
   // Alan adı kısıtlı ajanlar (patent, hibe): Tavily'nin includeDomains'ine ek olarak kod da
   // hostname'i kontrol eder; izinli alan adı ya da alt alanı olmayan, güvensiz adresli kaynak atılır.
+  // allowedHosts varsa o (US hibe: ".gov" ile biten her adres), yoksa includeDomains.
   let droppedDomain = 0;
+  const hosts = spec.allowedHosts ?? spec.includeDomains;
   const allowed = (s: Source) => {
-    const ok = isSafeSourceUrl(s.url) && (!spec.includeDomains || urlInDomains(s.url, spec.includeDomains));
+    const ok = isSafeSourceUrl(s.url) && (!hosts || urlInDomains(s.url, hosts));
     if (!ok) droppedDomain++;
     return ok;
   };
@@ -640,9 +653,9 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   // Çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir
   const { output, rewritten } = await generateObjectInLanguage<ScanModelOutput>({
     model: deps.model ?? getModel("fast"),
-    schema: modelSchema(agentTask(spec.agent, mode).rowFields, isCodeCriterion(spec.criterion), PROVIDER_COUNT_AGENTS.includes(spec.agent)),
-    instructions: systemPrompt(spec, input.locale, mode, focus),
-    prompt: userPrompt(input.definition, sources, input.locale, mode, previous, focus),
+    schema: modelSchema(agentTask(spec.agent, mode, region).rowFields, isCodeCriterion(spec.criterion), PROVIDER_COUNT_AGENTS.includes(spec.agent)),
+    instructions: systemPrompt(spec, input.locale, mode, focus, region),
+    prompt: userPrompt(input.definition, sources, input.locale, mode, previous, focus, region),
     locale: input.locale,
     texts: scanTexts,
     maxOutputTokens: mode === "deep" ? DEEP_MAX_OUTPUT_TOKENS : SCAN_MAX_OUTPUT_TOKENS,
@@ -657,5 +670,6 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
     errors,
     now: deps.now?.(),
     mode,
+    region,
   });
 }

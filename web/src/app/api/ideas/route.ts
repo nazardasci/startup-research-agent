@@ -6,6 +6,7 @@ import { createRequestClient } from "@/lib/supabase/request";
 import { checkDailyQuota, insertJob, SCAN_BUDGET_USD } from "@/lib/ideas/jobs";
 import { quotaDeniedBody } from "@/lib/ideas/quota";
 import { JobLocaleSchema } from "@/lib/ideas/report-language";
+import { MarketRegionBodySchema, withRegionFallback } from "@/lib/market-region";
 
 // POST /api/ideas: onaylanan fikir tanımından kayıtları oluşturur.
 //   1. ideas          (kullanıcının oturumuyla, RLS ile)
@@ -23,7 +24,14 @@ const SourceSchema = z.object({
   kind: z.literal("document"),
   file_name: z.string().trim().min(1).max(255),
 });
-const BodySchema = z.object({ definition: IdeaDefinitionSchema, locale: JobLocaleSchema, source: SourceSchema.optional() });
+// market_region (isteğe bağlı): hedef pazar bölgesi (TR | US). Web formu gönderir (varsayılan US);
+// mobil göndermez -> TR. Fikre yazılır, sonra değişmez (migration 20261224000001).
+const BodySchema = z.object({
+  definition: IdeaDefinitionSchema,
+  locale: JobLocaleSchema,
+  source: SourceSchema.optional(),
+  market_region: MarketRegionBodySchema,
+});
 
 type ErrorCode = "unauthorized" | "invalidDefinition" | "createFailed";
 
@@ -59,11 +67,15 @@ export async function POST(request: Request) {
   const quota = await checkDailyQuota(supabase, userId, "scan", parsed.data.locale);
   if (!quota.ok) return quota.error === "createFailed" ? fail("createFailed", 500) : Response.json(quotaDeniedBody(quota), { status: 429 });
 
-  const { data: idea, error: ideaError } = await supabase
-    .from("ideas")
-    .insert({ title: definition.title })
-    .select("id")
-    .single();
+  const region = parsed.data.market_region ?? "TR";
+  // Sütun yoksa (migration uygulanmamış) bölgesiz yazılır: fikir TR sayılır
+  const { data: idea, error: ideaError } = await withRegionFallback("ideas", (withRegion) =>
+    supabase
+      .from("ideas")
+      .insert({ title: definition.title, ...(withRegion ? { market_region: region } : {}) })
+      .select("id")
+      .single(),
+  );
   if (ideaError || !idea) return fail("createFailed", 500);
 
   const admin = createAdminClient();

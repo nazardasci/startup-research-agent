@@ -1,13 +1,14 @@
 import { useTranslations } from "next-intl";
-import { sourceTier } from "@sra/shared";
+import { sourceTier, type MarketRegion } from "@sra/shared";
 import { cn } from "@/lib/utils";
 
 // Kaynağın yanında küçük sınıf etiketi: Resmî / Araştırma / Haber / Diğer.
 // Sınıfı kod belirler, adresten hesaplanır (packages/shared/src/source-tiers.ts, docs/scoring.md).
 
-export default function SourceTierBadge({ url, className }: { url: string; className?: string }) {
+/** region: raporun hedef pazar bölgesi (kaynak listesi bölgeye göre; yoksa TR) */
+export default function SourceTierBadge({ url, region, className }: { url: string; region?: MarketRegion; className?: string }) {
   const t = useTranslations("SourceTier");
-  const tier = sourceTier(url);
+  const tier = sourceTier(url, region);
   const label = t(tier);
   return (
     <span

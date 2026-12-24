@@ -1,5 +1,7 @@
 import { readCriteriaSet, type BatchCriteriaSet } from "@sra/agents/batch-criteria";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { marketRegionOf, type MarketRegion } from "@sra/shared";
+import { isMissingRegionColumn, missingRegionNote } from "../market-region.ts";
 import { BATCH_IDEA_COLUMNS, toBatchRow, type BatchIdeaRow, type BatchRow } from "./table.ts";
 
 // Toplu değerlendirme okumaları. HEPSİ kullanıcının oturumlu istemcisiyle
@@ -14,26 +16,34 @@ export type BatchSummary = { id: string; name: string; created_at: string };
  * Grubun kriter seti (evaluation_batches.criteria). null: kriter seçimi öncesi
  * açılmış eski grup (6 hazır kriter, eski formül). Açıldıktan sonra değişmez.
  */
-export type BatchDetail = BatchSummary & { criteria: BatchCriteriaSet | null };
+export type BatchDetail = BatchSummary & { criteria: BatchCriteriaSet | null; market_region: MarketRegion };
 
 /**
  * Kullanıcının bir grubu, kriter setiyle (RLS). Başkasınınsa ya da yoksa null.
  * Bozuk kriter seti hata fırlatır (sessizce eski formüle düşülmez).
  */
 export async function getOwnBatch(supabase: SupabaseClient, batchId: string): Promise<BatchDetail | null> {
-  const { data, error } = await supabase
-    .from("evaluation_batches")
-    .select("id, name, created_at, criteria")
-    .eq("id", batchId)
-    .maybeSingle();
+  const read = (columns: string) => supabase.from("evaluation_batches").select(columns).eq("id", batchId).maybeSingle();
+  let { data, error } = await read("id, name, created_at, criteria, market_region");
+  if (isMissingRegionColumn(error)) {
+    // Bölge sütunu yok (migration 20261224000001 uygulanmamış): grup TR sayılır
+    console.warn(missingRegionNote("batches"));
+    ({ data, error } = await read("id, name, created_at, criteria"));
+  }
   if (error) {
     // 42703 / PGRST204: sütun yok
     if (error.code === "42703" || error.code === "PGRST204") console.error("[batches] migration 20261216000001 uygulanmalı");
     throw new Error(`evaluation_batches okunamadı: ${error.message}`);
   }
   if (!data) return null;
-  const row = data as BatchSummary & { criteria: unknown };
-  return { id: row.id, name: row.name, created_at: row.created_at, criteria: readCriteriaSet(row.criteria) };
+  const row = data as unknown as BatchSummary & { criteria: unknown; market_region?: unknown };
+  return {
+    id: row.id,
+    name: row.name,
+    created_at: row.created_at,
+    criteria: readCriteriaSet(row.criteria),
+    market_region: marketRegionOf(row.market_region),
+  };
 }
 
 /** Kullanıcının grupları, en yeni önce (RLS). */

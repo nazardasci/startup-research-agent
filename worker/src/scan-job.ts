@@ -40,6 +40,8 @@ import {
   type IdeaDefinition,
   type Plausibility,
   type PreliminaryReport,
+  regionProfile,
+  type MarketRegion,
   type Source,
 } from "@sra/shared";
 import type { Logger } from "./log.ts";
@@ -270,6 +272,8 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
   }
   const definition = parsed.data;
   const locale = pickReportLanguage(context.locale, null);
+  // Hedef pazar bölgesi (ideas.market_region; yoksa TR): ajanlara, lead'e ve ana ajana gider
+  const region: MarketRegion = context.region ?? "TR";
   if (mode === "deep" && !deps.runFull) {
     return { status: "failed", error: "Detaylı rapor ajanı tanımlı değil", spent_usd: startingSpent };
   }
@@ -346,6 +350,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
               definition,
               locale,
               mode,
+              region,
               previous: scanContext?.outputs.find((o) => o.agent === agent) ?? null,
               ...(focus ? { focus } : {}),
             },
@@ -390,7 +395,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
   const limit = mode === "deep" ? DEEP_CONCURRENCY : (deps.scanConcurrency ?? DEFAULT_SCAN_CONCURRENCY);
   let summaries: AgentSummary[];
   if (deps.leadAgent && deps.makeLeadModel) {
-    summaries = await runAgentsWithLead({ job, mode, definition, limit, deps, runAgent, totalSpent, budget, leadUsage, leadCost, onBudgetHit: () => (budgetHit = true) });
+    summaries = await runAgentsWithLead({ job, mode, definition, region, limit, deps, runAgent, totalSpent, budget, leadUsage, leadCost, onBudgetHit: () => (budgetHit = true) });
   } else {
     if (deps.leadAgent) log.warn("lead ajanı açık ama modeli tanımlı değil; ajanlar havuzla çalışıyor", { job: job.id });
     const settled = deps.modelKey
@@ -419,7 +424,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
 
   if (mode === "deep") {
     const full = await runFullStep(
-      { job, definition, locale, outputs, missing: failed, preliminary: scanContext?.preliminary ?? null, budget, spent: agentsSpent },
+      { job, definition, locale, region, outputs, missing: failed, preliminary: scanContext?.preliminary ?? null, budget, spent: agentsSpent },
       deps,
     );
     const spent = agentsSpent + full.cost_usd;
@@ -435,6 +440,7 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
       job,
       definition,
       locale,
+      region,
       outputs,
       missing: failed,
       budget,
@@ -454,8 +460,10 @@ async function runResearchJob(job: JobRow, deps: ScanJobDeps, mode: "scan" | "de
 }
 
 /** Lead ajanının gördüğü fikir metni (loglanmaz) */
-function leadIdeaText(definition: IdeaDefinition): string {
+export function leadIdeaText(definition: IdeaDefinition, region: MarketRegion = "TR"): string {
   const fields: [string, string | undefined][] = [
+    // Hedef pazar bölgesi: lead odak ipuçlarını bu pazara göre verir
+    ["Target market region", regionProfile(region).name_en],
     ["Title", definition.title],
     ["Problem", definition.problem],
     ["Target customer", definition.target_customer],
@@ -490,6 +498,7 @@ type LeadRunContext = {
   job: JobRow;
   mode: "scan" | "deep";
   definition: IdeaDefinition;
+  region?: MarketRegion;
   limit: number;
   deps: ScanJobDeps;
   runAgent: (agent: AgentName, focus?: string) => Promise<AgentSummary>;
@@ -554,7 +563,7 @@ async function runAgentsWithLead(ctx: LeadRunContext): Promise<AgentSummary[]> {
   try {
     lead = await (deps.runLead ?? runLeadAgent)({
       model,
-      ideaText: leadIdeaText(ctx.definition),
+      ideaText: leadIdeaText(ctx.definition, ctx.region),
       agents: SCAN_AGENTS,
       maxParallel: ctx.limit,
       maxRunsPerAgent: 1,
@@ -630,6 +639,8 @@ export type PreliminaryStepInput = {
   job: Pick<JobRow, "id" | "idea_version_id">;
   definition: IdeaDefinition;
   locale: ReportLanguage;
+  /** Hedef pazar bölgesi (yoksa TR) */
+  region?: MarketRegion;
   outputs: AgentOutput[];
   missing: AgentName[];
   budget: number;
@@ -742,7 +753,7 @@ export async function runPreliminaryStep(
     try {
       result = await withTimeout(timeoutMs, (signal) =>
         deps.runPreliminary(
-          { definition: input.definition, outputs: input.outputs, missing: input.missing, locale: input.locale },
+          { definition: input.definition, outputs: input.outputs, missing: input.missing, locale: input.locale, region: input.region },
           { model, signal },
         ),
       );
@@ -848,6 +859,7 @@ export async function runFullStep(
               missing: input.missing,
               locale: input.locale,
               preliminary: input.preliminary,
+              region: input.region,
             },
             { model, signal },
           ),
@@ -873,7 +885,7 @@ export async function runFullStep(
       const report = result.report;
       try {
         plan = await withTimeout(PLAN_TIMEOUT_MS, (signal) =>
-          runPlan({ definition: input.definition, outputs: input.outputs, report, locale: input.locale }, { model, search, signal }),
+          runPlan({ definition: input.definition, outputs: input.outputs, report, locale: input.locale, region: input.region }, { model, search, signal }),
         );
         result = { ...result, report: plan.report, errors: [...result.errors, ...plan.errors] };
       } catch (error) {
