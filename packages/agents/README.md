@@ -139,6 +139,10 @@ const { output, errors } = await runScanAgent({ agent: "market", definition, loc
 - Modele kaynakların sadece kısa içeriği gider (taramada 400, derinde 260 karakter): Groq ücretsiz katmanı dakikada 8K token.
 - Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Kriter puanını LLM verir;
   toplamı kod hesaplar (`computeScore`, `score.ts`: `Σ ağırlık × (puan − 1) / 4 × 100`).
+- Adres güvenliği: kullanıcı adı/parola içeren, http(s) olmayan ya da hostname'i boş adres `Source`
+  şemasından geçmez (`isSafeSourceUrl`). Patent ve hibe ajanlarında Tavily'nin `includeDomains`'ine
+  ek olarak kod da hostname'i kontrol eder (`urlInDomains`): izinli alan adının kendisi ya da alt alanı
+  olmalı (`www.kosgeb.gov.tr` kabul, `kosgeb.gov.tr.evil.com` red). Atılan kaynak `errors`'a yazılır.
 - Kod kuralları (`scan/run.ts`, `scan/grounding.ts`): kaynaksız bulgu atılır; iddiadaki ya da
   `value`'daki sayı gösterdiği kaynakta geçmiyorsa bulgu atılır; kaynakta geçmeyen fiyat, tarih,
   patent numarası ve adres boş bırakılır. `deadline_verified` = tarih resmî kaynağın metninde geçiyor ve geçmemiş.
@@ -164,6 +168,15 @@ kod sonradan odaksız çalıştırır. Lead döngüsü hata verirse sonuç, tüm
   tablosundan gelir. Toplam puanı kod hesaplar.
 - **Detaylı rapor:** 4 derin ajan çıktısı ve ön rapordan `FullReport` üretir: yönetici özeti, bölümler
   ve `[sN]` kaynakçası. Rapor 3 parçada sırayla üretilir (`FULL_PARTS`) ve kaynak kontrolünden geçer.
+
+## Hibe ifadeleri (`deadline-wording.ts`)
+
+Ön rapor ve detaylı raporda son başvuru tarihi doğrulanmamış (`deadline_verified: false`) bir
+program "açık", "başvuruya açık", "open" gibi ifadelerle anılmaz. Kural prompt'tadır
+(`DEADLINE_PROMPT_RULE`), kod da kontrol eder: "açık" diyen cümle doğrulanmış bir programı
+anmıyorsa ve hiç doğrulanmış program yoksa ya da cümle doğrulanmamış bir programı anıyorsa,
+cümle "<program>: son başvuru tarihi doğrulanmadı." ile değiştirilir. Cümlenin kaynakları
+korunur ve düzeltilen cümle sayısı `errors`'a yazılır. Puan ve grounding değişmez.
 
 ## `checkPlausibility(input, deps)`: rakam makullük kontrolü
 

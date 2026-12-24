@@ -5,7 +5,9 @@ import {
   CriterionScoreSchema,
   FindingSchema,
   IdeaDefinitionSchema,
+  isSafeSourceUrl,
   SourceSchema,
+  urlInDomains,
 } from "./index.ts";
 
 // ---------- Geçerli örnekler ----------
@@ -376,4 +378,31 @@ test("rapor yolları: ön rapor alanları ve detaylı rapor cümleleri; yol hari
   assert.equal(units[0].sentence, full.sections[0].paragraphs[0][0]);
   assert.ok(units.some((u) => u.location === "roadmap.phases.0.risks.0"));
   assert.ok(!units.some((u) => u.location.includes("success_metrics")));
+});
+
+test("Source: kullanıcı adı/parola içeren ya da hostname'i boş adres reddedilir", () => {
+  for (const url of ["https://ukg@tubitak.gov.tr/destek", "https://kosgeb.gov.tr@evil.com/hibe", "https://a:b@example.com/", "https://:p@example.com/"]) {
+    assert.equal(isSafeSourceUrl(url), false, url);
+    assert.equal(SourceSchema.safeParse({ ...source, url }).success, false, url);
+  }
+  assert.equal(isSafeSourceUrl("ftp://example.com/x"), false);
+  assert.equal(isSafeSourceUrl("file:///etc/passwd"), false);
+  assert.equal(isSafeSourceUrl("https://www.kosgeb.gov.tr/destek"), true);
+});
+
+test("urlInDomains: alan adının kendisi ya da alt alanı kabul, benzer görünenler red", () => {
+  const domains = ["tubitak.gov.tr", "kosgeb.gov.tr"];
+  for (const url of ["https://www.kosgeb.gov.tr/site/tr/genel/destek", "https://kosgeb.gov.tr/", "https://TUBITAK.gov.tr/bigg", "https://www.kosgeb.gov.tr./x"]) {
+    assert.equal(urlInDomains(url, domains), true, url);
+  }
+  for (const url of [
+    "https://ukg@tubitak.gov.tr/destek",
+    "https://kosgeb.gov.tr@evil.com/hibe",
+    "https://kosgeb.gov.tr.evil.com/hibe",
+    "https://evilkosgeb.gov.tr/",
+    "https://evil.com/kosgeb.gov.tr",
+    "http://kosgeb.gov.tr:80@evil.com/",
+  ]) {
+    assert.equal(urlInDomains(url, domains), false, url);
+  }
 });

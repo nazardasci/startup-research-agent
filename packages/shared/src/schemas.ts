@@ -26,9 +26,37 @@ export const IdeaDefinitionSchema = z.object({
 
 // ---------- Kaynak ve bulgu ----------
 
+/**
+ * Kaynak adresi güvenli mi: http(s), kullanıcı adı / parola yok, hostname dolu.
+ * "https://kosgeb.gov.tr@evil.com" gibi adresler (görünen alan adı kullanıcı adı) reddedilir.
+ */
+export function isSafeSourceUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password && url.hostname.length > 0;
+}
+
+/**
+ * Adresin hostname'i izinli alan adlarından birinin kendisi ya da alt alanı mı
+ * (www.kosgeb.gov.tr kabul; kosgeb.gov.tr.evil.com, evilkosgeb.gov.tr reddedilir).
+ * Güvensiz adres (isSafeSourceUrl) her zaman reddedilir.
+ */
+export function urlInDomains(value: string, domains: readonly string[]): boolean {
+  if (!isSafeSourceUrl(value)) return false;
+  const host = new URL(value).hostname.toLowerCase().replace(/\.$/, "");
+  return domains.some((domain) => {
+    const d = domain.trim().toLowerCase().replace(/^\.+|\.+$/g, "");
+    return d.length > 0 && (host === d || host.endsWith(`.${d}`));
+  });
+}
+
 export const SourceSchema = z.object({
   id: text(),
-  url: z.url({ protocol: /^https?$/ }),
+  url: z.url({ protocol: /^https?$/ }).refine(isSafeSourceUrl, "Kullanıcı adı/parola içeren ya da hostname'i boş adres"),
   title: text(),
   accessed_at: z.iso.datetime({ offset: true }),
   snippet: z.string(),

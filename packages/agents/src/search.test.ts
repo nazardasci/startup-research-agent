@@ -107,3 +107,20 @@ test("hatalı girdiler reddedilir", async () => {
 test("TAVILY_API_KEY yoksa anahtarsız moda düşmez, hata verir", async () => {
   await assert.rejects(searchWeb("x", { maxResults: 1 }, { env: {} }), /TAVILY_API_KEY/);
 });
+
+test("kullanıcı adı/parola içeren adresler kaynak olmaz (ÖRNEK)", async () => {
+  const sources = await searchWeb(
+    "hibe",
+    { maxResults: 5 },
+    {
+      now,
+      search: async () =>
+        fakeResponse([
+          { url: "https://ukg@tubitak.gov.tr/destek" },
+          { url: "https://kosgeb.gov.tr@evil.com/hibe" },
+          { url: "https://www.kosgeb.gov.tr/destek" },
+        ]),
+    },
+  );
+  assert.deepEqual(sources.map((s) => [s.id, s.url]), [["s1", "https://www.kosgeb.gov.tr/destek"]]);
+});

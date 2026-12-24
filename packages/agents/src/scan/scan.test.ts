@@ -284,3 +284,41 @@ test("focus sadece modelin isteğine ipucu olarak girer; sorgular, kaynak kurall
   assert.deepEqual(focused.result.output?.findings, plain.result.output?.findings);
   assert.deepEqual(focused.result.output?.score, plain.result.output?.score);
 });
+
+// ---------- Alan adı kontrolü (patent, hibe) ----------
+
+test("hibe ajanı: izinli alan adı ya da alt alanı olmayan kaynaklar atılır ve errors'a not düşülür (ÖRNEK)", async () => {
+  const bad = [
+    source("https://ukg@tubitak.gov.tr/destek", "Kullanıcı adlı", "BiGG programı genç girişimcilere destek verir."),
+    source("https://kosgeb.gov.tr@evil.com/hibe", "Kullanıcı adı alan adı", "KOSGEB desteği."),
+    source("https://kosgeb.gov.tr.evil.com/hibe", "Benzer alan adı", "KOSGEB desteği."),
+  ];
+  const good = source("https://www.kosgeb.gov.tr/destek", "KOSGEB Girişimci Desteği", "Girişimcilik Destek Programı 375.000 TL destek verir. Bkz. https://kosgeb.gov.tr@evil.com/basvuru");
+  const fake = fakeSearch([[...bad, good], []]);
+  const model = mockModel({
+    findings: [{ claim: "Girişimcilik Destek Programı 375.000 TL destek verir", value: null, unit: null, source_ids: ["g1"] }],
+    rows: [{ program: "Girişimcilik Destek Programı", url: "https://kosgeb.gov.tr@evil.com/basvuru", amount: "375.000 TL", deadline: null, source_id: "g1" }],
+    score: { value: 3, rationale: "Uygun program var", source_ids: ["g1"] },
+    confidence: "medium",
+  });
+  const { output, errors } = await runScanAgent({ agent: "grants", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
+
+  assert.deepEqual(output?.sources.map((s) => s.url), ["https://www.kosgeb.gov.tr/destek"]);
+  assert.ok(errors.some((e) => /3 kaynak atıldı/.test(e)), errors.join(" | "));
+  // Kaynak metnindeki güvensiz adres satıra yazılamaz: kaynağın adresi kullanılır
+  assert.equal(output?.table?.[0].url, "https://www.kosgeb.gov.tr/destek");
+});
+
+test("alan adı kısıtı olmayan ajan (market): sadece güvensiz adres atılır", async () => {
+  const fake = fakeSearch([[source("https://user@example.com/a", "Güvensiz", "x"), ...marketSources[0]], marketSources[1]]);
+  const model = mockModel({
+    findings: [{ claim: "Türkiye'de 7 milyon üniversite öğrencisi var", value: 7000000, unit: "öğrenci", source_ids: ["m2"] }],
+    rows: [],
+    score: { value: 3, rationale: "örnek", source_ids: ["m2"] },
+    confidence: "medium",
+  });
+  const { output, errors } = await runScanAgent({ agent: "market", definition, locale: "tr" }, { model, search: fake.search, now: () => NOW });
+  assert.ok(output);
+  assert.ok(output.sources.every((s) => !s.url.includes("@")));
+  assert.ok(errors.some((e) => /1 kaynak atıldı/.test(e)));
+});
