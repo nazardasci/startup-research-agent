@@ -21,7 +21,8 @@ Kullanım:
 
 | Nerede | Ne yapılır |
 |---|---|
-| Tarama ajanları ve ana ajan | Kaynak listesinde her kaynağın sınıfı yazılır. Kural: aynı konuda A/B kaynaklı bir rakam varsa o kullanılır; C/D rakamı ikinci sırada verilir. |
+| Tarama ajanları ve ana ajan | Kaynak listesinde her kaynağın türü okunur adla yazılır ("official source", "research report", "news", "other source"). Kural: aynı konuda A/B kaynaklı bir rakam varsa o kullanılır; C/D rakamı ikinci sırada verilir. |
+| Rapor metni | Sınıf harfi ve iç terim ("kademe A", "tier B") **yazılmaz**; "resmî kaynak", "araştırma raporu", "haber", "diğer kaynak" (en: official source, research report, news, other source) denir. Prompt kuralı + kodla son düzeltme (`fixTierTerms`): tarama bulguları, tablo açıklamaları, model gerekçeleri, ön rapor ve detaylı rapor metinleri. Düzeltme yapıldıysa `errors`'a not düşülür. |
 | Web raporu ve PDF | Her kaynağın yanında küçük bir sınıf etiketi (Resmî / Araştırma / Haber / Diğer). |
 | Pazar üst sınırı | Pazar bulgularında A/B kaynak yoksa pazar puanı en fazla 3. |
 
@@ -41,9 +42,9 @@ Kullanım:
 | Kriter | Kural |
 |---|---|
 | Pazar | Pazar ajanının bulgularında A/B sınıfı kaynak yoksa puan en fazla 3. |
-| Rekabet | Rakip ajanı her rakip satırına `direct: true/false` yazar (aynı çözüm ve aynı hedef müşteri). n = `direct: true` satır sayısı. Bulgularda kaynakta geçen bir sağlayıcı sayısı varsa ("200+ şirket", "yaklaşık 20 firma") n = max(n, o sayı). Bulgunun sayısı kaynak metninde geçmelidir (mevcut grounding kuralı). |
+| Rekabet | Rakip ajanı her rakip satırına `direct: true/false` yazar (aynı çözüm ve aynı hedef müşteri). n = `direct: true` satır sayısı. Pazar ve rakip ajanları, hedef pazarda AYNI hizmeti veren sağlayıcıların sayısını veren bulguya ("200+ hizmet firması", "yaklaşık 20 firma") `provider_count: true` etiketi koyar. Hangi ajanın bulgusunda olursa olsun n = max(doğrudan rakip sayısı, provider_count). Etiket sadece bulguda sağlayıcı sayısı varsa kalır; sayı kaynak metninde geçmelidir (mevcut grounding kuralı). Etiketsiz bulgu sayılmaz. Gerekçe hangisinin kullanıldığını yazar (ör. "2 doğrudan rakip; pazar bulgusunda kaynakta 200 sağlayıcı geçiyor. Sağlayıcı sayısı kullanıldı → 1/5"). |
 | Farklılaşma | Doğrudan (`direct: true`) rakip bulunmadıysa puan en fazla 4. |
-| Patent riski | Patent ajanı her patente `relation: same / similar / loose` yazar (aynı çözümü kapsıyor / benzer çözüm / uzaktan ilgili). Raporda "bu hukuki bir serbest kullanım (FTO) analizi değildir" notu yer alır. |
+| Patent riski | Patent ajanı her patente `relation: same / similar / loose` ve tek cümlelik `relation_reason` yazar. **`same`** SADECE patent fikrin sunduğu çözümün kendisini kapsıyorsa (hizmetin yöntemi/iş modeli ya da ürünün ana işlevi). Hazır bir cihazı kullanan bir hizmet için cihazın donanım/tasarım patentleri en fazla **`similar`**; sadece aynı alandaki genel teknoloji **`loose`**. Belirsizse düşük ilişki seçilir. Prompt'ta 3 örnek var (ör. drone ilaçlama HİZMETİ için "Drone for agriculture" donanım patenti = `similar`). Kod: gerekçesi olmayan ya da gerekçesi kaynakta olmayan sayı içeren (boşaltılan) `same` satırı `similar` sayılır. Raporda "bu hukuki bir serbest kullanım (FTO) analizi değildir" notu yer alır. |
 | Fon | Hibe ajanı her programa `fit: direct / general / loose` yazar. Resmî kaynak başvuruların yıl boyu açık olduğunu söylüyorsa `rolling: true` olur; bu ifade kaynak metninde geçmelidir, yoksa kod `rolling`'i siler. **Güvenilir uygun program** = `fit` ≠ `loose` VE (`deadline_verified: true` VEYA `rolling: true`). |
 | Uygulanabilirlik | Fikir tanımında ekip ("Ekip ve kaynaklar") boşsa ya da "Belirtilmedi" ise puan en fazla 4. |
 
@@ -93,4 +94,6 @@ Toplu ön elemede web araması olmadığı için kod hesaplı kurallar (rakip sa
 npm run rescore-compare --workspace=@sra/worker -- --limit 10
 ```
 
-Son 10 tamamlanmış taramanın kayıtlı ajan çıktılarından kod hesaplı kriterleri (rekabet, patent riski, fon, pazar üst sınırı) yeni kurallarla hesaplar ve eski/yeni tabloyu yazdırır. Model çağırmaz, veritabanına yazmaz. Eski çıktılarda `direct` / `relation` / `fit` etiketleri yoksa "etiket yok" yazar.
+Son 10 tamamlanmış taramanın kayıtlı ajan çıktılarından kod hesaplı kriterleri (rekabet, patent riski, fon, pazar üst sınırı) yeni kurallarla hesaplar ve eski/yeni tabloyu yazdırır. Model çağırmaz, veritabanına yazmaz. Eski çıktılarda `direct` / `relation` / `fit` etiketleri yoksa "etiket yok", bulgularda `provider_count` yoksa "provider_count yok" yazar.
+
+"dayanak" sütunu: rekabette doğrudan rakip sayısı mı sağlayıcı sayısı mı kullanıldı (ve hangi ajanın bulgusu); patentte gerekçeli satır sayısı ve gerekçesiz olduğu için `similar` sayılan `same` satırları; pazarda üst sınır uygulandı mı.

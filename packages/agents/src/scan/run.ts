@@ -20,14 +20,17 @@ import { claimNumbersInText, numberInText, parseDeadline, textInText } from "./g
 import {
   applyCap,
   codeScore,
+  countInClaim,
+  fixTierTerms,
   GRANT_FITS,
   isCodeCriterion,
   parseEnum,
   parseFlag,
   PATENT_RELATIONS,
   rollingInText,
+  sourceKindOf,
   SOURCE_TIER_PROMPT_RULE,
-  tierOf,
+  TIER_FIX_MESSAGES,
 } from "../rubric.ts";
 import {
   agentQueries,
@@ -164,9 +167,15 @@ const MESSAGES = {
 // Groq çıktıyı şemaya göre kendisi doğruluyor; enum/min/max gibi kısıtlar
 // 400 hatasına yol açtığı için şema gevşek, kurallar kodda.
 
-const LABEL_FIELDS = new Set(["direct", "relation", "fit", "rolling"]);
+const LABEL_FIELDS = new Set(["direct", "relation", "relation_reason", "fit", "rolling"]);
 
-function modelSchema(rowFields: Record<string, string> | undefined, codeScored = false) {
+/** Bulgularına provider_count etiketi koyan ajanlar (rekabet sayımı, docs/scoring.md) */
+const PROVIDER_COUNT_AGENTS: readonly AgentName[] = ["market", "competitors"];
+
+export const PROVIDER_COUNT_RULE =
+  '- provider_count: "true" ONLY if the finding states how many providers or companies offer the SAME service or product to the idea\'s target market (e.g. "200+ service companies", "about 20 firms"), with that number written in the cited source. Otherwise "false". Do not use it for customers, users, investors or other markets.';
+
+function modelSchema(rowFields: Record<string, string> | undefined, codeScored = false, providerLabel = false) {
   const rowShape: Record<string, z.ZodNullable<z.ZodString> | z.ZodOptional<z.ZodNullable<z.ZodString>>> = {};
   // Puan etiketleri (direct, relation, fit, rolling) isteğe bağlı: model yazmazsa çağrı düşmez,
   // kod etiketsiz satırı ihtiyatlı sayar (rubric.ts)
@@ -180,6 +189,7 @@ function modelSchema(rowFields: Record<string, string> | undefined, codeScored =
         value: z.number().nullable(),
         unit: z.string().nullable(),
         source_ids: z.array(z.string()),
+        ...(providerLabel ? { provider_count: z.union([z.boolean(), z.string()]).nullable().optional() } : {}),
       }),
     ),
     rows: z.array(z.object({ ...rowShape, source_id: z.string() })),
@@ -195,7 +205,7 @@ function modelSchema(rowFields: Record<string, string> | undefined, codeScored =
 }
 
 export type ScanModelOutput = {
-  findings: { claim: string; value: number | null; unit: string | null; source_ids: string[] }[];
+  findings: { claim: string; value: number | null; unit: string | null; source_ids: string[]; provider_count?: boolean | string | null }[];
   rows: ({ source_id: string } & Record<string, string | null>)[];
   /** Kod hesaplı kriterlerde (rekabet, patent, fon) yok; verilse de yok sayılır */
   score?: { value: number; rationale: string; source_ids: string[] };
@@ -230,6 +240,7 @@ function systemPrompt(spec: AgentSpec, locale: DefineLocale, mode: AgentModeName
       ? `- Do not return a score: code computes the "${spec.criterion}" score from your table (${spec.scoreGuide}). Fill the table labels carefully.`
       : `- score: rate the "${spec.criterion}" criterion with an integer from 1 to 5 (${spec.scoreGuide}), explain it in rationale and cite the sources it is based on.`,
     SOURCE_TIER_PROMPT_RULE,
+    ...(PROVIDER_COUNT_AGENTS.includes(spec.agent) ? [PROVIDER_COUNT_RULE] : []),
     '- confidence: "high", "medium" or "low": how well the sources support the findings.',
     `- rows: ${rows}.`,
     languageInstruction(locale),
@@ -268,7 +279,7 @@ function userPrompt(
     .map(([key, label]) => `${label}: ${oneLine(definition[key] as string, 300)}`)
     .join("\n");
   const list = sources
-    .map((s) => `[${s.id}] (tier ${tierOf(s.url)}) ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
+    .map((s) => `[${s.id}] (${sourceKindOf(s.url)}) ${oneLine(s.title, 150)}\n${s.url}\n${oneLine(s.snippet, chars)}`)
     .join("\n\n");
   const prior = previous.length
     ? `\n\n<previous_findings>\n${previous.map((f) => `- ${oneLine(f.claim, 200)} [${f.source_ids.join(", ")}]`).join("\n")}\n</previous_findings>`
@@ -316,6 +327,13 @@ export type InterpretContext = {
 /** Modelin çıktısını kod kurallarıyla AgentOutput'a çevirir (testte ayrıca denenir). */
 export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretContext): ScanAgentResult {
   const msg = MESSAGES[ctx.locale];
+  // Rapor metninde iç terim ("tier A", "A kademesi") yazılmaz: okunur adla değiştirilir
+  let tierFixed = 0;
+  const plain = (text: string) => {
+    const fixed = fixTierTerms(text, ctx.locale);
+    if (fixed.changed) tierFixed++;
+    return fixed.text;
+  };
   const mode = ctx.mode ?? "scan";
   const rowFields = agentTask(ctx.agent, mode).rowFields;
   const errors = [...(ctx.errors ?? [])];
@@ -342,10 +360,15 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       continue;
     }
     const unit = clean(f.unit);
+    // Sağlayıcı sayısı etiketi: ajan işaretlemeli VE bulguda "200+ firma" gibi bir sayı olmalı
+    // (sayı yukarıda kaynak metninde doğrulandı)
+    const providerCount =
+      PROVIDER_COUNT_AGENTS.includes(ctx.agent) && parseFlag(f.provider_count) === true && countInClaim(claim) > 0;
     findings.push({
-      claim,
+      claim: plain(claim),
       source_ids: ids,
       ...(f.value !== null ? { value: f.value, ...(unit ? { unit } : {}) } : {}),
+      ...(providerCount ? { provider_count: true } : {}),
     });
   }
   if (noSource) errors.push(msg.droppedNoSource(noSource));
@@ -404,10 +427,16 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
     }
     if (ctx.agent === "competitors" && "direct" in row) row.direct = parseFlag(row.direct);
     if (ctx.agent === "patents" && "relation" in row) row.relation = parseEnum(row.relation, PATENT_RELATIONS);
+    // Gerekçe: kaynakta olmayan sayı içeriyorsa boşaltılır (gerekçesiz "same" kodda "similar" sayılır)
+    if (ctx.agent === "patents") keep("relation_reason", (reason) => claimNumbersInText(reason, text));
+    for (const field of ["product", "difference", "relevance", "pricing_model", "relation_reason"]) {
+      if (typeof row[field] === "string") row[field] = plain(row[field] as string);
+    }
     row.source_id = source.id;
     table.push(row);
   }
   if (badRows) errors.push(msg.droppedRows(badRows));
+  const tierNote = () => (tierFixed ? [TIER_FIX_MESSAGES[ctx.locale](tierFixed)] : []);
   if (cleared) errors.push(msg.clearedValues(cleared));
 
   // Puan (docs/scoring.md): rekabet, patent ve fonu KOD hesaplar (tablo etiketlerinden);
@@ -420,10 +449,10 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
       errors.push(msg.noFindings);
       degraded = true;
     }
-    return finishOutput(ctx, { findings, table, errors, degraded, mode, output, score: computed });
+    return finishOutput(ctx, { findings, table, errors: [...errors, ...tierNote()], degraded, mode, output, score: computed });
   }
   const modelScore = output.score ?? { value: Number.NaN, rationale: "", source_ids: [] };
-  const rationale = modelScore.rationale.trim();
+  const rationale = plain(modelScore.rationale.trim());
   let scoreIds = validIds(modelScore.source_ids);
   if (scoreIds.length === 0) {
     scoreIds = [...new Set(findings.flatMap((f) => f.source_ids))].slice(0, 3);
@@ -454,7 +483,7 @@ export function interpretScanOutput(output: ScanModelOutput, ctx: InterpretConte
   return finishOutput(ctx, {
     findings,
     table,
-    errors,
+    errors: [...errors, ...tierNote()],
     degraded,
     mode,
     output,
@@ -611,7 +640,7 @@ export async function runScanAgent(input: ScanAgentInput, deps: ScanAgentDeps = 
   // Çıktı ağırlıkla başka dildeyse aynı modelden bir kez yeniden yazması istenir
   const { output, rewritten } = await generateObjectInLanguage<ScanModelOutput>({
     model: deps.model ?? getModel("fast"),
-    schema: modelSchema(agentTask(spec.agent, mode).rowFields, isCodeCriterion(spec.criterion)),
+    schema: modelSchema(agentTask(spec.agent, mode).rowFields, isCodeCriterion(spec.criterion), PROVIDER_COUNT_AGENTS.includes(spec.agent)),
     instructions: systemPrompt(spec, input.locale, mode, focus),
     prompt: userPrompt(input.definition, sources, input.locale, mode, previous, focus),
     locale: input.locale,

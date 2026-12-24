@@ -185,7 +185,35 @@ test("runPreliminaryAgent modeli çağırır ve çıktıyı yorumlar", async () 
   assert.match(prompt, /Örnek Rakip A/);
   // Kod hesaplı kriterler modelden istenmez; kaynak sınıfları prompt'ta
   assert.match(prompt, /competition, patent_risk and funding are computed by code/);
-  assert.match(prompt, /\(tier D\)/);
+  // Kaynak türü okunur adla verilir; sınıf harfi ve "tier" prompt'ta yok
+  assert.match(prompt, /\(other source\)/);
+  assert.doesNotMatch(prompt, /\(tier [A-D]\)/);
   assert.match(prompt, /English/);
   await assert.rejects(runPreliminaryAgent(input({ outputs: [] }), { model }), /ajan çıktısı yok/);
+});
+
+test("rekabet: pazar ajanının provider_count bulgusundaki '200+ firma' -> rekabet 1; gerekçe bunu söyler (ÖRNEK)", () => {
+  const market = agentOutput("market", {
+    findings: [{ claim: "Türkiye'de 200+ firma ikinci el kitap satıyor", value: 200, source_ids: ["m1"], provider_count: true }],
+  });
+  const outputs = [market, ...input().outputs.filter((o) => o.agent !== "market")];
+  const { report } = interpretPreliminaryOutput(modelOutput(), input({ outputs }));
+  const competition = report.scores.find((s) => s.criterion === "competition")!;
+  assert.equal(competition.value, 1);
+  assert.match(competition.rationale, /pazar bulgusunda kaynakta 200 sağlayıcı geçiyor/);
+  assert.ok(competition.source_ids.includes("m1"));
+  assert.ok(!report.flags.includes("competitors_unverified"));
+});
+
+test("rapor metninde iç terim yazılmaz: 'tier A' okunur adla değişir, not düşülür", () => {
+  const { report, errors } = interpretPreliminaryOutput(
+    modelOutput({
+      summary: "Pazar 12,5 milyar USD (tier A kaynak). Rakipler güçlü.",
+      recommendation_rationale: "Tier C haberlerine dayanan büyüme verisi doğrulanmalı.",
+    }),
+    input(),
+  );
+  assert.equal(report.summary, "Pazar 12,5 milyar USD (resmî kaynak). Rakipler güçlü.");
+  assert.equal(report.recommendation_rationale, "Haberlerine dayanan büyüme verisi doğrulanmalı.");
+  assert.ok(errors.some((e) => /iç kaynak sınıfı terimi/.test(e)));
 });

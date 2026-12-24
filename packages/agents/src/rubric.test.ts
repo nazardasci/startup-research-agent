@@ -9,6 +9,9 @@ import {
   fundingScore,
   marketHasStrongSource,
   patentRiskScore,
+  countInClaim,
+  fixTierTerms,
+  patentRelationOf,
   providerCount,
   RUBRIC,
   rubricGuide,
@@ -48,7 +51,7 @@ test("rekabet: gerekçeyi kod yazar; kaynaklar doğrudan rakip satırlarının",
   const rows = [...competitors(7), { name: "Örnek Dolaylı", direct: false, source_id: "x1" }];
   const score = competitionScore(out(rows), "tr");
   assert.equal(score.value, 2);
-  assert.equal(score.rationale, "7 doğrudan rakip bulundu → 2/5.");
+  assert.equal(score.rationale, "7 doğrudan rakip bulundu; doğrudan rakip sayısı kullanıldı → 2/5.");
   assert.deepEqual(score.source_ids, ["c1", "c2", "c3", "c4", "c5"]);
   assert.ok(!score.source_ids.includes("x1"));
   assert.equal(score.labeled, true);
@@ -65,17 +68,47 @@ test("rekabet: dolaylı rakipler ve etiketsiz satırlar sayılmaz; 0 -> 4 ve do�
   assert.equal(competitionScore(out(competitors(3, "true")), "tr").value, 3);
 });
 
-test("rekabet: bulgudaki sağlayıcı sayısı (grounded) doğrudan sayıyı geçerse o kullanılır", () => {
-  const findings = [{ claim: "Türkiye'de 200+ şirket bu alanda hizmet veriyor", value: 200, unit: "şirket", source_ids: ["m1"] }];
+test("rekabet: provider_count etiketli bulgudaki sağlayıcı sayısı doğrudan sayıyı geçerse o kullanılır", () => {
+  const findings = [{ claim: "Türkiye'de 200+ şirket bu alanda hizmet veriyor", value: 200, unit: "şirket", source_ids: ["m1"], provider_count: true as const }];
   const score = competitionScore(out(competitors(2), findings), "tr");
   assert.equal(score.value, 1);
   assert.equal(score.detail.n, 200);
   assert.deepEqual(score.source_ids, ["c1", "c2", "m1"]);
-  assert.match(score.rationale, /200 sağlayıcı/);
+  assert.equal(score.rationale, "2 doğrudan rakip; rakip bulgusunda kaynakta 200 sağlayıcı geçiyor. Sağlayıcı sayısı kullanıldı → 1/5.");
+  // Etiketsiz bulgu sayılmaz (ör. müşteri ya da başka pazar)
+  const unlabeled = competitionScore(out(competitors(2), [{ ...findings[0], provider_count: undefined }]), "tr");
+  assert.equal(unlabeled.value, 4);
+  assert.equal(unlabeled.detail.providers, 0);
 });
 
-test("providerCount: sayı + sağlayıcı sözcüğü; yıl, yüzde ve alakasız sayılar sayılmaz", () => {
-  const f = (claim: string) => providerCount([{ claim, source_ids: ["s1"] }]).count;
+test("rekabet: pazar ajanının bulgusundaki '200+ firma' da sayılır -> 1; gerekçe pazar bulgusunu söyler", () => {
+  const market: AgentOutput = {
+    agent: "market",
+    mode: "scan",
+    status: "ok",
+    errors: [],
+    findings: [{ claim: "Türkiye'de 200+ firma drone ilaçlama hizmeti veriyor", value: 200, source_ids: ["m1"], provider_count: true }],
+    sources: [src("m1", "https://www.tarimorman.gov.tr/x")],
+    score: { criterion: "market", value: 4, rationale: "örnek", source_ids: ["m1"] },
+    confidence: "medium",
+    cost_usd: 0,
+  };
+  const score = codeScore("competition", out(competitors(3)), "tr", [market]);
+  assert.equal(score.value, 1);
+  assert.equal(score.detail.provider_from_market, 1);
+  assert.match(score.rationale, /pazar bulgusunda kaynakta 200 sağlayıcı geçiyor\. Sağlayıcı sayısı kullanıldı/);
+  assert.ok(score.source_ids.includes("m1"), "pazar bulgusunun kaynağı");
+  // Diğer ajan verilmezse sadece doğrudan rakipler
+  assert.equal(codeScore("competition", out(competitors(3)), "tr").value, 3);
+  assert.match(codeScore("competition", out(competitors(3)), "en", [market]).rationale, /a market finding's source mentions 200 providers/);
+});
+
+test("countInClaim / providerCount: sayı + sağlayıcı sözcüğü; yıl, yüzde ve alakasız sayılar sayılmaz", () => {
+  const f = (claim: string) => providerCount([{ claim, source_ids: ["s1"], provider_count: true }]).count;
+  assert.equal(countInClaim("200+ hizmet firması"), 200);
+  assert.equal(countInClaim("20 yerel yazılım şirketi"), 20);
+  assert.equal(countInClaim("Örnek 2025 yılında hizmet verdi"), 0);
+  assert.equal(countInClaim("yaklaşık 20 firma"), 20);
   assert.equal(f("yaklaşık 20 firma"), 20);
   assert.equal(f("200'den fazla şirket"), 200);
   assert.equal(f("1.200 aktif girişim"), 1200);
@@ -88,7 +121,12 @@ test("providerCount: sayı + sağlayıcı sözcüğü; yıl, yüzde ve alakasız
 // ---------- Patent riski ----------
 
 const patents = (...relations: (string | undefined)[]): TableRow[] =>
-  relations.map((relation, i) => ({ title: `Örnek patent ${i + 1}`, relation: relation ?? null, source_id: `p${i + 1}` }));
+  relations.map((relation, i) => ({
+    title: `Örnek patent ${i + 1}`,
+    relation: relation ?? null,
+    relation_reason: relation ? "Örnek gerekçe." : null,
+    source_id: `p${i + 1}`,
+  }));
 
 test("patent riski: same≥2 -> 1, same=1 -> 2, similar -> 3, sadece loose -> 4, yok -> 5", () => {
   const cases: [TableRow[], number][] = [
@@ -215,4 +253,33 @@ test("ölçüt metni tek yerde: 5 seviye; rekabette 5 kullanılmaz; ön eleme ay
   assert.doesNotMatch(rubricGuide("competition"), /not used/);
   const prompt = prescreenSystemPrompt("tr");
   for (const c of SCORE_CRITERIA) assert.ok(prompt.includes(rubricGuide(c)), c);
+});
+
+test("patent: gerekçesiz 'same' 'similar' sayılır (emin değilse düşük ilişki); gerekçeli same sayılır", () => {
+  assert.equal(patentRelationOf({ relation: "same", relation_reason: "Hizmetin rezervasyon yöntemini kapsıyor." }), "same");
+  assert.equal(patentRelationOf({ relation: "same", relation_reason: null }), "similar");
+  assert.equal(patentRelationOf({ relation: "same", relation_reason: "  " }), "similar");
+  assert.equal(patentRelationOf({ relation: "loose" }), "loose");
+  const score = patentRiskScore(out([{ title: "Örnek", relation: "same", source_id: "p1" }, ...patents("same").map((r) => ({ ...r, source_id: "p2" }))]), "tr");
+  assert.equal(score.value, 2, "1 gerekçeli same + 1 gerekçesiz (similar)");
+  assert.equal(score.detail.same_without_reason, 1);
+  assert.equal(score.detail.with_reason, 1);
+});
+
+test("fixTierTerms: iç terim okunur adla; sıradan ifadeler değişmez (tr, en)", () => {
+  const tr = (t: string) => fixTierTerms(t, "tr").text;
+  const en = (t: string) => fixTierTerms(t, "en").text;
+  assert.equal(tr("Pazar verisi tier A kaynaklardan geliyor."), "Pazar verisi resmî kaynaklardan geliyor.");
+  assert.equal(tr("A/B kademesindeki kaynaklar büyüme diyor."), "Resmî ve araştırma kaynaklar büyüme diyor.");
+  assert.equal(tr("Bu bilgi (tier C) bir habere dayanıyor."), "Bu bilgi (haber) bir habere dayanıyor.");
+  assert.equal(tr("Kaynak kademe D."), "Kaynak diğer kaynak.");
+  assert.equal(tr("Bu veri tier C haberlerinden geliyor."), "Bu veri haberlerinden geliyor.");
+  assert.equal(en("Tier B reports agree."), "Reports agree.");
+  assert.equal(en("Statista (tier B) puts it higher."), "Statista (research report) puts it higher.");
+  assert.equal(en("Tier-A sources and tier D sources differ."), "Official sources and other sources differ.");
+  assert.equal(en("An A-tier source confirms it."), "An official source confirms it.");
+  for (const text of ["This is a tier of the market.", "A tier system exists.", "A tier-1 supplier.", "Kademe kademe büyüme.", "B2B pazar kademeli büyüyor.", "Plan A ve B hazır."]) {
+    assert.deepEqual(fixTierTerms(text, "en"), { text, changed: false }, text);
+  }
+  assert.equal(fixTierTerms("Datos de tier A.", "es").text, "Datos de fuente oficial.");
 });

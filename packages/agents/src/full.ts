@@ -24,7 +24,17 @@ import { generateObjectInLanguage, languageInstruction } from "./language.ts";
 import { getModel, type AgentModel } from "./models.ts";
 import { agentBlock, definitionText, groundingCorpus } from "./preliminary.ts";
 import { claimNumbersInText, normalizeText } from "./scan/grounding.ts";
-import { applyCap, codeScore, isCodeCriterion, MODEL_CRITERIA, rubricGuide, RUBRIC_MESSAGES, SOURCE_TIER_PROMPT_RULE } from "./rubric.ts";
+import {
+  applyCap,
+  codeScore,
+  fixTierTerms,
+  isCodeCriterion,
+  MODEL_CRITERIA,
+  rubricGuide,
+  RUBRIC_MESSAGES,
+  SOURCE_TIER_PROMPT_RULE,
+  TIER_FIX_MESSAGES,
+} from "./rubric.ts";
 import { computeScore, currentScoring, SCORE_CRITERIA, type ScoreResult } from "./score.ts";
 import { checkSentence, parseCitations, splitSentences, summarizeSourceCheck } from "./sourceCheck.ts";
 
@@ -317,11 +327,14 @@ export function interpretFullOutput(
   let dropped = 0;
   const grants = grantDeadlines(outputs);
   let deadlineFixed = 0;
-  /** Doğrulanmamış son başvuru tarihi: "açık" diyen cümle düzeltilir */
+  let tierFixed = 0;
+  /** Doğrulanmamış son başvuru tarihi: "açık" diyen cümle düzeltilir; iç terim ("tier A") okunur adla */
   const fixWording = (text: string) => {
     const fixed = fixDeadlineSentence(text, grants, input.locale);
     if (fixed) deadlineFixed++;
-    return fixed ?? text;
+    const plain = fixTierTerms(fixed ?? text, input.locale);
+    if (plain.changed) tierFixed++;
+    return plain.text;
   };
 
   /** Paragrafı cümlelere böler: bulgularda olmayan sayı içeren cümle atılır, kalanlar kaynak kontrolünden geçer */
@@ -354,7 +367,8 @@ export function interpretFullOutput(
     if (isCodeCriterion(criterion)) {
       const agentOutput = outputs.find((o) => o.agent === AGENT_FOR_CRITERION[criterion]);
       if (agentOutput) {
-        const computed = codeScore(criterion, agentOutput, input.locale);
+        const others = outputs.filter((o) => o.agent !== agentOutput.agent);
+        const computed = codeScore(criterion, agentOutput, input.locale, others);
         if (computed.unverified) errors.push(RUBRIC_MESSAGES[input.locale].competitorsUnverified);
         scores.push({ criterion, value: computed.value, rationale: computed.rationale, source_ids: computed.source_ids });
         continue;
@@ -406,6 +420,7 @@ export function interpretFullOutput(
   const sourceCheck = summarizeSourceCheck(sections.flatMap((s) => s.paragraphs.flat()));
   if (dropped) errors.push(msg.droppedSentences(dropped));
   if (deadlineFixed) errors.push(DEADLINE_FIX_MESSAGES[input.locale](deadlineFixed));
+  if (tierFixed) errors.push(TIER_FIX_MESSAGES[input.locale](tierFixed));
   if (sourceCheck.flagged) errors.push(msg.flagged(sourceCheck.flagged));
 
   const report = FullReportSchema.parse({

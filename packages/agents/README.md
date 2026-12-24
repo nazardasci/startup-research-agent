@@ -148,8 +148,12 @@ const { output, errors } = await runScanAgent({ agent: "market", definition, loc
     same/similar/loose; `fit` direct/general/loose + `deadline_verified` ya da `rolling`). Bu ajanlarda model
     puan döndürmez; ana ajan da bu kriterleri puanlamaz. Etiketsiz patent satırı "similar", etiketsiz program
     "general" sayılır. `rolling` sadece kaynak metninde yıl boyu açık ifadesi varsa kabul edilir.
+    Patent satırı `relation_reason` (tek cümle) taşır; `same` sadece fikrin sunduğu çözümün kendisi,
+    gerekçesiz `same` "similar" sayılır. Rekabette pazar ve rakip ajanlarının `provider_count` etiketli
+    bulgularındaki sağlayıcı sayısı da sayılır: n = max(doğrudan rakip, sağlayıcı sayısı).
   - Kaynak sınıfı (`sourceTier`, `@sra/shared`): A resmî, B araştırma/sektör raporu, C haber, D diğer. Modele
-    kaynaklar `(tier X)` ile verilir; aynı konuda A/B sayısı varsa önce o kullanılır.
+    kaynaklar okunur türüyle (`(official source)`, `(news)` …) verilir; aynı konuda A/B sayısı varsa önce o
+    kullanılır. Rapor metninde sınıf harfi ya da "tier/kademe" yazılmaz: prompt kuralı + `fixTierTerms`.
   - Toplamı kod hesaplar (`computeScore`, `score.ts`: `Σ ağırlık × (puan − 1) / 4 × 100`). Ağırlıklar
     `SCORE_WEIGHTS` (sürüm 2); raporlar `scoring: {version, weights}` kaydeder; `reportWeights(report)` kaydı
     olmayan eski rapora `LEGACY_SCORE_WEIGHTS` (sürüm 1) döner.

@@ -1,6 +1,7 @@
 import {
   isStrongTier,
   sourceTier,
+  type AgentName,
   type AgentOutput,
   type Criterion,
   type CriterionScore,
@@ -33,9 +34,9 @@ export const RUBRIC: Record<Criterion, { by: "model" | "code" | "model_capped"; 
   market: {
     by: "model_capped",
     levels: [
-      "tier A/B sources give the target market's size, annual growth above 10% and evidence of demand from the target customer",
-      "tier A/B sources show a growing market (5-10% a year), or the demand evidence is indirect",
-      "the numbers come only from tier C/D sources, or the market is flat",
+      "official sources or research reports give the target market's size, annual growth above 10% and evidence of demand from the target customer",
+      "official sources or research reports show a growing market (5-10% a year), or the demand evidence is indirect",
+      "the numbers come only from news or other sources, or the market is flat",
       "only global or indirect data, nothing for Türkiye / the target region",
       "a shrinking market or no evidence of demand",
     ],
@@ -180,19 +181,35 @@ const COUNT_PATTERN = new RegExp(
   "(?<![\\p{L}\\p{N}.,%])(\\d{1,3}(?:[.,]\\d{3})+|\\d+)\\s*\\+?\\s*" +
     // "200'den fazla", "20 farklı", "over 30 active": sayı ile sözcük arasında sadece bu ara sözcükler
     "(?:['’](?:den|dan|ten|tan)\\s+(?:fazla|aşkın)\\s+)?" +
-    "(?:(?:farklı|yerli|yabancı|aktif|kayıtlı|büyük|yerel|küresel|global|different|local|active|major|registered|activas?|активных)\\s+)?" +
+    // "200+ hizmet firması", "20 yerel yazılım şirketi": en fazla iki ara sözcük, sadece bu listeden
+    "(?:(?:farklı|yerli|yabancı|aktif|kayıtlı|büyük|yerel|küresel|global|hizmet|servis|yazılım|teknoloji|different|local|active|major|registered|service|software|technology|activas?|активных)\\s+){0,2}" +
     `(?:${COUNT_WORDS})(?!\\p{L})`,
   "giu",
 );
 
-/** Bulgulardaki en büyük sağlayıcı sayısı ("200+ şirket", "yaklaşık 20 firma"); bulgular zaten grounding'den geçti */
-export function providerCount(findings: AgentOutput["findings"]): { count: number; source_ids: string[] } {
-  let best = { count: 0, source_ids: [] as string[] };
+/** Bulgu metnindeki en büyük sağlayıcı sayısı ("200+ şirket", "yaklaşık 20 firma"); yoksa 0 */
+export function countInClaim(claim: string): number {
+  let best = 0;
+  for (const match of claim.matchAll(COUNT_PATTERN)) {
+    const n = Number(match[1].replace(/[.,](?=\d{3}(?!\d))/g, ""));
+    if (Number.isFinite(n) && n > best) best = n;
+  }
+  return best;
+}
+
+export type ProviderFinding = AgentOutput["findings"][number] & { agent?: AgentName };
+
+/**
+ * provider_count etiketli bulgulardaki en büyük sağlayıcı sayısı. Etiketi ajan koyar (bulgu hedef
+ * pazarda aynı hizmeti verenleri sayıyor); sayı grounding'den geçmiştir (kaynak metninde var).
+ * Etiketsiz bulgu sayılmaz.
+ */
+export function providerCount(findings: readonly ProviderFinding[]): { count: number; source_ids: string[]; agent: AgentName | null } {
+  let best = { count: 0, source_ids: [] as string[], agent: null as AgentName | null };
   for (const finding of findings) {
-    for (const match of finding.claim.matchAll(COUNT_PATTERN)) {
-      const n = Number(match[1].replace(/[.,](?=\d{3}(?!\d))/g, ""));
-      if (Number.isFinite(n) && n > best.count) best = { count: n, source_ids: finding.source_ids };
-    }
+    if (finding.provider_count !== true) continue;
+    const n = countInClaim(finding.claim);
+    if (n > best.count) best = { count: n, source_ids: finding.source_ids, agent: finding.agent ?? null };
   }
   return best;
 }
@@ -204,22 +221,30 @@ export function competitionValue(n: number): number {
   return 1;
 }
 
-export function competitionScore(output: ScoredOutput, locale: ReportLanguage): CodeScore {
+/** Diğer ajanların çıktısı (rekabette pazar ajanının provider_count bulguları) */
+export type OtherOutput = Pick<AgentOutput, "agent" | "findings" | "sources">;
+
+export function competitionScore(output: ScoredOutput, locale: ReportLanguage, others: readonly OtherOutput[] = []): CodeScore {
   const rows = output.table ?? [];
   const direct = rows.filter((r) => parseFlag(r.direct) === true);
   const labeled = rows.some((r) => parseFlag(r.direct) !== null);
-  const providers = providerCount(output.findings);
+  // Sağlayıcı sayısı hangi ajanın bulgusunda olursa olsun (rakip ya da pazar)
+  const providers = providerCount([
+    ...output.findings.map((f) => ({ ...f, agent: "competitors" as const })),
+    ...others.flatMap((o) => o.findings.map((f) => ({ ...f, agent: o.agent }))),
+  ]);
   const n = Math.max(direct.length, providers.count);
   const value = competitionValue(n);
   const fromProviders = providers.count > direct.length;
+  const pool: ScoredOutput = { ...output, sources: [...output.sources, ...others.flatMap((o) => o.sources)] };
   return {
     criterion: "competition",
     value,
-    rationale: TEXT[locale].competition(n, value, fromProviders ? providers.count : null),
-    source_ids: sourcesFor(direct, fromProviders ? providers.source_ids : [], output),
+    rationale: TEXT[locale].competition({ n, value, direct: direct.length, providers: providers.count, agent: providers.agent, fromProviders }),
+    source_ids: sourcesFor(direct, fromProviders ? providers.source_ids : [], fromProviders ? pool : output),
     labeled,
     unverified: n === 0,
-    detail: { direct: direct.length, providers: providers.count, n },
+    detail: { direct: direct.length, providers: providers.count, n, provider_from_market: providers.agent === "market" ? 1 : 0 },
   };
 }
 
@@ -231,12 +256,24 @@ export function patentRiskValue(counts: Record<PatentRelation, number>): number 
   return 5;
 }
 
-/** Etiketi olmayan patent satırı "similar" sayılır (ilgili patent tablosunda: ihtiyatlı) */
+/** Satırın ilişki gerekçesi (relation_reason) var mı */
+const hasReason = (r: TableRow) => typeof r.relation_reason === "string" && r.relation_reason.trim().length > 0;
+
+/**
+ * Satırın sayılan ilişkisi. Etiketsiz satır "similar" (ilgili patent tablosunda: ihtiyatlı).
+ * Gerekçesiz "same" de "similar" sayılır: emin olunmayan durumda düşük ilişki (docs/scoring.md).
+ */
+export function patentRelationOf(r: TableRow): PatentRelation {
+  const relation = parseEnum(r.relation, PATENT_RELATIONS) ?? "similar";
+  return relation === "same" && !hasReason(r) ? "similar" : relation;
+}
+
 export function patentRiskScore(output: ScoredOutput, locale: ReportLanguage): CodeScore {
   const rows = output.table ?? [];
-  const relationOf = (r: TableRow): PatentRelation => parseEnum(r.relation, PATENT_RELATIONS) ?? "similar";
+  const relationOf = patentRelationOf;
   const counts: Record<PatentRelation, number> = { same: 0, similar: 0, loose: 0 };
   for (const r of rows) counts[relationOf(r)]++;
+  const sameWithoutReason = rows.filter((r) => parseEnum(r.relation, PATENT_RELATIONS) === "same" && !hasReason(r)).length;
   const value = patentRiskValue(counts);
   const decisive = value <= 2 ? "same" : value === 3 ? "similar" : value === 4 ? "loose" : null;
   return {
@@ -245,7 +282,7 @@ export function patentRiskScore(output: ScoredOutput, locale: ReportLanguage): C
     rationale: TEXT[locale].patent(counts, value),
     source_ids: sourcesFor(decisive ? rows.filter((r) => relationOf(r) === decisive) : [], [], output),
     labeled: rows.some((r) => parseEnum(r.relation, PATENT_RELATIONS) !== null),
-    detail: { ...counts },
+    detail: { ...counts, same_without_reason: sameWithoutReason, with_reason: rows.filter(hasReason).length },
   };
 }
 
@@ -278,9 +315,14 @@ export function fundingScore(output: ScoredOutput, locale: ReportLanguage): Code
   };
 }
 
-/** Kod hesaplı kriterin puanı (ajan çıktısından) */
-export function codeScore(criterion: CodeCriterion, output: ScoredOutput, locale: ReportLanguage): CodeScore {
-  if (criterion === "competition") return competitionScore(output, locale);
+/** Kod hesaplı kriterin puanı (ajan çıktısından; rekabette diğer ajanların sağlayıcı sayısı da) */
+export function codeScore(
+  criterion: CodeCriterion,
+  output: ScoredOutput,
+  locale: ReportLanguage,
+  others: readonly OtherOutput[] = [],
+): CodeScore {
+  if (criterion === "competition") return competitionScore(output, locale, others);
   if (criterion === "patent_risk") return patentRiskScore(output, locale);
   return fundingScore(output, locale);
 }
@@ -341,8 +383,10 @@ export function applyCap<T extends Pick<CriterionScore, "criterion" | "value" | 
 
 // ---------- Kodun yazdığı gerekçeler ----------
 
+type CompetitionText = { n: number; value: number; direct: number; providers: number; agent: AgentName | null; fromProviders: boolean };
+
 type Texts = {
-  competition: (n: number, value: number, providers: number | null) => string;
+  competition: (c: CompetitionText) => string;
   patent: (c: Record<PatentRelation, number>, value: number) => string;
   funding: (c: { reliable: number; fitting: number; loose: number }, value: number) => string;
   cap: (max: number, reason: CapReason) => string;
@@ -352,12 +396,12 @@ type Texts = {
 
 const TEXT: Record<ReportLanguage, Texts> = {
   tr: {
-    competition: (n, v, p) =>
+    competition: ({ n, value: v, direct, providers, agent, fromProviders }) =>
       n === 0
         ? `Doğrudan rakip bulunamadı → ${v}/5 (rakip bulunamadı, doğrulanmalı).`
-        : p !== null
-          ? `Kaynakta ${p} sağlayıcı geçiyor → ${v}/5.`
-          : `${n} doğrudan rakip bulundu → ${v}/5.`,
+        : fromProviders
+          ? `${direct} doğrudan rakip; ${agent === "market" ? "pazar" : "rakip"} bulgusunda kaynakta ${providers} sağlayıcı geçiyor. Sağlayıcı sayısı kullanıldı → ${v}/5.`
+          : `${n} doğrudan rakip bulundu; doğrudan rakip sayısı kullanıldı${providers ? ` (kaynaktaki sağlayıcı sayısı ${providers})` : ""} → ${v}/5.`,
     patent: (c, v) =>
       `${c.same} aynı, ${c.similar} benzer, ${c.loose} uzaktan ilgili patent → ${v}/5. Bu hukuki bir serbest kullanım (FTO) analizi değildir.`,
     funding: (c, v) =>
@@ -370,12 +414,12 @@ const TEXT: Record<ReportLanguage, Texts> = {
     codeFallback: (c) => `"${c}" puanı ajan sonucu olmadığı için kodla hesaplanamadı; modelin önerisi kullanıldı.`,
   },
   en: {
-    competition: (n, v, p) =>
+    competition: ({ n, value: v, direct, providers, agent, fromProviders }) =>
       n === 0
         ? `No direct competitor found → ${v}/5 (no competitor found, to be verified).`
-        : p !== null
-          ? `The source mentions ${p} providers → ${v}/5.`
-          : `${n} direct competitor(s) found → ${v}/5.`,
+        : fromProviders
+          ? `${direct} direct competitor(s); a ${agent === "market" ? "market" : "competitor"} finding's source mentions ${providers} providers. The provider count was used → ${v}/5.`
+          : `${n} direct competitor(s) found; the direct competitor count was used${providers ? ` (providers in the sources: ${providers})` : ""} → ${v}/5.`,
     patent: (c, v) =>
       `${c.same} same, ${c.similar} similar, ${c.loose} loosely related patent(s) → ${v}/5. This is not a legal freedom-to-operate (FTO) analysis.`,
     funding: (c, v) =>
@@ -388,12 +432,12 @@ const TEXT: Record<ReportLanguage, Texts> = {
     codeFallback: (c) => `The "${c}" score could not be computed by code (no agent result); the model's suggestion was used.`,
   },
   es: {
-    competition: (n, v, p) =>
+    competition: ({ n, value: v, direct, providers, agent, fromProviders }) =>
       n === 0
         ? `No se encontraron competidores directos → ${v}/5 (sin competidores, debe verificarse).`
-        : p !== null
-          ? `La fuente menciona ${p} proveedores → ${v}/5.`
-          : `Se encontraron ${n} competidor(es) directo(s) → ${v}/5.`,
+        : fromProviders
+          ? `${direct} competidor(es) directo(s); la fuente de un hallazgo de ${agent === "market" ? "mercado" : "competencia"} menciona ${providers} proveedores. Se usó el número de proveedores → ${v}/5.`
+          : `Se encontraron ${n} competidor(es) directo(s); se usó el número de competidores directos${providers ? ` (proveedores en las fuentes: ${providers})` : ""} → ${v}/5.`,
     patent: (c, v) =>
       `${c.same} iguales, ${c.similar} similares, ${c.loose} poco relacionadas → ${v}/5. Esto no es un análisis legal de libertad de operación (FTO).`,
     funding: (c, v) =>
@@ -406,12 +450,12 @@ const TEXT: Record<ReportLanguage, Texts> = {
     codeFallback: (c) => `La puntuación "${c}" no pudo calcularse por código (sin resultado del agente); se usó la del modelo.`,
   },
   ru: {
-    competition: (n, v, p) =>
+    competition: ({ n, value: v, direct, providers, agent, fromProviders }) =>
       n === 0
         ? `Прямые конкуренты не найдены → ${v}/5 (нужно проверить).`
-        : p !== null
-          ? `В источнике упомянуто поставщиков: ${p} → ${v}/5.`
-          : `Найдено прямых конкурентов: ${n} → ${v}/5.`,
+        : fromProviders
+          ? `Прямых конкурентов: ${direct}; в источнике ${agent === "market" ? "рыночного" : "конкурентного"} вывода упомянуто поставщиков: ${providers}. Использовано число поставщиков → ${v}/5.`
+          : `Найдено прямых конкурентов: ${n}; использовано число прямых конкурентов${providers ? ` (поставщиков в источниках: ${providers})` : ""} → ${v}/5.`,
     patent: (c, v) =>
       `Патенты: то же решение ${c.same}, похожее ${c.similar}, отдалённо связанные ${c.loose} → ${v}/5. Это не юридический анализ свободы использования (FTO).`,
     funding: (c, v) =>
@@ -425,13 +469,92 @@ const TEXT: Record<ReportLanguage, Texts> = {
   },
 };
 
+/** errors notu: kaç metinde iç terim düzeltildi */
+export const TIER_FIX_MESSAGES: Record<ReportLanguage, (n: number) => string> = {
+  tr: (n) => `${n} metinde iç kaynak sınıfı terimi okunur adla değiştirildi.`,
+  en: (n) => `Internal source-tier terms were replaced with plain names in ${n} text(s).`,
+  es: (n) => `Se reemplazaron términos internos de tipo de fuente en ${n} texto(s).`,
+  ru: (n) => `Внутренние обозначения типа источника заменены в ${n} текст(ах).`,
+};
+
 export const RUBRIC_MESSAGES: Record<ReportLanguage, Pick<Texts, "competitorsUnverified" | "codeFallback">> = Object.fromEntries(
   Object.entries(TEXT).map(([locale, t]) => [locale, { competitorsUnverified: t.competitorsUnverified, codeFallback: t.codeFallback }]),
 ) as Record<ReportLanguage, Pick<Texts, "competitorsUnverified" | "codeFallback">>;
 
-/** Kaynak sınıfı satırı (prompt): "[m1] (A) Başlık (alan)" için sınıf harfi */
+/** Kaynak sınıfı harfi (A/B/C/D): sadece kodda; metne ve prompt'a yazılmaz */
 export const tierOf = (url: string) => sourceTier(url);
 
-/** Tarama ajanı ve ana ajan prompt'larına eklenen kaynak sınıfı kuralı */
+/** Kaynak türünün okunur adı (rapor dili). Rapor metninde sınıf harfi ya da "tier" yazılmaz. */
+export const SOURCE_KIND_LABEL: Record<ReportLanguage, Record<"A" | "B" | "C" | "D", string>> = {
+  tr: { A: "resmî kaynak", B: "araştırma raporu", C: "haber", D: "diğer kaynak" },
+  en: { A: "official source", B: "research report", C: "news", D: "other source" },
+  es: { A: "fuente oficial", B: "informe de investigación", C: "noticia", D: "otra fuente" },
+  ru: { A: "официальный источник", B: "исследовательский отчёт", C: "новости", D: "другой источник" },
+};
+
+/** Prompt'taki kaynak satırı etiketi: "[m1] (official source) Başlık" */
+export const sourceKindOf = (url: string) => SOURCE_KIND_LABEL.en[sourceTier(url)];
+
+/** Tarama ajanı ve ana ajan prompt'larına eklenen kaynak türü kuralı */
 export const SOURCE_TIER_PROMPT_RULE =
-  "- Each source has a tier: A = official, B = research/industry report, C = news, D = other. When tier A/B and tier C/D sources give numbers on the same topic, use the A/B number and give the C/D number second.";
+  "- Each source is marked as an official source, a research report, news or another source. When an official source or a research report and a news or other source give numbers on the same topic, use the official/research number first and give the other one second. " +
+  'In your text never write "tier", "kademe" or source letters such as "A/B/C/D"; say official source, research report, news or other source in the answer language (Turkish: resmî kaynak, araştırma raporu, haber, diğer kaynak).';
+
+/** Kaynak adından önce gelen sıfat biçimi: "resmî kaynaklardan", "official and research sources" */
+const SOURCE_KIND_ADJ: Record<ReportLanguage, Record<"A" | "B" | "C" | "D", string>> = {
+  tr: { A: "resmî", B: "araştırma", C: "haber", D: "diğer" },
+  en: { A: "official", B: "research", C: "news", D: "other" },
+  es: { A: "oficiales", B: "de investigación", C: "de noticias", D: "otras" },
+  ru: { A: "официальные", B: "исследовательские", C: "новостные", D: "другие" },
+};
+
+/** Türün kendisini söyleyen sözcükler (tekrarı önlemek için) */
+const KIND_WORDS: Record<"A" | "B" | "C" | "D", string> = {
+  A: "resm|official|oficial|официальн",
+  B: "rapor|report|informe|отч",
+  C: "haber|news|notici|новост",
+  D: "(?!)",
+};
+
+const TIER_LETTERS = "([A-D](?:\\s*(?:/|,|ve|and|y|и)\\s*[A-D])*)";
+// Harfler büyük olmalı (bayraksız "i" yok): "a tier of" gibi sıradan ifadeler değişmez
+const TIER_WORD = "(?:[Tt]ier|TIER|[Kk]ademe(?:si|sindeki|deki|li)?|[Ss]eviye(?:si)?|[Nn]ivel|[Уу]ровня?)";
+// Harften SONRA gelen terim: sadece "A-tier" ya da Türkçe "A kademesi" (İngilizce "A tier system" artikel olabilir)
+const TIER_WORD_AFTER = "(?:-[Tt]ier|\\s*-?\\s*(?:[Kk]ademe(?:si|sindeki|deki|li)?|[Ss]eviye(?:si)?))";
+const SOURCE_NOUN =
+  "(\\s+(?:sources?|kaynak\\p{L}*|fuentes?|источник\\p{L}*|haber\\p{L}*|news|rapor\\p{L}*|reports?|noticias?|informes?|новост\\p{L}*|отч[её]т\\p{L}*))?";
+/** "tier A", "(tier A/B) kaynaklar", "A kademesi", "A-tier source" */
+const TIER_PATTERNS = [
+  new RegExp(`(?<![\\p{L}\\p{N}])${TIER_WORD}[\\s-]*${TIER_LETTERS}(?![\\p{L}\\p{N}])${SOURCE_NOUN}`, "gu"),
+  new RegExp(`(?<![\\p{L}\\p{N}])${TIER_LETTERS}${TIER_WORD_AFTER}(?![\\p{L}\\p{N}]|-\\p{N})${SOURCE_NOUN}`, "gu"),
+];
+
+/**
+ * Metindeki iç terimleri ("tier A", "A kademesi") okunur adla değiştirir: "resmî kaynak",
+ * "araştırma raporu", "haber", "diğer kaynak". Ardından kaynak sözcüğü geliyorsa sıfat biçimi
+ * kullanılır ve sözcük (Türkçe ekiyle) korunur. Son düzeltme (prompt kuralına ek).
+ */
+export function fixTierTerms(text: string, locale: ReportLanguage): { text: string; changed: boolean } {
+  const joiner = { tr: " ve ", en: " and ", es: " y ", ru: " и " }[locale];
+  let out = text;
+  for (const pattern of TIER_PATTERNS) {
+    out = out.replace(pattern, (match: string, letters: string, noun: string | undefined, offset: number, whole: string) => {
+      const tiers = [...new Set(letters.match(/[A-D]/g) ?? [])] as ("A" | "B" | "C" | "D")[];
+      // Ardından aynı türü söyleyen sözcük geliyorsa ("tier C haberlerine") sadece o sözcük kalır
+      const sameKind =
+        noun !== undefined &&
+        tiers.length === 1 &&
+        new RegExp(`^\\s+(?:${KIND_WORDS[tiers[0]]})`, "iu").test(noun);
+      const words = sameKind
+        ? noun!.trimStart()
+        : noun
+          ? tiers.map((t) => SOURCE_KIND_ADJ[locale][t]).join(joiner) + noun
+          : tiers.map((t) => SOURCE_KIND_LABEL[locale][t]).join(joiner);
+      // Cümle başındaysa büyük harfle
+      const sentenceStart = /(^|[.!?]\s+)$/.test(whole.slice(0, offset)) && /^\p{Lu}/u.test(match);
+      return sentenceStart ? words.charAt(0).toLocaleUpperCase(locale) + words.slice(1) : words;
+    });
+  }
+  out = out.replace(/\(\s*\)/g, "").replace(/ {2,}/g, " ");
+  return { text: out, changed: out !== text };
+}
