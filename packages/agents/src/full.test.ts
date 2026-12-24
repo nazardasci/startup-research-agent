@@ -148,7 +148,10 @@ test("bölümler sırayla; sayısı bulgularda olmayan cümle atılır, kaynaks�
   assert.ok(errors.some((e) => e.includes("1 cümle atıldı")));
   // Toplam puanı kod hesaplar
   assert.equal(score.score, computeScore(report.scores).score);
-  assert.equal(score.score, 75);
+  // Sürüm 2: market 3 (D kaynak), competition 4 (kod), differentiation 4, patent_risk 3 (kod: etiketsiz
+  // satır "similar"), funding 4 (kod: 1 tarihi doğrulanmış program), feasibility 4 -> 66.25 -> 66
+  assert.equal(score.score, 66);
+  assert.equal(report.scoring?.version, 2);
   // Tablolar ajanlardan; aynı ad tek satır
   assert.equal(report.competitors.length, 1);
   assert.equal(report.competitors[0].price, null);

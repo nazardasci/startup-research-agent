@@ -50,7 +50,8 @@ sayfaları ve API'leri hata verir (log: "migration 20261210000001 uygulanmalı")
 - **İzin**: `authenticated` insert'te artık `criteria` da yazabilir (`name` ile birlikte); update izni yok,
   RLS politikaları değişmedi (kullanıcı sadece kendi gruplarını görür / kendi adına açar).
 - **null = eski grup**: bu migration'dan önce açılmış gruplar. 6 hazır kriter, eski sabit ağırlıklı formül
-  (`computeScore`); eski grupların puanları ve gruba sonradan eklenen belgelerin ölçeği değişmez.
+  (`computeScore`, sürüm 1 ağırlıkları `LEGACY_SCORE_WEIGHTS`; rapor ağırlıkları sürüm 2'de değişti, bkz.
+  `docs/scoring.md`); eski grupların puanları ve gruba sonradan eklenen belgelerin ölçeği değişmez.
 - Yeni gruplarda toplam puanı kod hesaplar: `Σ(önem × (puan − 1)) / Σ(önem × 4) × 100` (yuvarlanır). Ölçek eski
   formülle aynı (her kriter 1 → 0, 3 → 50, 5 → 100; her kriterden 3 alan başvuru 50), İyi/Orta/Zayıf bantları aynı.
 - `ideas.prescreen` şeması değişmedi; içerik `version: 3` ile `criteria_set` (puanlandığı setin kopyası,

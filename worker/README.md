@@ -75,9 +75,15 @@ npm run preliminary --workspace=@sra/worker -- --job <id>
 # Var olan detaylı rapora yol haritası / kanvas denemesi (--save olmadan veritabanına yazmaz)
 npm run deep-once --workspace=@sra/worker -- --plan <rapor_id>
 npm run deep-once --workspace=@sra/worker -- --canvas <rapor_id>
+# Puanlama sürüm 2 karşılaştırması: son N taramanın kayıtlı ajan çıktılarından eski/yeni tablo
+npm run rescore-compare --workspace=@sra/worker -- --limit 10
 ```
 
-Bu betikler her zaman legacy model kullanır (işin sahibine göre seçim yapılmaz).
+Bu betikler her zaman legacy model kullanır (işin sahibine göre seçim yapılmaz). `rescore-compare` hiç model
+çağırmaz ve veritabanına yazmaz: rekabet, patent riski, fon ve pazar üst sınırını yeni kurallarla hesaplar
+(`docs/scoring.md`); etiketi olmayan eski çıktılarda "etiket yok" yazar.
+
+`reports.score_breakdown` alanına puanlama sürümü (`scoring_version: 2`) ve kullanılan ağırlıklar (`weights`) da yazılır.
 
 ## Loglar
 

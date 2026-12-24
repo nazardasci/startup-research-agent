@@ -20,7 +20,8 @@ export function grantDeadlines(outputs: readonly AgentOutput[]): GrantDeadlines 
   for (const row of outputs.find((o) => o.agent === "grants")?.table ?? []) {
     const program = typeof row.program === "string" ? row.program.trim() : "";
     if (!program) continue;
-    (row.deadline_verified === true ? result.verified : result.unverified).push(program);
+    // Yıl boyu açık (rolling, kaynakta doğrulanmış) program da "açık" yazılabilir
+    (row.deadline_verified === true || row.rolling === true ? result.verified : result.unverified).push(program);
   }
   return result;
 }

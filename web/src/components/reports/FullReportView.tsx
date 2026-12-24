@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ExternalLinkIcon, FlagIcon, SearchXIcon, TriangleAlertIcon } from "lucide-react";
-import { computeScore } from "@sra/agents/score";
+import { computeScore, reportWeights } from "@sra/agents/score";
+import SourceTierBadge from "@/components/reports/SourceTierBadge";
 import type {
   Contacts,
   FullReport,
@@ -301,7 +302,10 @@ function Bibliography({ report }: { report: FullReport }) {
           >
             <span className="w-9 shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">{source.id}</span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="font-medium text-foreground">{hostOf(source.url)}</span>
+              <span className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                {hostOf(source.url)}
+                <SourceTierBadge url={source.url} />
+              </span>
               <a
                 href={source.url}
                 target="_blank"
@@ -497,7 +501,8 @@ function GrantTable({ report, marks }: { report: FullReport; marks: Marks }) {
 function ScoreBreakdown({ report }: { report: FullReport }) {
   const t = useTranslations("ReportPage");
   const format = useFormatter();
-  const { score, items } = computeScore(report.scores);
+  // Raporun kayıtlı ağırlıkları (eski raporda sürüm 1): yeniden hesaplanmaz
+  const { score, items } = computeScore(report.scores, reportWeights(report));
   const percent = (w: number) => format.number(w, { style: "percent", maximumFractionDigits: 0 });
   const points = (p: number) => format.number(p, { maximumFractionDigits: 1 });
   return (

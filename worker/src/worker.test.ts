@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockLanguageModelV4 } from "ai/test";
-import { estimateCostUsd } from "@sra/agents";
+import { estimateCostUsd, SCORE_WEIGHTS } from "@sra/agents";
 import type {
   AgentModel,
   FullReportInput,
@@ -146,7 +146,7 @@ function output(agent: AgentName): AgentOutput {
 // Sahte ana ajan sonucu (içerik testte önemli değil; ÖRNEK)
 const preliminaryResult: PreliminaryResult = {
   report: { summary: "örnek" } as PreliminaryReport,
-  score: { score: 60, band: "medium", items: [] },
+  score: { score: 60, band: "medium", items: [], weights: SCORE_WEIGHTS },
   errors: [],
 };
 
@@ -559,7 +559,7 @@ test("derin iş: tarama çıktısı ajana verilir, en fazla 2 ajan aynı anda, d
   const reportSource: Source = { ...output("market").sources[0], id: "s1" };
   const fullResult: FullReportResult = {
     report: { sources: [reportSource], sections: [], source_check: { flagged: 0 } } as unknown as FullReport,
-    score: { score: 70, band: "good", items: [] },
+    score: { score: 70, band: "good", items: [], weights: SCORE_WEIGHTS },
     errors: [],
   };
   const deps = makeDeps(
@@ -601,6 +601,9 @@ test("derin iş: tarama çıktısı ajana verilir, en fazla 2 ajan aynı anda, d
   assert.equal(store.fullReports.length, 1);
   assert.deepEqual(store.fullReports[0].models, ["google/gemini-3.1-flash-lite"]);
   assert.equal(scoreBreakdown(store.fullReports[0]).generated_by.models[0], "google/gemini-3.1-flash-lite");
+  // Puanlama sürümü ve kullanılan ağırlıklar kayda yazılır (eski kayıtlarda yok: sürüm 1)
+  assert.equal(scoreBreakdown(store.fullReports[0]).scoring_version, 2);
+  assert.deepEqual(scoreBreakdown(store.fullReports[0]).weights, SCORE_WEIGHTS);
   assert.equal(store.reports.length, 0, "ön rapor yazılmaz");
   assert.deepEqual(
     store.sources.map((s) => s.id),
@@ -627,7 +630,7 @@ test("derin iş: yol haritası ve iletişim rapora eklenir; üretilemezse rapor 
   const reportSource: Source = { ...output("market").sources[0], id: "s1" };
   const fullResult = (): FullReportResult => ({
     report: { sources: [reportSource], sections: [], source_check: { flagged: 0 }, errors: [] } as unknown as FullReport,
-    score: { score: 70, band: "good", items: [] },
+    score: { score: 70, band: "good", items: [], weights: SCORE_WEIGHTS },
     errors: [],
   });
   const contactSource: Source = { ...reportSource, id: "s2", url: "https://teknopark.example.com" };
@@ -784,7 +787,7 @@ for (const mode of ["scan", "deep"] as const) {
       leadAgent: true,
       makeLeadModel: lead.makeLeadModel,
       scanConcurrency: 2,
-      runFull: async () => ({ report: { sections: [], sources: [], source_check: { flagged: 0 } } as unknown as FullReport, score: { score: 60, band: "medium", items: [] }, errors: [] }),
+      runFull: async () => ({ report: { sections: [], sources: [], source_check: { flagged: 0 } } as unknown as FullReport, score: { score: 60, band: "medium", items: [], weights: SCORE_WEIGHTS }, errors: [] }),
     });
     const finish = mode === "scan" ? await runScanJob(job(), deps) : await runDeepJob(job({ type: "deep" }), deps);
 

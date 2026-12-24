@@ -13,9 +13,10 @@ import {
   type Styles,
 } from "@react-pdf/renderer";
 import { createFormatter, createTranslator } from "next-intl";
-import { computeScore } from "@sra/agents/score";
+import { computeScore, reportWeights } from "@sra/agents/score";
 import {
   LeanCanvasBoxIdSchema,
+  sourceTier,
   SwotQuadrantIdSchema,
   type FullReport,
   type LeanCanvas,
@@ -122,8 +123,9 @@ function translators(locale: Locale) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ReportPage" });
   const score = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Score" });
   const plausibility = createTranslator({ locale, messages: MESSAGES[locale], namespace: "Plausibility" });
+  const tier = createTranslator({ locale, messages: MESSAGES[locale], namespace: "SourceTier" });
   const format = createFormatter({ locale, timeZone: "Europe/Istanbul" });
-  return { t, score, plausibility, format };
+  return { t, score, plausibility, tier, format };
 }
 type T = ReturnType<typeof translators>;
 
@@ -297,7 +299,7 @@ function SectionTables({ id, report, tr: { t, format } }: { id: string; report: 
     );
   }
   if (id === "score") {
-    const { score, items } = computeScore(report.scores);
+    const { score, items } = computeScore(report.scores, reportWeights(report));
     const percent = (w: number) => format.number(w, { style: "percent", maximumFractionDigits: 0 });
     const points = (p: number) => format.number(p, { maximumFractionDigits: 1 });
     return (
@@ -903,6 +905,8 @@ function ReportDocument({
               <View style={{ flex: 1 }}>
                 <Text>
                   <Text style={{ fontWeight: 700 }}>{hostOf(source.url)}</Text>
+                  {/* Kaynak sınıfı (kod belirler, adresten: docs/scoring.md) */}
+                  <Text style={{ color: MUTED, fontSize: 7.5 }}>{`  ·  ${tr.tier(sourceTier(source.url))}`}</Text>
                   <Text style={{ color: FAINT, fontSize: 7.5 }}>
                     {`  ·  ${t("accessed", { date: format.dateTime(new Date(source.accessed_at), { dateStyle: "medium" }) })}`}
                   </Text>

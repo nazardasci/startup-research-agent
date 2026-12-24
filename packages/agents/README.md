@@ -137,8 +137,22 @@ const { output, errors } = await runScanAgent({ agent: "market", definition, loc
   kısaltılır, kontrol karakterleri ve `<>` temizlenir. Sadece agentic arama hedefine ve modelin isteğine
   ipucu olarak girer; sabit sorgular, kaynak kuralları ve puanlama değişmez.
 - Modele kaynakların sadece kısa içeriği gider (taramada 400, derinde 260 karakter): Groq ücretsiz katmanı dakikada 8K token.
-- Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Kriter puanını LLM verir;
-  toplamı kod hesaplar (`computeScore`, `score.ts`: `Σ ağırlık × (puan − 1) / 4 × 100`).
+- Puan yönü: 5 = girişim için en olumlu (ör. `patent_risk` 5 = düşük risk). Puanlama sürüm 2
+  ([`docs/scoring.md`](../../docs/scoring.md), kod: `rubric.ts`):
+  - Ölçüt metinleri tek yerde (`RUBRIC`, `rubricGuide`): tarama ajanlarının `scoreGuide`'ı, ana ajanın
+    `CRITERION_GUIDE`'ı ve ön elemenin prompt'u buradan okur.
+  - `market`, `differentiation`, `feasibility`: puanı model önerir; `applyCap` üst sınır uygular (pazar: A/B
+    kaynak yoksa 3; farklılaşma: doğrudan rakip yoksa 4; uygulanabilirlik: ekip belirtilmemişse 4) ve gerekçeye
+    kısa not ekler.
+  - `competition`, `patent_risk`, `funding`: `codeScore` tablo etiketlerinden hesaplar (`direct`; `relation`
+    same/similar/loose; `fit` direct/general/loose + `deadline_verified` ya da `rolling`). Bu ajanlarda model
+    puan döndürmez; ana ajan da bu kriterleri puanlamaz. Etiketsiz patent satırı "similar", etiketsiz program
+    "general" sayılır. `rolling` sadece kaynak metninde yıl boyu açık ifadesi varsa kabul edilir.
+  - Kaynak sınıfı (`sourceTier`, `@sra/shared`): A resmî, B araştırma/sektör raporu, C haber, D diğer. Modele
+    kaynaklar `(tier X)` ile verilir; aynı konuda A/B sayısı varsa önce o kullanılır.
+  - Toplamı kod hesaplar (`computeScore`, `score.ts`: `Σ ağırlık × (puan − 1) / 4 × 100`). Ağırlıklar
+    `SCORE_WEIGHTS` (sürüm 2); raporlar `scoring: {version, weights}` kaydeder; `reportWeights(report)` kaydı
+    olmayan eski rapora `LEGACY_SCORE_WEIGHTS` (sürüm 1) döner.
 - Adres güvenliği: kullanıcı adı/parola içeren, http(s) olmayan ya da hostname'i boş adres `Source`
   şemasından geçmez (`isSafeSourceUrl`). Patent ve hibe ajanlarında Tavily'nin `includeDomains`'ine
   ek olarak kod da hostname'i kontrol eder (`urlInDomains`): izinli alan adının kendisi ya da alt alanı

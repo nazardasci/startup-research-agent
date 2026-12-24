@@ -342,7 +342,8 @@
         "patent_conflict": "Patent çakışması",
         "regulatory": "Mevzuat riski",
         "small_market": "Küçük pazar",
-        "low_evidence": "Kanıt az"
+        "low_evidence": "Kanıt az",
+        "competitors_unverified": "Rakip bulunamadı, doğrulanmalı"
       },
       "competitors": "İlk rakipler",
       "criteria": "Kriter dökümü",
@@ -982,5 +983,12 @@
       "no_source": "Rakamın bağlı olduğu bir kaynak yok ve bilinen kaynaklarda bulunamadı.",
       "no_source_text": "Kaynağın metni kayıtlı değil; rakam doğrulanamadı."
     }
+  },
+  "SourceTier": {
+    "A": "Resmî",
+    "B": "Araştırma",
+    "C": "Haber",
+    "D": "Diğer",
+    "label": "Kaynak sınıfı: {tier}"
   }
 }

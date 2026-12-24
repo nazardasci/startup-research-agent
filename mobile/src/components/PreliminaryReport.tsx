@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SCORE_WEIGHTS } from "@sra/agents/score";
+import { reportWeights } from "@sra/agents/score";
 import type { AgentName } from "@sra/shared";
 import { linksForIds, type ReportSnapshot } from "../../../web/src/lib/jobs/progress.ts";
 import { AGENT_ICONS } from "@/components/AgentCard";
@@ -110,7 +110,7 @@ export default function PreliminaryReport({
           <View key={score.criterion} style={styles.criterion}>
             <View style={styles.criterionHead}>
               <Text style={styles.criterionName}>{r(`criterion.${score.criterion}`)}</Text>
-              <Text style={styles.weight}>{r("weight", { weight: percentLabel(SCORE_WEIGHTS[score.criterion], locale) })}</Text>
+              <Text style={styles.weight}>{r("weight", { weight: percentLabel(reportWeights(content)[score.criterion], locale) })}</Text>
             </View>
             <CriterionBar value={score.value} label={r("criterionValue", { value: score.value, max: 5 })} />
             <Rationale text={score.rationale} />

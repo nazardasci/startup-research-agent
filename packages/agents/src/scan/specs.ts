@@ -1,5 +1,6 @@
 import type { AgentName, Criterion, IdeaDefinition } from "@sra/shared";
 import { NOT_SPECIFIED } from "../define.ts";
+import { rubricGuide } from "../rubric.ts";
 
 // Hızlı tarama (scan) ajanlarının tanımları: hangi aramaları yapacakları,
 // modelden ne isteyecekleri ve hangi kriteri puanlayacakları.
@@ -67,7 +68,7 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
     task:
       "Extract findings about the market: market size, growth rate, and the target audience (who they are, how many). " +
       "Prefer concrete figures with their year and region.",
-    scoreGuide: "5 = large and growing market with clear demand from the target customer; 1 = tiny or shrinking market, no evidence of demand.",
+    scoreGuide: rubricGuide("market"),
     deep: {
       queries: (d) => [
         query("Türkiye", tr(d, 0, 2), "pazar büyüklüğü istatistik"),
@@ -92,7 +93,7 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
     task:
       "Identify existing competitors or close alternatives. For each, give the product, price and pricing model " +
       "(as written in the source) and how it differs from the idea. Also add findings about the competitive landscape.",
-    scoreGuide: "5 = few or weak competitors and clear room to differentiate; 1 = crowded market with strong incumbents doing the same thing.",
+    scoreGuide: rubricGuide("competition"),
     rowFields: {
       name: "competitor name",
       url: "competitor website, only if it appears in the sources",
@@ -100,6 +101,7 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       price: "price exactly as written in the source, or null",
       pricing_model: "subscription, commission, one-time, freemium... or null",
       difference: "how the idea differs from this competitor",
+      direct: '"true" if it offers the same solution to the same target customer as the idea, else "false"',
     },
     deep: {
       queries: (d) => [
@@ -119,6 +121,7 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       price: "price exactly as written in the source, or null",
       pricing_model: "subscription, commission, one-time, freemium... or null",
       difference: "how the idea differs from this competitor",
+      direct: '"true" if it offers the same solution to the same target customer as the idea, else "false"',
     },
     },
   },
@@ -131,13 +134,14 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
     task:
       "List patents that look related to the idea's solution and explain the overlap. Add findings about how crowded the patent space is. " +
       "Do not give legal advice; describe only what the sources show.",
-    scoreGuide: "5 = no closely related patents found (low risk); 1 = patents that cover the same solution.",
+    scoreGuide: rubricGuide("patent_risk"),
     rowFields: {
       title: "patent title",
       patent_number: "publication number as written in the source (e.g. US1234567B2), or null",
       url: "patent page url",
       owner: "assignee or inventor, or null",
       relevance: "how it relates to the idea",
+      relation: '"same" (covers the same solution), "similar" (a similar solution) or "loose" (only loosely related)',
     },
     deep: {
       queries: (d) => [
@@ -156,6 +160,7 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
         url: "patent page url",
         owner: "assignee or inventor, or null",
         relevance: "how it relates to the idea",
+        relation: '"same" (covers the same solution), "similar" (a similar solution) or "loose" (only loosely related)',
       },
     },
   },
@@ -172,11 +177,13 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
       "List public support programs (grants, funds) from TÜBİTAK and KOSGEB that could fit this startup. " +
       "Give the program name, its page and the application deadline exactly as written in the source (null if not stated). " +
       "Add findings about eligibility and support amounts.",
-    scoreGuide: "5 = several open programs that clearly fit; 1 = no relevant program found.",
+    scoreGuide: rubricGuide("funding"),
     rowFields: {
       program: "program name",
       url: "program page url",
       deadline: "application deadline exactly as written in the source, or null",
+      fit: '"direct" (made for this kind of startup), "general" (open to most startups) or "loose" (only loosely fits)',
+      rolling: '"true" only if the official source says applications are accepted all year round, else "false"',
     },
     deep: {
       queries: (d) => [
@@ -194,6 +201,8 @@ export const AGENT_SPECS: Record<AgentName, AgentSpec> = {
         url: "program page url",
         amount: "support amount or upper limit exactly as written in the source, or null",
         deadline: "application deadline exactly as written in the source, or null",
+        fit: '"direct" (made for this kind of startup), "general" (open to most startups) or "loose" (only loosely fits)',
+        rolling: '"true" only if the official source says applications are accepted all year round, else "false"',
       },
     },
   },
