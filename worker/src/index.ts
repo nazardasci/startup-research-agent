@@ -4,7 +4,7 @@ import { loadWorkerEnv } from "./env.ts";
 import { log } from "./log.ts";
 import { createSupabaseStore } from "./store.ts";
 import { drainOptions, POLL_MS, processJob, runLoop } from "./worker.ts";
-import { type OwnerModels, type ScanJobDeps } from "./scan-job.ts";
+import { leadAgentFromEnv, type OwnerModels, type ScanJobDeps } from "./scan-job.ts";
 import { agentModelDeps } from "./agent-models.ts";
 
 // Worker'ı başlatır:  npm run worker   (kök dizinden)
@@ -42,6 +42,8 @@ function modelDepsFor(env: ModelEnv): OwnerModels["deps"] {
     makeMainModel: (onUsage, onFallback, onRetry) => getModel("main", env, onFallback, onUsage, onRetry),
     // Rakam makullük kontrolü: ucuz model (alt ajanlarla aynı)
     makeCheckModel: (onUsage, onFallback) => getTaskModel("plausibility", env, { onUsage, onFallback }),
+    // Lead ajanı (SRA_LEAD_AGENT=1): FAST rol, işin sahibine göre
+    makeLeadModel: (onUsage, onFallback) => getTaskModel("lead", env, { onUsage, onFallback }),
   };
 }
 
@@ -49,6 +51,7 @@ const deps: ScanJobDeps = {
   store,
   ...modelDeps,
   log,
+  leadAgent: leadAgentFromEnv(process.env),
   runAgent: (input, agentDeps) => runScanAgent(input, {
       ...agentDeps,
       agentic: agenticAgents.has(input.agent),
@@ -90,6 +93,7 @@ log.info("worker başladı", {
   poll_ms: POLL_MS,
   once,
   scan_concurrency: deps.scanConcurrency,
+  lead_agent: deps.leadAgent,
   agent_models: agentModels ?? "default",
   // Sağlayıcı ayarı ve izinli hesap SAYISI (id'ler ve anahtar yazılmaz); seçim iş başına loglanır
   llm_provider_setting: process.env.SRA_LLM_PROVIDER?.trim() || "legacy",

@@ -234,6 +234,7 @@ test("adım -> model: Claude'da sadece ana ajan (ön rapor, detaylı rapor) MAIN
   const { MODEL_TASKS, getTaskModel } = await import("./models.ts");
   const expected = {
     scan: "claude-haiku-5-5",
+    lead: "claude-haiku-5-5",
     define: "claude-haiku-5-5",
     plausibility: "claude-haiku-5-5",
     document_summary: "claude-haiku-5-5",
@@ -250,7 +251,7 @@ test("adım -> model: Claude'da sadece ana ajan (ön rapor, detaylı rapor) MAIN
   }
   // SRA_CLAUDE_MODEL_FAST belge özeti, ön eleme, çeviri ve makullük kontrolünü değiştirir; MAIN'i değil
   const custom = { ...claudeEnv, SRA_CLAUDE_MODEL_FAST: "claude-fast-x", SRA_CLAUDE_MODEL_MAIN: "claude-main-y" };
-  for (const task of ["document_summary", "prescreen", "translation", "plausibility"] as const) {
+  for (const task of ["document_summary", "prescreen", "translation", "plausibility", "lead"] as const) {
     assert.equal(getTaskModel(task, custom).modelId, "claude-fast-x", task);
   }
   assert.equal(getTaskModel("full_report", custom).modelId, "claude-main-y");
@@ -261,7 +262,7 @@ test("adım -> model: legacy'de eski seçim aynen (belge özeti, ön eleme, çev
   for (const task of ["document_summary", "prescreen", "translation", "preliminary", "full_report"] as const) {
     assert.equal(getTaskModel(task, legacyEnv).modelId, DEFAULT_GEMINI_MODEL, task);
   }
-  for (const task of ["scan", "define", "plausibility"] as const) {
+  for (const task of ["scan", "lead", "define", "plausibility"] as const) {
     assert.equal(getTaskModel(task, legacyEnv).modelId, DEFAULT_GROQ_MODEL, task);
   }
 });

@@ -4,7 +4,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { IdeaDefinition, Source } from "@sra/shared";
 import { estimateCostUsd } from "../cost.ts";
 import { claimNumbersInText, numberInText, parseDeadline } from "./grounding.ts";
-import { runScanAgent, type ScanModelOutput } from "./run.ts";
+import { cleanFocus, FOCUS_MAX_CHARS, runScanAgent, type ScanModelOutput } from "./run.ts";
 import { agentQueries } from "./specs.ts";
 
 // Tarama ajanı testleri: sahte arama + sahte model (ağ yok).
@@ -245,4 +245,42 @@ test("derin mod: 4 sorgu, tarama kaynakları havuza girer, önceki bulgular mode
   assert.equal(output?.sources.length, 2);
   assert.equal(output?.table?.[0].amount, "375.000 TL");
   assert.equal(output?.table?.[1].amount, null, "kaynakta olmayan tutar boşaltılır");
+});
+
+// ---------- Odak ipucu (lead ajanı) ----------
+
+test("cleanFocus: kontrol karakterleri ve <> temizlenir, en fazla 200 karakter, boşsa undefined", () => {
+  assert.equal(cleanFocus("  KOSGEB\u0000 Ar-Ge\n\tdesteği  "), "KOSGEB Ar-Ge desteği");
+  assert.equal(cleanFocus("<b>x</b>"), "b x /b");
+  assert.equal(cleanFocus("a".repeat(500))!.length, FOCUS_MAX_CHARS);
+  assert.equal(cleanFocus("  \u0007 "), undefined);
+  assert.equal(cleanFocus(undefined), undefined);
+});
+
+test("focus sadece modelin isteğine ipucu olarak girer; sorgular, kaynak kuralları ve çıktı aynı (ÖRNEK)", async () => {
+  const run = async (focus?: string) => {
+    const fake = fakeSearch(marketSources);
+    const prompts: string[] = [];
+    const base = mockModel({
+      findings: [{ claim: "Türkiye'de 7 milyon üniversite öğrencisi var", value: 7000000, unit: "öğrenci", source_ids: ["m2"] }],
+      rows: [],
+      score: { value: 3, rationale: "örnek", source_ids: ["m2"] },
+      confidence: "medium",
+    });
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        prompts.push(JSON.stringify(options.prompt));
+        return base.doGenerate(options);
+      },
+    });
+    const result = await runScanAgent({ agent: "market", definition, locale: "tr", focus }, { model, search: fake.search, now: () => NOW });
+    return { result, prompts, queries: fake.calls.map((c) => c.query) };
+  };
+  const plain = await run();
+  const focused = await run("Avrupa ikinci el\u0000 kitap pazarı");
+  assert.deepEqual(focused.queries, plain.queries, "sabit sorgular değişmez");
+  assert.doesNotMatch(plain.prompts[0], /<focus>/);
+  assert.match(focused.prompts[0], /<focus>Avrupa ikinci el kitap pazarı<\/focus>/);
+  assert.deepEqual(focused.result.output?.findings, plain.result.output?.findings);
+  assert.deepEqual(focused.result.output?.score, plain.result.output?.score);
 });
